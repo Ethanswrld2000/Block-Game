@@ -8,7 +8,7 @@ use super::flow::Waters;
 /// The blocks cover is made of.
 #[derive(Debug, Clone)]
 pub struct Kinds {
-    /// Per block id: snow level and what stands in the snow (air if nothing).
+    /// Per block id (snow layers only, not dug soil layers): snow level and what stands in the snow (air if nothing).
     snow: Vec<Option<(u8, BlockId)>>,
     /// (level, what stands in it) -> snow block.
     snowy: HashMap<(u8, BlockId), BlockId>,
@@ -22,7 +22,7 @@ impl Kinds {
         let snow = reg
             .iter()
             .map(|(id, d)| {
-                (d.shape == Shape::Layer && !d.translucent).then(|| {
+                (d.shape == Shape::Layer && !d.translucent && d.name.starts_with("snow_layer")).then(|| {
                     let s = (d.level, d.inside.unwrap_or(BlockId::AIR));
                     snowy.insert(s, id);
                     s

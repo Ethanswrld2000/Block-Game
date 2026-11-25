@@ -137,7 +137,7 @@ impl Wading {
         match def.shape {
             _ if is_water => Self { water: 1.0, snow: 0.0 },
             voxel::Shape::Layer if def.translucent => Self { water: depth, snow: 0.0 },
-            voxel::Shape::Layer => Self { water: 0.0, snow: depth },
+            voxel::Shape::Layer if def.name.starts_with("snow_layer") => Self { water: 0.0, snow: depth },
             _ => Self::default(),
         }
     }
