@@ -372,9 +372,8 @@ This is not a Minecraft clone: original names, art, creatures and systems only.
   floor's start room. `PocketFloor` holds every floor of the run (`generate_pocket` takes them all; open space wins where
   two meet), so you walk down; reaching the foot (`Floor.stair`) makes the next floor current (`Travel::descend`, no teleport). Falling
   below loses what you picked up or put on during the run (`lost_on_death`). Rest room campfire heals within 4.5 blocks.
-  `delve::hazards`: spikes (pit spikes stay up), swinging blades, dart launchers (poison drains blood), fire jets, oil
-  that burns and spreads, barrels (cut, burnt or blasted: fuse then explosion; a kick shoves
-  them), collapsing cracked floor; they hurt foes too. `delve::puzzle`: plates + pushable stones (lean or kick), levers +
+  `delve::hazards`: swinging blades, dart launchers (poison drains blood), fire jets, oil that burns and spreads,
+  collapsing cracked floor, pits (holes with a step out); they hurt foes too. No spikes or barrels (Ethan: off-style). `delve::puzzle`: plates + pushable stones (lean or kick), levers +
   lamps (right click), timed gate. `delve::boons` + `assets/data/boons.ron`: rewards for cleared fight rooms (coin, boon,
   heal, elite's hoard; no floating marks), boons stack until you leave (Might, Ward, Fleet, Mend, Thirst, Fortune; read by
   `interact`, `survival::take_hits`, `survival::set_body`), Tallow the peddler in shop rooms (trades.ron `shop`, old coin).

@@ -140,7 +140,7 @@ pub struct Doorway {
 #[derive(Debug, Clone, PartialEq)]
 pub struct HazardSpot {
     pub kind: Hazard,
-    /// Spikes, barrels, fire vents, pits, oil: the cell (feet height); darts:
+    /// Fire vents, pits, oil: the cell (feet height); darts:
     /// the wall cell the darts come out of; blades: the cell under the pivot.
     pub pos: [i32; 3],
     /// Darts: the way they fly; blades: the way they swing.
@@ -149,10 +149,8 @@ pub struct HazardSpot {
     pub len: i32,
     /// The room it's in (`None` in a corridor).
     pub room: Option<usize>,
-    /// 0..1: when in its cycle it starts, so a row of spikes runs in turn.
+    /// 0..1: when in its cycle it starts, so a row of fire jets runs in turn.
     pub phase: f32,
-    /// Spikes that never go down (the bottom of a pit).
-    pub fixed: bool,
     /// Oil and collapsing floor: every cell it covers.
     pub cells: Vec<[i32; 3]>,
 }
@@ -704,7 +702,7 @@ fn lay(book: &Delves, plan: &FloorPlan, origin: [i32; 3]) -> Floor {
                 }
             }
         }
-        // A sunken middle with spikes at the bottom and a step out.
+        // A sunken middle with a step out.
         if t.pit {
             let h = 1 + i32::from((inner.max[0] - inner.min[0]) >= 18);
             let pit = b_box((mid[0] - h, mid[0] + h), (fy - 2, fy - 1), (mid[2] - h + 1, mid[2] + h + 1));
@@ -713,9 +711,6 @@ fn lay(book: &Delves, plan: &FloorPlan, origin: [i32; 3]) -> Floor {
             for x in pit.min[0]..=pit.max[0] {
                 for z in pit.min[2]..=pit.max[2] {
                     taken.push([x, fy, z]);
-                    if [x, fy - 2, z] != [pit.min[0], fy - 2, pit.min[2]] {
-                        hazards.push(HazardSpot { kind: Hazard::Spikes, pos: [x, fy - 2, z], dir: (0, 0), len: 1, room: Some(r), phase: 0.0, fixed: true, cells: vec![] });
-                    }
                 }
             }
         }
@@ -836,18 +831,6 @@ fn lay(book: &Delves, plan: &FloorPlan, origin: [i32; 3]) -> Floor {
                         taken.push(far);
                         let run = ((far[0] - gc[0]).abs() + (far[2] - gc[1]).abs()) as f32;
                         p.open_for = run / 5.0 + 1.6;
-                        // Spikes across the run make it harder.
-                        let span = (far[0] - gc[0]).abs().max((far[2] - gc[1]).abs());
-                        for k in (3..span - 1).step_by(3) {
-                            let c = [far[0] + side.0 * k, fy, far[2] + side.1 * k];
-                            for w in -1..=1 {
-                                let s = [c[0] + along.0 * w, fy, c[2] + along.1 * w];
-                                if !taken.contains(&s) {
-                                    hazards.push(HazardSpot { kind: Hazard::Spikes, pos: s, dir: (0, 0), len: 1, room: Some(r), phase: k as f32 * 0.17, fixed: false, cells: vec![] });
-                                    taken.push(s);
-                                }
-                            }
-                        }
                     }
                 }
                 puzzle = Some(p);
@@ -859,7 +842,7 @@ fn lay(book: &Delves, plan: &FloorPlan, origin: [i32; 3]) -> Floor {
             let count = dice.int(lo as i32, hi.max(lo) as i32);
             for c in 0..count {
                 let h = if h == Hazard::Any { book.pick_hazard(theme, dice.unit()) } else { h };
-                if let Some(spot) = place_hazard(h, r, &rooms[r], &mut dice, &free_cells(&taken, 1), c as f32 * 0.21, &mut pits, &mut steps, &rooms[r].kind)
+                if let Some(spot) = place_hazard(h, r, &rooms[r], &mut dice, &free_cells(&taken, 1), c as f32 * 0.21, &mut pits, &mut steps)
                     && !doors.iter().any(|dw| dw.at.grow(1).contains(spot.pos[0], spot.pos[1], spot.pos[2]))
                 {
                     taken.extend(spot.cells.iter().copied());
@@ -928,35 +911,26 @@ fn lay(book: &Delves, plan: &FloorPlan, origin: [i32; 3]) -> Floor {
         let cell = |k: i32, w: i32| if along_x { [k, fy, mid_c + w] } else { [mid_c + w, fy, k] };
         let pick = book.pick_hazard(theme, dice.unit());
         let kind = match pick {
-            Hazard::Blade | Hazard::Darts | Hazard::FireJet => pick,
-            _ => Hazard::Spikes,
+            Hazard::Blade | Hazard::FireJet => pick,
+            _ => Hazard::Darts,
         };
         let dir = if along_x { (1, 0) } else { (0, 1) };
         match kind {
             Hazard::Blade => {
                 let k = (lo + hi) / 2;
-                hazards.push(HazardSpot { kind, pos: cell(k, 0), dir, len: HALL_HEIGHT - 1, room: None, phase: dice.unit(), fixed: false, cells: vec![] });
+                hazards.push(HazardSpot { kind, pos: cell(k, 0), dir, len: HALL_HEIGHT - 1, room: None, phase: dice.unit(), cells: vec![] });
             }
             Hazard::Darts => {
                 let k = (lo + hi) / 2;
                 let wall = if along_x { [k, fy + 1, c.min[2] - 1] } else { [c.min[0] - 1, fy + 1, k] };
-                hazards.push(HazardSpot { kind, pos: wall, dir: if along_x { (0, 1) } else { (1, 0) }, len: 2 * HALL_HALF + 1, room: None, phase: dice.unit(), fixed: false, cells: vec![] });
+                hazards.push(HazardSpot { kind, pos: wall, dir: if along_x { (0, 1) } else { (1, 0) }, len: 2 * HALL_HALF + 1, room: None, phase: dice.unit(), cells: vec![] });
             }
             Hazard::FireJet => {
                 for (i, k) in (lo..=hi).step_by(3).enumerate() {
-                    hazards.push(HazardSpot { kind, pos: cell(k, 0), dir: (0, 0), len: 3, room: None, phase: i as f32 * 0.25, fixed: false, cells: vec![] });
+                    hazards.push(HazardSpot { kind, pos: cell(k, 0), dir: (0, 0), len: 3, room: None, phase: i as f32 * 0.25, cells: vec![] });
                 }
             }
-            _ => {
-                for (i, k) in (lo..=hi).enumerate() {
-                    if i % 3 == 2 {
-                        continue;
-                    }
-                    for w in -HALL_HALF..=HALL_HALF {
-                        hazards.push(HazardSpot { kind: Hazard::Spikes, pos: cell(k, w), dir: (0, 0), len: 1, room: None, phase: i as f32 * 0.15, fixed: false, cells: vec![] });
-                    }
-                }
-            }
+            _ => {}
         }
         links[li].trapped = true;
         trapped += 1;
@@ -1100,7 +1074,6 @@ fn place_hazard(
     phase: f32,
     pits: &mut Vec<Aabb>,
     steps: &mut Vec<[i32; 3]>,
-    room_kind: &RoomType,
 ) -> Option<HazardSpot> {
     if free.is_empty() {
         return None;
@@ -1108,24 +1081,10 @@ fn place_hazard(
     let inner = room.inner;
     let fy = inner.min[1];
     let pick = |dice: &mut Dice| free[dice.int(0, free.len() as i32 - 1) as usize];
-    let spot = |pos, dir, len, cells| HazardSpot { kind, pos, dir, len, room: Some(r), phase, fixed: false, cells };
+    let spot = |pos, dir, len, cells| HazardSpot { kind, pos, dir, len, room: Some(r), phase, cells };
     let has = |p: [i32; 3]| free.contains(&p);
     Some(match kind {
-        Hazard::Spikes => {
-            // A 2x2 plate of spikes (a whole run of them in a trap gauntlet).
-            let p = pick(dice);
-            let mut cells = vec![p];
-            for q in [[p[0] + 1, fy, p[2]], [p[0], fy, p[2] + 1], [p[0] + 1, fy, p[2] + 1]] {
-                if has(q) {
-                    cells.push(q);
-                }
-            }
-            if *room_kind == RoomType::Trap {
-                cells.truncate(2);
-            }
-            HazardSpot { cells, ..spot(p, (0, 0), 1, vec![]) }
-        }
-        Hazard::Barrel | Hazard::FireJet => spot(pick(dice), (0, 0), 3, vec![]),
+        Hazard::FireJet => spot(pick(dice), (0, 0), 3, vec![]),
         Hazard::Oil => {
             let p = pick(dice);
             let mut cells = vec![];

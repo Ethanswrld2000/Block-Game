@@ -1,17 +1,12 @@
 //! Traps on a dungeon floor (`worldgen::delve::HazardSpot`), built when the
 //! floor is and run here. They hurt foes as much as you.
 //!
-//! - Spikes push up out of the floor in turn and sink again (the ones at the
-//!   bottom of a pit never sink).
 //! - Swinging blades on chains sweep across a hall or corridor.
 //! - Dart launchers in the walls shoot every few seconds: a dart stings and
 //!   poisons (blood drains for a while).
-//! - Fire jets in the floor roar up now and then; they light oil and barrels.
-//! - Oil slicks burn when fire reaches them (a jet, a blast, a torch in your
+//! - Fire jets in the floor roar up now and then; they light oil.
+//! - Oil slicks burn when fire reaches them (a jet or a torch in your
 //!   hand), spreading cell to cell, then burn away.
-//! - Barrels blow up when cut, burnt or caught in another blast (a short fuse
-//!   first): they hurt everything near. A kick shoves
-//!   one along the floor.
 //! - Cracked floor gives way a moment after you step on it, into the pit below.
 //! - Pits are just holes (in the floor plan).
 
@@ -21,9 +16,7 @@ use worldgen::delve::Hazard;
 
 use super::{Below, DelveSet};
 use crate::camera::FlyCamera;
-use crate::combat::kick::Kicking;
 use crate::combat::Foe;
-use crate::interact::Swung;
 use crate::player::{Damage, DamageCause, Player};
 use crate::sound::PlaySound;
 use crate::station::particles::{Burst, BurstKind};
@@ -35,13 +28,10 @@ pub struct HazardsPlugin;
 
 impl Plugin for HazardsPlugin {
     fn build(&self, app: &mut App) {
-        app.init_resource::<Traps>().add_systems(crate::menu::GameUpdate, (build, run, darts, barrels, poison).chain().after(DelveSet));
+        app.init_resource::<Traps>().add_systems(crate::menu::GameUpdate, (build, run, darts, poison).chain().after(DelveSet));
     }
 }
 
-/// Spikes: a full cycle (seconds) and the part of it they're up.
-const SPIKE_CYCLE: f32 = 3.0;
-const SPIKES_UP: (f32, f32) = (0.55, 0.9);
 /// Fire jets: cycle and the part of it they burn.
 const JET_CYCLE: f32 = 4.0;
 const JET_ON: (f32, f32) = (0.6, 0.9);
@@ -57,9 +47,6 @@ const POISON_DRAIN: f32 = 1.2;
 /// Oil: seconds a cell burns, and before it lights the next.
 const OIL_BURNS: f32 = 6.0;
 const OIL_SPREAD: f32 = 0.35;
-/// Barrels: fuse seconds and blast radius.
-const FUSE: f32 = 1.4;
-const BLAST: f32 = 3.5;
 /// Cracked floor: seconds from the first step to the fall.
 const COLLAPSE_AFTER: f32 = 0.9;
 
@@ -71,8 +58,6 @@ pub struct Traps {
     darts: Vec<Dart>,
     /// Seconds of poison left.
     pub poison: f32,
-    /// Blasts this frame (where), for oil and barrels.
-    blasts: Vec<Vec3>,
 }
 
 struct Trap {
@@ -81,17 +66,12 @@ struct Trap {
     dir: Vec3,
     len: f32,
     phase: f32,
-    fixed: bool,
-    /// The part that moves (spikes, blade arm, barrel, jet light).
+    /// The part that moves (blade arm, jet light).
     part: Option<Entity>,
     /// Seconds before it can hurt you again.
     cool: f32,
     /// Oil: each cell and its fire (0 unlit, > 0 burning seconds, < 0 burnt out).
     cells: Vec<([i32; 3], f32)>,
-    /// Barrels: fuse burning (seconds left), sliding speed, gone.
-    fuse: Option<f32>,
-    vel: Vec3,
-    gone: bool,
     /// Cracked floor: seconds since it was stepped on.
     stepped: Option<f32>,
     /// Darts: seconds to the next shot.
@@ -129,21 +109,10 @@ pub fn blade_angle(t: f32, phase: f32) -> f32 {
     BLADE_SWING * (std::f32::consts::TAU * cycle(t, BLADE_CYCLE, phase)).sin()
 }
 
-/// Spikes are up (pure).
-pub fn spikes_up(t: f32, phase: f32, fixed: bool) -> bool {
-    let c = cycle(t, SPIKE_CYCLE, phase);
-    fixed || (c >= SPIKES_UP.0 && c < SPIKES_UP.1)
-}
-
 /// The fire jet burns (pure).
 pub fn jet_on(t: f32, phase: f32) -> bool {
     let c = cycle(t, JET_CYCLE, phase);
     c >= JET_ON.0 && c < JET_ON.1
-}
-
-/// How hard a blast hits at a distance (1 at the middle, 0 at the edge; pure).
-pub fn blast_falloff(d: f32) -> f32 {
-    (1.0 - d / BLAST).clamp(0.0, 1.0)
 }
 
 /// Build the floor's traps when the floor changes.
@@ -170,23 +139,10 @@ fn build(
     let Some(floor) = below.floor.clone() else { return };
     let iron = materials.add(StandardMaterial { base_color: Color::srgb(0.52, 0.52, 0.55), metallic: 0.8, perceptual_roughness: 0.4, ..default() });
     let dark = materials.add(StandardMaterial { base_color: Color::srgb(0.2, 0.2, 0.22), metallic: 0.6, ..default() });
-    let wood = materials.add(StandardMaterial { base_color: Color::srgb(0.45, 0.28, 0.14), ..default() });
-    let band = materials.add(StandardMaterial { base_color: Color::srgb(0.7, 0.12, 0.08), emissive: LinearRgba::rgb(0.3, 0.02, 0.0), ..default() });
-    let spike = meshes.add(Cone::new(0.08, 0.6));
     for h in &floor.hazards {
         let pos = cell_mid(h.pos);
         let dir = Vec3::new(h.dir.0 as f32, 0.0, h.dir.1 as f32);
         let part = match h.kind {
-            Hazard::Spikes => Some(
-                commands
-                    .spawn((Transform::from_translation(pos), Visibility::default()))
-                    .with_children(|c| {
-                        for (x, z) in [(-0.22, -0.22), (0.22, -0.22), (-0.22, 0.22), (0.22, 0.22), (0.0, 0.0)] {
-                            c.spawn((Mesh3d(spike.clone()), MeshMaterial3d(iron.clone()), Transform::from_xyz(x, 0.3, z)));
-                        }
-                    })
-                    .id(),
-            ),
             Hazard::Blade => {
                 let pivot = pos + Vec3::Y * (h.len as f32 + 0.6);
                 Some(
@@ -202,17 +158,6 @@ fn build(
                         .id(),
                 )
             }
-            Hazard::Barrel => Some(
-                commands
-                    .spawn((Transform::from_translation(pos), Visibility::default()))
-                    .with_children(|c| {
-                        c.spawn((Mesh3d(meshes.add(Cylinder::new(0.36, 0.9))), MeshMaterial3d(wood.clone()), Transform::from_xyz(0.0, 0.45, 0.0)));
-                        for y in [0.2, 0.7] {
-                            c.spawn((Mesh3d(meshes.add(Cylinder::new(0.38, 0.07))), MeshMaterial3d(band.clone()), Transform::from_xyz(0.0, y, 0.0)));
-                        }
-                    })
-                    .id(),
-            ),
             Hazard::FireJet => Some(
                 commands
                     .spawn((
@@ -229,20 +174,16 @@ fn build(
             dir,
             len: h.len as f32,
             phase: h.phase,
-            fixed: h.fixed,
             part,
             cool: 0.0,
             cells: h.cells.iter().map(|c| (*c, 0.0)).collect(),
-            fuse: None,
-            vel: Vec3::ZERO,
-            gone: false,
             stepped: None,
             next: h.phase * DART_EVERY,
         });
     }
 }
 
-/// Spikes, blades, jets, oil and cracked floor.
+/// Blades, jets, oil and cracked floor.
 #[allow(clippy::too_many_arguments, clippy::type_complexity, clippy::needless_range_loop)]
 fn run(
     time: Res<Time>,
@@ -267,33 +208,12 @@ fn run(
     }
     let feet = player.pos;
     let torch = crate::interact::holding_torch(&items, &wielded, &off);
-    let blasts = std::mem::take(&mut traps.blasts);
-    // Fire this frame (jets and burning oil), for oil and barrels.
-    let mut fires: Vec<Vec3> = blasts.clone();
+    // Fire this frame (jets and burning oil), for oil.
+    let mut fires: Vec<Vec3> = Vec::new();
     let Traps { list, .. } = &mut *traps;
     for tr in list.iter_mut() {
         tr.cool = (tr.cool - dt).max(0.0);
         match tr.kind {
-            Hazard::Spikes => {
-                let up = spikes_up(t, tr.phase, tr.fixed);
-                if let Some((mut tf, _)) = tr.part.and_then(|e| parts.get_mut(e).ok()) {
-                    let want = if up { 0.0 } else { -0.62 };
-                    tf.translation.y += (tr.pos.y + want - tf.translation.y) * (dt * 18.0).min(1.0);
-                }
-                if !up {
-                    continue;
-                }
-                if on_cell(feet, tr.pos) && tr.cool <= 0.0 {
-                    tr.cool = 0.8;
-                    hurt.write(Damage { amount: 5.0, cause: DamageCause::Piercing });
-                    sound.write(PlaySound::new("hit").at(tr.pos).speed(1.4));
-                }
-                for (ftf, mut f) in &mut foes {
-                    if on_cell(ftf.translation, tr.pos) {
-                        f.health -= 10.0 * dt;
-                    }
-                }
-            }
             Hazard::Blade => {
                 let a = blade_angle(t, tr.phase);
                 if let Some((mut tf, _)) = tr.part.and_then(|e| parts.get_mut(e).ok()) {
@@ -375,7 +295,7 @@ fn run(
             _ => {}
         }
     }
-    // Oil: lit by fire, a blast or a torch in hand; spreads; burns away.
+    // Oil: lit by fire or a torch in hand; spreads; burns away.
     for tr in list.iter_mut().filter(|t| t.kind == Hazard::Oil) {
         let lit_by = |c: Vec3| fires.iter().any(|f| f.distance(c + Vec3::Y * 0.3) < 1.6) || (torch && on_cell(feet, c));
         let n = tr.cells.len();
@@ -423,12 +343,6 @@ fn run(
             } else {
                 tr.cells[i].1 = left;
             }
-        }
-    }
-    // Barrels catch from fire too.
-    for tr in list.iter_mut().filter(|t| t.kind == Hazard::Barrel && !t.gone && t.fuse.is_none()) {
-        if fires.iter().any(|f| f.distance(tr.pos + Vec3::Y * 0.4) < 1.3) {
-            tr.fuse = Some(FUSE);
         }
     }
 }
@@ -509,108 +423,6 @@ fn darts(
     }
 }
 
-/// Barrels: cut, kicked, burnt and blown up.
-#[allow(clippy::too_many_arguments, clippy::type_complexity)]
-fn barrels(
-    time: Res<Time>,
-    below: Res<Below>,
-    mut traps: ResMut<Traps>,
-    player: Res<Player>,
-    world: Res<World>,
-    blocks: Res<crate::blocks::Blocks>,
-    kicking: Res<Kicking>,
-    cam: Single<&Transform, With<FlyCamera>>,
-    mut swung: MessageReader<Swung>,
-    mut foes: Query<(&Transform, &mut Foe), Without<FlyCamera>>,
-    mut parts: Query<(&mut Transform, &mut Visibility), (Without<Foe>, Without<FlyCamera>)>,
-    (mut hurt, mut sound, mut bursts): (MessageWriter<Damage>, MessageWriter<PlaySound>, MessageWriter<Burst>),
-    mut kick_before: Local<Option<f32>>,
-) {
-    let dt = time.delta_secs();
-    let on_floor = below.floor.is_some();
-    // A kick lands at about 0.4 of the way through.
-    let kicked = kicking.t.is_some_and(|t| t >= 0.4) && kick_before.is_none_or(|b| b < 0.4);
-    *kick_before = kicking.t;
-    let cuts: Vec<Swung> = swung.read().copied().collect();
-    if !on_floor {
-        return;
-    }
-    let fwd = {
-        let f = cam.forward().as_vec3();
-        Vec3::new(f.x, 0.0, f.z).normalize_or_zero()
-    };
-    let solid = |p: Vec3| world.block(BlockPos::new(p.x.floor() as i32, p.y.floor() as i32, p.z.floor() as i32)).is_some_and(|b| blocks.registry.get(b).solid);
-    let mut blasts = Vec::new();
-    for tr in traps.list.iter_mut().filter(|t| t.kind == Hazard::Barrel && !t.gone) {
-        let mid = tr.pos + Vec3::Y * 0.45;
-        if kicked && mid.distance(player.pos + Vec3::Y * 0.45 + fwd * 0.8) < 1.3 {
-            tr.vel = fwd * 6.0;
-            sound.write(PlaySound::new("dig_hard").at(mid).speed(0.9));
-        }
-        for c in &cuts {
-            let to = mid - c.origin;
-            if to.length() < c.reach + 0.5 && to.normalize_or_zero().dot(c.dir) > (c.arc.to_radians()).cos() && tr.fuse.is_none() {
-                tr.fuse = Some(FUSE);
-            }
-        }
-        // Sliding along the floor until it meets a wall.
-        if tr.vel.length_squared() > 0.01 {
-            let next = tr.pos + tr.vel * dt;
-            if solid(next + Vec3::Y * 0.5 + tr.vel.normalize() * 0.4) {
-                tr.vel = Vec3::ZERO;
-            } else {
-                tr.pos = next;
-                tr.vel *= (1.0 - 2.5 * dt).max(0.0);
-            }
-        }
-        if let Some(f) = tr.fuse.as_mut() {
-            *f -= dt;
-            bursts.write(Burst::new(mid + Vec3::Y * 0.5, BurstKind::Sparks, 1));
-            if *f <= 0.0 {
-                tr.gone = true;
-                blasts.push(mid);
-            }
-        }
-        if let Some((mut tf, mut vis)) = tr.part.and_then(|e| parts.get_mut(e).ok()) {
-            tf.translation = tr.pos;
-            if tr.fuse.is_some() {
-                // It shakes as the fuse burns down.
-                tf.translation.x += (time.elapsed_secs() * 60.0).sin() * 0.03;
-            }
-            if tr.gone {
-                *vis = Visibility::Hidden;
-            }
-        }
-    }
-    // Chains: a blast sets off barrels near it.
-    for b in &blasts {
-        for tr in traps.list.iter_mut().filter(|t| t.kind == Hazard::Barrel && !t.gone && t.fuse.is_none()) {
-            if tr.pos.distance(*b) < BLAST {
-                tr.fuse = Some(0.25);
-            }
-        }
-    }
-    for b in &blasts {
-        sound.write(PlaySound::new("hit").at(*b).speed(0.35).gain(1.6));
-        sound.write(PlaySound::new("dig_hard").at(*b).speed(0.5).gain(1.2));
-        bursts.write(Burst::new(*b, BurstKind::Smoke, 24));
-        bursts.write(Burst::new(*b, BurstKind::Sparks, 30));
-        let k = blast_falloff(b.distance(player.pos + Vec3::Y));
-        if k > 0.0 {
-            hurt.write(Damage { amount: 14.0 * k, cause: DamageCause::Blunt });
-        }
-        for (ftf, mut f) in &mut foes {
-            let k = blast_falloff(b.distance(ftf.translation + Vec3::Y));
-            if k > 0.0 {
-                f.health -= 30.0 * k;
-                f.flinch = 1.0;
-                f.ail.burn(2.0);
-            }
-        }
-    }
-    traps.blasts.extend(blasts);
-}
-
 /// A dart's poison drains blood for a while.
 fn poison(time: Res<Time>, mut traps: ResMut<Traps>, mut s: ResMut<Survival>, below: Res<Below>) {
     if traps.poison <= 0.0 {
@@ -626,20 +438,9 @@ mod tests {
     use super::*;
 
     #[test]
-    fn spikes_rise_in_turn_and_pit_spikes_stay_up() {
-        let ups: Vec<bool> = (0..30).map(|i| spikes_up(i as f32 * 0.1, 0.0, false)).collect();
-        assert!(ups.iter().any(|u| *u) && ups.iter().any(|u| !*u));
-        assert!((0..30).all(|i| spikes_up(i as f32 * 0.1, 0.3, true)));
-        // A row offset by phase isn't up all at once.
-        assert!((0..30).any(|i| spikes_up(i as f32 * 0.1, 0.0, false) != spikes_up(i as f32 * 0.1, 0.5, false)));
-    }
-
-    #[test]
-    fn blades_swing_both_ways_and_blasts_fade() {
+    fn blades_swing_both_ways_and_jets_burn_in_turn() {
         let a: Vec<f32> = (0..26).map(|i| blade_angle(i as f32 * 0.1, 0.0)).collect();
         assert!(a.iter().any(|v| *v > 0.9) && a.iter().any(|v| *v < -0.9));
-        assert_eq!(blast_falloff(0.0), 1.0);
-        assert_eq!(blast_falloff(BLAST + 1.0), 0.0);
         assert!(jet_on(JET_CYCLE * 0.7, 0.0) && !jet_on(JET_CYCLE * 0.2, 0.0));
     }
 }

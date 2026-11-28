@@ -68,14 +68,10 @@ impl RoomType {
 /// foes too.
 #[derive(Deserialize, Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum Hazard {
-    /// Spikes that stab up out of a floor plate in turn.
-    Spikes,
-    /// A hole with spikes at the bottom.
+    /// A hole in the floor with a step to climb out on.
     Pit,
     /// A slick of oil: burns when fire reaches it.
     Oil,
-    /// A barrel of blasting powder: blows up when struck, burnt or kicked.
-    Barrel,
     /// A wall that shoots poison darts across.
     Darts,
     /// A blade swinging on a chain from the ceiling.
@@ -89,7 +85,7 @@ pub enum Hazard {
 }
 
 impl Hazard {
-    pub const ALL: [Hazard; 8] = [Hazard::Spikes, Hazard::Pit, Hazard::Oil, Hazard::Barrel, Hazard::Darts, Hazard::Blade, Hazard::Collapse, Hazard::FireJet];
+    pub const ALL: [Hazard; 6] = [Hazard::Pit, Hazard::Oil, Hazard::Darts, Hazard::Blade, Hazard::Collapse, Hazard::FireJet];
 }
 
 /// How a floor's puzzle room is solved.
@@ -309,7 +305,7 @@ impl Delves {
                 return h;
             }
         }
-        Hazard::Spikes
+        Hazard::Darts
     }
 }
 

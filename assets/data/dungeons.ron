@@ -23,7 +23,7 @@
             foes: ["mire_skitter", "sporecaster", "rot_brute", "shieldbearer", "mire_mender"],
             warden: "bog_warden",
             boss: "rotting_king",
-            hazards: [(Spikes, 1.0), (Pit, 0.6), (Oil, 0.8), (Barrel, 0.7), (Darts, 0.5), (Blade, 0.3), (Collapse, 0.6), (FireJet, 0.4)],
+            hazards: [(Pit, 0.6), (Oil, 0.8), (Darts, 0.5), (Blade, 0.3), (Collapse, 0.6), (FireJet, 0.4)],
             puzzles: [Plates, Levers],
         ),
         (
@@ -39,7 +39,7 @@
             foes: ["hollow", "mire_skitter", "sporecaster", "shieldbearer", "mire_mender", "rot_brute"],
             warden: "spore_matron",
             boss: "drowned_abbess",
-            hazards: [(Spikes, 0.8), (Pit, 1.0), (Oil, 0.2), (Barrel, 0.3), (Darts, 1.0), (Blade, 0.8), (Collapse, 0.4), (FireJet, 0.2)],
+            hazards: [(Pit, 1.0), (Oil, 0.2), (Darts, 1.0), (Blade, 0.8), (Collapse, 0.4), (FireJet, 0.2)],
             puzzles: [Levers, Timed],
         ),
         (
@@ -54,7 +54,7 @@
             foes: ["mire_skitter", "rot_brute", "mire_mender", "sporecaster", "shieldbearer"],
             warden: "gloam_stalker",
             boss: "root_mother",
-            hazards: [(Spikes, 1.0), (Pit, 0.5), (Oil, 0.6), (Barrel, 0.4), (Darts, 0.4), (Blade, 0.6), (Collapse, 0.8), (FireJet, 0.6)],
+            hazards: [(Pit, 0.5), (Oil, 0.6), (Darts, 0.4), (Blade, 0.6), (Collapse, 0.8), (FireJet, 0.6)],
             puzzles: [Plates, Timed],
         ),
         (
@@ -69,7 +69,7 @@
             foes: ["rot_brute", "shieldbearer", "mire_skitter", "sporecaster", "mire_mender"],
             warden: "bog_warden",
             boss: "pit_foreman",
-            hazards: [(Spikes, 0.5), (Pit, 0.8), (Oil, 1.0), (Barrel, 1.0), (Darts, 0.3), (Blade, 0.4), (Collapse, 1.0), (FireJet, 0.5)],
+            hazards: [(Pit, 0.8), (Oil, 1.0), (Darts, 0.3), (Blade, 0.4), (Collapse, 1.0), (FireJet, 0.5)],
             puzzles: [Plates, Levers, Timed],
         ),
         (
@@ -84,7 +84,7 @@
             foes: ["hollow", "shade", "shieldbearer", "rot_brute", "mire_mender", "sporecaster"],
             warden: "gloam_stalker",
             boss: "frost_regent",
-            hazards: [(Spikes, 1.0), (Pit, 0.6), (Oil, 0.2), (Barrel, 0.3), (Darts, 0.8), (Blade, 1.0), (Collapse, 0.5), (FireJet, 0.7)],
+            hazards: [(Pit, 0.6), (Oil, 0.2), (Darts, 0.8), (Blade, 1.0), (Collapse, 0.5), (FireJet, 0.7)],
             puzzles: [Levers, Plates, Timed],
         ),
     ],
