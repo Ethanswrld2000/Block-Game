@@ -194,6 +194,7 @@ fn fall_and_spin(
     }
 }
 
+#[allow(clippy::too_many_arguments)]
 fn pick_up(
     mut commands: Commands,
     mode: Res<MoveMode>,
@@ -202,11 +203,13 @@ fn pick_up(
     mut inv: ResMut<Inventory>,
     mut q: Query<(Entity, &mut WorldItem, &Transform)>,
     mut picked: MessageWriter<PickedUp>,
+    mut sound: MessageWriter<crate::sound::PlaySound>,
 ) {
     if *mode != MoveMode::Walk || !player.ready {
         return;
     }
     let body = player.pos + Vec3::Y * 0.9;
+    let mut popped = false;
     for (e, mut wi, tf) in &mut q {
         // A moment's grace so things you throw don't jump straight back.
         if wi.age < 1.5 || tf.translation.distance(body) > PICKUP_RANGE {
@@ -218,6 +221,11 @@ fn pick_up(
             inv.set_changed();
             let went = wi.stack.count - left.map_or(0, |l| l.count);
             picked.write(PickedUp { item: wi.stack.item, count: went });
+            // One soft pop a frame, its pitch a little different per item.
+            if !popped {
+                popped = true;
+                sound.write(crate::sound::PlaySound::new("pickup").speed(0.95 + (wi.stack.item.0 % 7) as f32 * 0.02).gain(0.7));
+            }
         }
         match left {
             None => commands.entity(e).despawn(),

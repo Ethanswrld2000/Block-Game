@@ -49,6 +49,22 @@ struct ItemSpec {
     /// A shield: held in the left hand, raised with right click.
     #[serde(default)]
     shield: Option<Shield>,
+    /// How it sits in the hand (not its picture).
+    #[serde(default)]
+    hold: Hold,
+}
+
+/// How a held item's model sits in the hand, turned from the plain way (its
+/// sprite's top pointing ahead, the sprite's face up): `hold:` in items.ron.
+#[derive(Deserialize, Debug, Clone, Copy, Default, PartialEq)]
+pub struct Hold {
+    /// Degrees turned round the handle (the sprite's long axis), so a pick's
+    /// head or an axe's blade faces where it strikes.
+    #[serde(default)]
+    pub spin: f32,
+    /// Degrees tipped up (+) or down (-) at the grip.
+    #[serde(default)]
+    pub tilt: f32,
 }
 
 /// How a weapon fights (`moves:` in items.ron): tap for the light moves in
@@ -215,6 +231,8 @@ pub struct Item {
     pub moves: Option<Moves>,
     /// A shield.
     pub shield: Option<Shield>,
+    /// How it sits in the hand.
+    pub hold: Hold,
     /// The plain item this is a better version of (itself for plain items).
     pub base: ItemId,
     pub quality: Quality,
@@ -347,6 +365,7 @@ impl Items {
                 gun,
                 moves: s.moves,
                 shield: s.shield,
+                hold: s.hold,
                 base,
                 quality: Quality::Plain,
                 traits: Vec::new(),

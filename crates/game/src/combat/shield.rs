@@ -106,6 +106,7 @@ pub(super) fn bash(
     foe.vel = dir * SHOVE + Vec3::Y * 2.0;
     foe.on_ground = false;
     foe.flinch = 1.0;
+    foe.hurt = 1.0;
     foe.kicked = super::kick::SLAM_WINDOW;
     let at = tf.translation + Vec3::Y * 1.2;
     sound.write(PlaySound::new("clash").speed(0.65).at(at));

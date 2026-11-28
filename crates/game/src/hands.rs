@@ -182,6 +182,8 @@ fn update_held(
                 let px = HAND_PX * (36.0 / id_size.max_element()).max(1.0);
                 let to_center = (id_size.y / 2.0 - grip) * px;
                 let place = Transform::from_xyz(0.0, 0.0, -to_center).with_rotation(Quat::from_rotation_x(-std::f32::consts::FRAC_PI_2)).with_scale(Vec3::splat(px));
+                // Per item (items.ron `hold`): turned round the handle, tipped at the grip.
+                let place = Transform::from_rotation(Quat::from_rotation_x(item.hold.tilt.to_radians())) * place.with_rotation(place.rotation * Quat::from_rotation_y(item.hold.spin.to_radians()));
                 match art.model(id) {
                     Some((mesh, mat)) => {
                         c.spawn((Mesh3d(mesh), MeshMaterial3d(mat), place, NotShadowCaster));

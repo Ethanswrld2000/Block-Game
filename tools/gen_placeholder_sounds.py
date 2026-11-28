@@ -256,6 +256,10 @@ def ui():
     scrape = highpass(noise(0.32), 0.3) * np.sin(np.pi * tt / 0.32) ** 2 * 0.5
     ring = sum(np.sin(2 * np.pi * f * tt) for f in (1500, 2240)) * env(len(tt), 0.2, 0.15) * 0.25
     save("ui_draw", scrape + ring)
+    # Picking something up off the ground: a quick rising blip over a soft tap.
+    tt = t(0.16)
+    blip = np.sin(2 * np.pi * (520 * tt + 2600 * tt ** 2)) * env(len(tt), 0.002, 0.05)
+    save("pickup", blip * 0.55 + np.pad(tap(700, 0.02, 0.08), (0, len(tt) - int(RATE * 0.08))) * 0.5)
     save("ui_sheathe", scrape[::-1] * 0.8 + np.pad(tap(300, 0.04, 0.1), (int(RATE * 0.22), 0)))
 
 

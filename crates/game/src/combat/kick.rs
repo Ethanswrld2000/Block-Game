@@ -126,6 +126,7 @@ pub(super) fn kick(
         foe.health -= SLAM_DAMAGE;
         foe.brain.slammed();
         foe.flinch = 1.0;
+        foe.hurt = 1.0;
         let at = tf.translation + Vec3::Y * 1.0;
         sound.write(PlaySound::new("hit").speed(0.6).at(at));
         sound.write(PlaySound::new("dig_hard").speed(0.8).at(at));
@@ -175,6 +176,7 @@ pub(super) fn kick(
     foe.vel = dir * SHOVE + Vec3::Y * 3.0;
     foe.on_ground = false;
     foe.flinch = 1.0;
+    foe.hurt = 1.0;
     foe.kicked = SLAM_WINDOW;
     let at = tf.translation + Vec3::Y * 1.0;
     sound.write(PlaySound::new("hit").speed(0.8).at(at));
