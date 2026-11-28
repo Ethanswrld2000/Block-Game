@@ -13,7 +13,7 @@
 //!
 //! Rooms aren't all plain boxes: some have their corners walled in, some a
 //! stepped, vaulted ceiling, and chains and stone drips hang from the ceilings.
-//! Iron sconces on the walls light every room and corridor.
+//! Iron sconces on the walls light every room; the corridors between are dark.
 //!
 //! After the boss: the stair down (not on the last floor), a way out back to
 //! the entrance, and on a story dungeon's last floor a passage that comes out
@@ -30,7 +30,7 @@ use crate::dungeons::{Aabb, SpawnKind, SpawnPoint};
 use crate::util::{hash2, unit};
 
 /// Room cells, blocks apart.
-const GRID: i32 = 28;
+const GRID: i32 = 36;
 /// The widest half size a room can have (rooms.ron).
 pub(crate) const CAP: i32 = GRID / 2 - 3;
 /// Corridors: half width, height.
@@ -45,7 +45,10 @@ const ALCOVE_DEPTH: i32 = 2;
 /// is (it leaves south), and the least it drops (more than any room is tall).
 const WELL: [(i32, i32); 8] = [(-1, -1), (0, -1), (1, -1), (1, 0), (1, 1), (0, 1), (-1, 1), (-1, 0)];
 const WELL_FOOT: (i32, i32) = (0, 1);
-const WELL_DROP: i32 = 20;
+const WELL_DROP: i32 = 34;
+/// Deep pits: how far down, and the steps up their sides (round a 4x4 hole).
+const DEEP_PIT: i32 = 13;
+const PIT_RING: [(i32, i32); 12] = [(0, 0), (1, 0), (2, 0), (3, 0), (3, 1), (3, 2), (3, 3), (2, 3), (1, 3), (0, 3), (0, 2), (0, 1)];
 
 /// What one floor is built from.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
@@ -408,8 +411,8 @@ fn lay(book: &Delves, plan: &FloorPlan, origin: [i32; 3]) -> Floor {
     let [px, fy, pz] = origin;
     // Cells: i runs east (never west of the start, so its west wall stays free
     // for the way out), j north/south.
-    let reach = 2 + d / 2;
-    let want = (5 + 2 * d).min(13) as usize;
+    let reach = 2 + (d + 1) / 2;
+    let want = (7 + 2 * d).min(16) as usize;
     let mut cells = vec![(0, 0)];
     let mut index: HashMap<(i32, i32), usize> = HashMap::from([((0, 0), 0)]);
     let mut tree = Vec::new();
@@ -935,7 +938,7 @@ fn lay(book: &Delves, plan: &FloorPlan, origin: [i32; 3]) -> Floor {
         links[li].trapped = true;
         trapped += 1;
     }
-    // Iron sconces along the walls of every room, and one in each plain corridor.
+    // Iron sconces along the walls of every room.
     let open = |x: i32, y: i32, z: i32, spaces: &[Aabb]| spaces.iter().any(|s| s.contains(x, y, z));
     let mut sconces = well_sconces;
     let sy = fy + 2;
@@ -963,17 +966,7 @@ fn lay(book: &Delves, plan: &FloorPlan, origin: [i32; 3]) -> Floor {
             }
         }
     }
-    for l in links.iter().filter(|l| !l.trapped) {
-        let c = l.corridor;
-        let along_x = c.max[0] - c.min[0] > c.max[2] - c.min[2];
-        let (ra, rb) = (&rooms[l.a].inner, &rooms[l.b].inner);
-        let k = if along_x { (ra.max[0].min(rb.max[0]) + ra.min[0].max(rb.min[0])) / 2 } else { (ra.max[2].min(rb.max[2]) + ra.min[2].max(rb.min[2])) / 2 };
-        let p = if along_x { [k, sy, c.max[2]] } else { [c.max[0], sy, k] };
-        let behind = if along_x { [k, sy, c.max[2] + 1] } else { [c.max[0] + 1, sy, k] };
-        if !open(behind[0], behind[1], behind[2], &spaces) {
-            sconces.push(p);
-        }
-    }
+    // Corridors are left dark: bring a torch.
     // Things hanging from the ceilings: chains anywhere, stone drips near the
     // walls where the ceiling is high. None over a doorway, a blade or a flame.
     let ceiling = |x: i32, z: i32, spaces: &[Aabb]| {
@@ -1098,6 +1091,19 @@ fn place_hazard(
             }
             spot(p, (0, 0), 2, cells)
         }
+        Hazard::Pit if dice.chance(0.5) => {
+            // A deep shaft: a bad fall, with steps winding up its sides.
+            let p = pick(dice);
+            let cells: Vec<[i32; 3]> = (0..4).flat_map(|x| (0..4).map(move |z| [p[0] + x, fy, p[2] + z])).filter(|q| has(*q)).collect();
+            if cells.len() < 16 {
+                return None;
+            }
+            pits.push(b_box((p[0], p[0] + 3), (fy - DEEP_PIT, fy - 1), (p[2], p[2] + 3)));
+            for (k, (x, z)) in PIT_RING.iter().enumerate().take(DEEP_PIT as usize - 1) {
+                steps.push([p[0] + x, fy - DEEP_PIT + k as i32, p[2] + z]);
+            }
+            spot(p, (0, 0), DEEP_PIT, cells)
+        }
         Hazard::Pit => {
             let p = pick(dice);
             let cells: Vec<[i32; 3]> = [[0, 0], [1, 0], [0, 1], [1, 1]].iter().map(|o| [p[0] + o[0], fy, p[2] + o[1]]).filter(|q| has(*q)).collect();
@@ -1186,8 +1192,8 @@ mod tests {
                     let way = way.unwrap_or_else(|| panic!("run {run}: no way from the stairwell's foot"));
                     assert!(way.grow(1).intersects(&b.rooms[0].inner));
                     // Nothing else of the two floors touches.
-                    for s in &b.spaces {
-                        for t in &a.spaces {
+                    for s in b.spaces.iter().chain(&b.pits) {
+                        for t in a.spaces.iter().chain(&a.pits) {
                             if s.grow(1).intersects(t) {
                                 assert!(s.intersects(&foot.grow(1)), "run {run}: floor {} at {s:?} runs into floor {} at {t:?}", b.plan.floor, a.plan.floor);
                             }

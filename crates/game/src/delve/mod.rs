@@ -23,7 +23,9 @@
 //! Gate, `BLOCKGAME_DELVE=n[:floor]` starts a run in story dungeon n. Every
 //! story dungeon's position is logged.
 
+pub mod ambience;
 pub mod boons;
+pub mod chart;
 pub mod hazards;
 pub mod locks;
 pub mod puzzle;
@@ -68,7 +70,7 @@ impl Plugin for DelvePlugin {
                     .after(crate::player::PlayerSet)
                     .after(crate::dungeon::spirit::SpiritSet),
             )
-            .add_plugins((locks::LocksPlugin, hazards::HazardsPlugin, puzzle::PuzzlePlugin, boons::BoonsPlugin));
+            .add_plugins((locks::LocksPlugin, hazards::HazardsPlugin, puzzle::PuzzlePlugin, boons::BoonsPlugin, ambience::AmbiencePlugin, chart::ChartPlugin));
     }
 }
 

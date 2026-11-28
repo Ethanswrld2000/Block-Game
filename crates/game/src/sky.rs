@@ -223,8 +223,11 @@ fn luma(c: Vec3) -> f32 {
 }
 
 #[allow(clippy::too_many_arguments)]
-/// Ambient light down a dungeon (lux): enough to make out shapes away from the sconces.
-pub const DUNGEON_AMBIENT: f32 = 70.0;
+/// Ambient light down a dungeon (lux): low, so halls without a sconce need a torch.
+pub const DUNGEON_AMBIENT: f32 = 22.0;
+/// Fog down a dungeon: where it starts and where nothing shows through (blocks), and its colour.
+pub const DUNGEON_FOG: (f32, f32) = (5.0, 30.0);
+pub const DUNGEON_FOG_COLOR: Vec3 = Vec3::new(0.012, 0.013, 0.016);
 
 #[allow(clippy::too_many_arguments)]
 pub fn update_sky(
@@ -346,14 +349,16 @@ pub fn update_sky(
         }
         ambient.color = Color::linear_rgb(1.0, 0.86, 0.7);
         ambient.brightness = DUNGEON_AMBIENT;
-        let dark = Vec3::splat(0.006);
+        // A close, grey-dark fog: the far end of a hall fades out.
+        let dark = DUNGEON_FOG_COLOR;
         clear.0 = Color::linear_rgb(dark.x, dark.y, dark.z);
         for mut fog in &mut fog_q {
             fog.color = Color::linear_rgb(dark.x, dark.y, dark.z);
             fog.directional_light_color = Color::NONE;
+            fog.falloff = FogFalloff::Linear { start: DUNGEON_FOG.0, end: DUNGEON_FOG.1 };
         }
-        atmos.params.horizon = dark.extend(visibility * 0.2);
-        atmos.params.glow = dark.extend(visibility);
+        atmos.params.horizon = dark.extend(DUNGEON_FOG.0);
+        atmos.params.glow = dark.extend(DUNGEON_FOG.1);
         atmos.params.sun = sun.extend(0.0);
         atmos.params.mist.w = 0.0;
         atmos.night = 0.0;

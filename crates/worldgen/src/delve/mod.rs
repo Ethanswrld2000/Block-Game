@@ -23,7 +23,7 @@ pub use floor::{floor, floors, ChestKind, ChestSpot, Doorway, Floor, FloorPlan, 
 /// (sky islands stop at y 600) and under the ceiling.
 pub const POCKET: [i32; 3] = [60_000, 780, 60_000];
 /// Half the size of the pocket, blocks (every floor fits well inside).
-pub(crate) const POCKET_HALF: i32 = 1_000;
+pub(crate) const POCKET_HALF: i32 = 1_600;
 /// The most floors a dungeon has.
 pub const MAX_FLOORS: u8 = 4;
 

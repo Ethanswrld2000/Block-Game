@@ -11,6 +11,9 @@
 //! right click a waypoint to take it away. Out in the world, waypoints in front
 //! of you show along the top of the screen with their distance.
 //! Waypoints are saved to `waypoints.ron`. `BLOCKGAME_MAP=1` opens the map for screenshots.
+//!
+//! Down a dungeon the map shows the floor you're on instead, only as far as
+//! you've explored it (`delve::chart`).
 
 use std::sync::Arc;
 
@@ -140,6 +143,8 @@ struct MapView {
     center: Option<Vec2>,
     image: Option<Handle<Image>>,
     task: Option<Task<(Vec2, Vec<u8>)>>,
+    /// Showing a dungeon floor: the chart's version, the picture's low corner (x, z) and side.
+    dungeon: Option<(u32, IVec2, u32)>,
 }
 
 #[derive(Component)]
@@ -213,6 +218,7 @@ fn open_close(
     }
 }
 
+#[allow(clippy::too_many_arguments)]
 fn paint_map(
     mut commands: Commands,
     mut view: ResMut<MapView>,
@@ -220,7 +226,26 @@ fn paint_map(
     player: Res<Player>,
     mut images: ResMut<Assets<Image>>,
     picture: Single<Entity, With<MapPicture>>,
+    (below, chart): (Res<crate::delve::Below>, Res<crate::delve::chart::Chart>),
 ) {
+    // Down a dungeon: the charted floor.
+    if let Some(floor) = below.floor.as_ref().filter(|_| crate::delve::in_dungeon(player.pos)) {
+        view.center = None;
+        if view.open && view.dungeon.is_none_or(|d| d.0 != chart.version) {
+            let (data, lo, side) = crate::delve::chart::paint(floor, &chart.seen);
+            let image = Image::new(Extent3d { width: side, height: side, depth_or_array_layers: 1 }, TextureDimension::D2, data, TextureFormat::Rgba8UnormSrgb, RenderAssetUsages::RENDER_WORLD);
+            let handle = images.add(image);
+            if let Some(old) = view.image.replace(handle.clone()) {
+                images.remove(&old);
+            }
+            commands.entity(*picture).insert(ImageNode::new(handle));
+            view.dungeon = Some((chart.version, lo, side));
+        }
+        return;
+    }
+    if view.dungeon.take().is_some() {
+        view.center = None;
+    }
     if let Some(task) = view.task.as_mut() {
         if let Some((center, data)) = check_ready(task) {
             view.task = None;
@@ -275,11 +300,25 @@ fn place_marks(
     if !view.open {
         return;
     }
+    let here = Vec2::new(player.pos.x, player.pos.z);
+    if let Some((version, lo, side)) = view.dungeon {
+        let key = ((here).floor(), Vec2::new(lo.x as f32, lo.y as f32), version as usize);
+        if *last == Some(key) {
+            return;
+        }
+        *last = Some(key);
+        note.0 = "Down a dungeon: only what you've explored of this floor".into();
+        commands.entity(*marks).despawn_related::<Children>();
+        let uv = (here - lo.as_vec2()) / side as f32;
+        commands.entity(*marks).with_children(|m| {
+            m.spawn(mark(uv.clamp(Vec2::ZERO, Vec2::ONE), Color::srgb(0.95, 0.2, 0.15), 10.0));
+        });
+        return;
+    }
     let Some(center) = view.center else {
         note.0 = "Drawing the map...".into();
         return;
     };
-    let here = Vec2::new(player.pos.x, player.pos.z);
     // Redraw when you move a pixel, the map changes or the waypoints do.
     let key = ((here / STEP as f32).floor(), center, waypoints.list.len());
     if *last == Some(key) && !waypoints.is_changed() {
@@ -321,7 +360,7 @@ fn click_map(
     generator: Option<Res<Generator>>,
     mut waypoints: ResMut<Waypoints>,
 ) {
-    if !view.open {
+    if !view.open || view.dungeon.is_some() {
         return;
     }
     if keys.just_pressed(KeyCode::Space) {

@@ -342,14 +342,14 @@ This is not a Minecraft clone: original names, art, creatures and systems only.
   growth block must be solid and opaque, checked on load: no leaves or ice, which let the sky and wind in); room templates in
   `assets/data/rooms.ron` (kind Start/Fight/Trap/Puzzle/Ambush/Treasure/Secret/Rest/Shop/Boss, size, pillars, pits,
   hazards, foes, waves, elite chance, min floor, themes). `worldgen::delve` (pure): `floor(&Delves, &FloorPlan)` lays out
-  one floor per run on a 28-block grid in the pocket (`POCKET`, x/z 60000, y 780): start room (`way_out` in its west wall),
+  one floor per run on a 36-block grid in the pocket (`POCKET`, x/z 60000 +-1600, y 780; 9-16 rooms, halves up to 15): start room (`way_out` in its west wall),
   the boss room (furthest dead end, one corridor in; `stair` out of its own wall unless last, behind `stair_seal`, which the
   boss's `floor_key` opens; `exit`, and on a story dungeon's last floor `passage`, open when the boss falls),
   a puzzle room (`Puzzle`: Plates / Levers / Timed, gate + vault + chest), rest room (campfire), trap rooms and trapped
   corridors, treasure (chest + trap or elite), maybe a shop (`shop` spot). Dead ends get rooms that never lock, so fight
   rooms and ambushes always have a way on (no secret rooms or cracked walls any more). Room shapes: walled-in corners
   (`solids`) and stepped vaulted ceilings; `hangings` (iron chains, `iron_chain` model blocks; stone drips near walls);
-  `sconces` (block `sconce`, drawn by `torches::sconce_model`) on room walls and in plain corridors; rooms
+  `sconces` (block `sconce`, drawn by `torches::sconce_model`) on room walls (corridors are dark: bring a torch); rooms
   sealed together in `sections` on floor 2+; `Room.reward` Coin/Boon/Heal/Elite on fight rooms. `generate_pocket` draws it
   in the theme. `world::PocketFloor` makes chunk generation use it there; pocket chunks are never saved
   (`World::forget_pocket`); no height cold or thin air, no creatures or critters there.
@@ -368,12 +368,15 @@ This is not a Minecraft clone: original names, art, creatures and systems only.
   first full clear of a story dungeon drops its urn (`claim_urn`: 1 carpentry, 2 gear, 3 hearth, 4 vehicle). Ways: start
   room or `exit` back to the entrance with your loot, `stair` down, `passage` out near the next story dungeon.
   Floors stack: `delve::floors` builds each under the one before (`Floor.descent`); the stair is a passage to the next cell
-  and a stairwell winding down round a stone core (`WELL`, 20-27 blocks, sconces) whose foot opens south into the next
+  and a stairwell winding down round a stone core (`WELL`, 34-41 blocks, sconces) whose foot opens south into the next
   floor's start room. `PocketFloor` holds every floor of the run (`generate_pocket` takes them all; open space wins where
   two meet), so you walk down; reaching the foot (`Floor.stair`) makes the next floor current (`Travel::descend`, no teleport). Falling
   below loses what you picked up or put on during the run (`lost_on_death`). Rest room campfire heals within 4.5 blocks.
   `delve::hazards`: swinging blades, dart launchers (poison drains blood), fire jets, oil that burns and spreads,
-  collapsing cracked floor, pits (holes with a step out); they hurt foes too. No spikes or barrels (Ethan: off-style). `delve::puzzle`: plates + pushable stones (lean or kick), levers +
+  collapsing cracked floor, pits (holes with a step out; half are 4x4 shafts `DEEP_PIT` 13 deep, a heavy fall, with steps
+  winding up their sides); they hurt foes too. No spikes or barrels (Ethan: off-style). Down a dungeon: dark grey fog
+  close in (`sky::DUNGEON_FOG`), low ambient (`DUNGEON_AMBIENT`), drips and far growls (`delve::ambience`, sounds
+  `drip_*`, `growl_*`), footsteps echo (`step_echo_*`); M shows the floor only as far as you've explored it (`delve::chart`). `delve::puzzle`: plates + pushable stones (lean or kick), levers +
   lamps (right click), timed gate. `delve::boons` + `assets/data/boons.ron`: rewards for cleared fight rooms (coin, boon,
   heal, elite's hoard; no floating marks), boons stack until you leave (Might, Ward, Fleet, Mend, Thirst, Fortune; read by
   `interact`, `survival::take_hits`, `survival::set_body`), Tallow the peddler in shop rooms (trades.ron `shop`, old coin).
