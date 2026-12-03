@@ -85,6 +85,38 @@ def thud(seconds, k, decay, pitch=0.0):
     return x
 
 
+def echo(x, taps, extra=0.0):
+    """Add delayed, fading copies (a stone hall's echo); `extra` seconds of tail room."""
+    out = np.concatenate([x, np.zeros(int(RATE * extra))])
+    for delay, g in taps:
+        d = int(RATE * delay)
+        out[d:] += out[:-d] * g
+    return out
+
+
+def dungeon():
+    """Down a dungeon: water dripping, something growling far off, footsteps that echo."""
+    for i in range(3):
+        n = int(RATE * 0.12)
+        tt = t(0.12)
+        f = (1400 + 260 * i) * (1 - 0.5 * tt / 0.12)
+        plink = np.sin(2 * np.pi * np.cumsum(f) / RATE) * env(n, 0.001, 0.025)
+        save(f"drip_{i}", echo(plink, ((0.18, 0.35), (0.37, 0.18), (0.61, 0.08)), 0.8))
+    for i in range(2):
+        secs = 2.2 + 0.6 * i
+        tt = t(secs)
+        base = 55 + 12 * i
+        wob = 1 + 0.08 * np.sin(2 * np.pi * (3.5 + i) * tt)
+        tone = np.sin(2 * np.pi * np.cumsum(base * wob) / RATE) + 0.5 * np.sin(2 * np.pi * np.cumsum(2.02 * base * wob) / RATE)
+        rasp = lowpass(noise(secs), 0.04) * 3.0
+        shape = np.clip(tt / 0.4, 0, 1) * np.clip((secs - tt) / 0.9, 0, 1)
+        g = lowpass((tone * 0.6 + rasp) * shape, 0.08)
+        save(f"growl_{i}", echo(g, ((0.42, 0.4), (0.9, 0.2)), 1.2))
+    for i in range(3):
+        st = highpass(thud(0.14, 0.35 + 0.05 * i, 0.025), 0.05)
+        save(f"step_echo_{i}", echo(st, ((0.11, 0.32), (0.24, 0.16), (0.4, 0.07)), 0.5))
+
+
 def main():
     os.makedirs(OUT, exist_ok=True)
     # Footsteps: three variants each, picked at random in game.
@@ -171,6 +203,7 @@ def main():
     voices()
     ui()
     music()
+    dungeon()
 
 
 def sweep(seconds, f0, f1, decay=0.05, attack=0.004):

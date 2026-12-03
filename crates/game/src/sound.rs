@@ -442,6 +442,8 @@ fn footsteps(
     };
     let (step_name, depth_gain) = match name {
         Some((n, g)) => (n.clone(), g),
+        // Down a dungeon every step rings off the stone.
+        None if crate::delve::in_dungeon(player.pos) => ("step_echo".to_string(), 1.0),
         None => {
             let under = BlockPos::from_world((player.pos - Vec3::Y * 0.2).to_array());
             let Some(material) = material_at(&world, &blocks, under) else { return };

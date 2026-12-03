@@ -3,6 +3,7 @@
 use voxel::chunk::CHUNK_VOLUME;
 use voxel::{BlockId, Chunk, ChunkPos, CHUNK_SIZE_I32};
 
+use super::floor::HangKind;
 use super::{Floor, Hazard};
 use crate::dungeons::Aabb;
 use crate::trees::Canvas;
@@ -23,14 +24,46 @@ pub(crate) fn fill(c: &mut Canvas, b: &Aabb, block: BlockId) {
 }
 
 impl WorldGen {
-    /// Generate a chunk in the pocket for one floor (the game calls this
-    /// instead of `generate` for chunks where `in_pocket` holds).
-    pub fn generate_pocket(&self, pos: ChunkPos, f: &Floor) -> Chunk {
+    /// Generate a chunk in the pocket from a run's floors (the game calls this
+    /// instead of `generate` for chunks where `in_pocket` holds). Floors stack,
+    /// so where one's walls meet another's open space (the stairwell's foot)
+    /// the open space wins.
+    pub fn generate_pocket(&self, pos: ChunkPos, floors: &[&Floor]) -> Chunk {
         let origin = pos.origin();
         let chunk = Aabb { min: [origin.x, origin.y, origin.z], max: [origin.x + CHUNK_SIZE_I32 - 1, origin.y + CHUNK_SIZE_I32 - 1, origin.z + CHUNK_SIZE_I32 - 1] };
-        if !chunk.intersects(&f.bounds) {
-            return Chunk::filled(BlockId::AIR);
+        let here: Vec<&Floor> = floors.iter().copied().filter(|f| chunk.intersects(&f.bounds)).collect();
+        match here.as_slice() {
+            [] => Chunk::filled(BlockId::AIR),
+            [f] => Chunk::from_dense(&self.draw_floor(&chunk, f)),
+            _ => {
+                let drawn: Vec<(Vec<BlockId>, Vec<BlockId>)> = here
+                    .iter()
+                    .map(|f| {
+                        let mut open = vec![BlockId::AIR; CHUNK_VOLUME];
+                        let mut c = Canvas { origin: chunk.min, dense: &mut open };
+                        for s in f.spaces.iter().chain(&f.pits) {
+                            fill(&mut c, s, self.delves.parts.slab);
+                        }
+                        (self.draw_floor(&chunk, f), open)
+                    })
+                    .collect();
+                let merged: Vec<BlockId> = (0..CHUNK_VOLUME)
+                    .map(|i| {
+                        drawn
+                            .iter()
+                            .find(|(_, open)| !open[i].is_air())
+                            .or_else(|| drawn.iter().find(|(d, _)| !d[i].is_air()))
+                            .map_or(BlockId::AIR, |(d, _)| d[i])
+                    })
+                    .collect();
+                Chunk::from_dense(&merged)
+            }
         }
+    }
+
+    /// One floor's blocks in one chunk.
+    fn draw_floor(&self, chunk: &Aabb, f: &Floor) -> Vec<BlockId> {
+        let chunk = *chunk;
         let d = &self.delves;
         let theme = &d.themes[f.plan.theme.min(d.themes.len() - 1)];
         let parts = d.parts;
@@ -54,6 +87,12 @@ impl WorldGen {
         }
         for s in &f.pits {
             fill(&mut c, &Aabb { min: [s.min[0], s.min[1] - 1, s.min[2]], max: [s.max[0], s.min[1] - 1, s.max[2]] }, theme.floor);
+        }
+        // Walled-in corners.
+        for s in &f.solids {
+            if s.intersects(&chunk) {
+                fill(&mut c, s, theme.wall);
+            }
         }
         // Growth: the theme's moss, mud, roots or frost creeps over walls, floors and ceilings.
         let seed = self.seed ^ (f.plan.run as u64) << 8 ^ f.plan.floor as u64 ^ f.plan.dungeon.rotate_left(5);
@@ -119,30 +158,39 @@ impl WorldGen {
                 c.put(q[0], q[1], q[2], parts.plate);
             }
         }
-        // Cracked walls, the locked door, and the seals the game opens.
-        for p in &f.cracked {
-            c.put(p[0], p[1], p[2], parts.cracked_stone);
+        // Things hanging from the ceilings.
+        for h in &f.hangings {
+            let block = match h.kind {
+                HangKind::Chain => parts.chain,
+                HangKind::Drip => theme.wall,
+            };
+            for k in 0..h.len {
+                let y = h.top[1] - k;
+                if c.is_air(h.top[0], y, h.top[2]) != Some(false) {
+                    c.put(h.top[0], y, h.top[2], block);
+                }
+            }
         }
-        fill(&mut c, &f.locked, parts.vault_door);
+        // The seals the game opens.
         for s in &f.seals {
             fill(&mut c, s, parts.slab);
         }
-        // Chests, the campfire, torches.
+        // Chests, the campfire, the wall sconces.
         for ch in &f.chests {
             c.put(ch.pos[0], ch.pos[1], ch.pos[2], parts.chest);
         }
         if let Some(p) = f.campfire {
             c.put(p[0], p[1], p[2], parts.campfire);
         }
-        for t in &f.torches {
+        for t in &f.sconces {
             if c.is_air(t[0], t[1], t[2]) == Some(true) || c.is_air(t[0], t[1], t[2]).is_none() {
-                c.put(t[0], t[1], t[2], parts.torch);
+                c.put(t[0], t[1], t[2], parts.sconce);
             }
         }
         // The start room's way back up: a cobbled arch.
         let w = &f.way_out;
         fill(&mut c, &Aabb { min: [w.min[0], w.min[1] - 1, w.min[2]], max: [w.max[0], w.min[1] - 1, w.max[2]] }, parts.cobblestone);
-        Chunk::from_dense(&dense)
+        dense
     }
 }
 
@@ -155,10 +203,33 @@ mod tests {
         let wg = crate::tests::wg();
         let f = floor(&wg.delves, &FloorPlan { seed: 42, dungeon: 1, theme: 0, run: 1, floor: 1, floors: 2, chain: true, done: false });
         let [x, y, z] = f.entry.map(|v| v.floor() as i32);
-        let c = wg.generate_pocket(voxel::BlockPos::new(x, y, z).chunk(), &f);
+        let c = wg.generate_pocket(voxel::BlockPos::new(x, y, z).chunk(), &[&f]);
         let o = voxel::BlockPos::new(x, y, z).chunk().origin();
         let at = |x: i32, y: i32, z: i32| c.get((x - o.x) as usize, (y - o.y) as usize, (z - o.z) as usize);
         assert!(at(x, y, z).is_air() && at(x, y + 1, z).is_air(), "room to stand");
         assert!(!at(x, y - 1, z).is_air(), "a floor under you");
+    }
+
+    #[test]
+    fn the_stairwell_opens_into_the_floor_below() {
+        let wg = crate::tests::wg();
+        for run in 0..6 {
+            let all = crate::delve::floors(&wg.delves, &FloorPlan { seed: 42, dungeon: 1, theme: 0, run, floor: 3, floors: 3, chain: true, done: false });
+            let refs: Vec<&crate::delve::Floor> = all.iter().collect();
+            for a in &all[..2] {
+                let foot = a.stair.unwrap();
+                let [x, y, z] = foot.min;
+                let pos = voxel::BlockPos::new(x, y, z);
+                let o = pos.chunk().origin();
+                let c = wg.generate_pocket(pos.chunk(), &refs);
+                let at = |x: i32, y: i32, z: i32| {
+                    let b = voxel::BlockPos::new(x, y, z);
+                    if b.chunk() == pos.chunk() { c.get((x - o.x) as usize, (y - o.y) as usize, (z - o.z) as usize) } else { wg.generate_pocket(b.chunk(), &refs).get(b.x.rem_euclid(32) as usize, b.y.rem_euclid(32) as usize, b.z.rem_euclid(32) as usize) }
+                };
+                assert!(at(x, y, z).is_air() && at(x, y + 1, z).is_air(), "run {run}: room at the foot");
+                assert!(!at(x, y - 1, z).is_air(), "run {run}: a step under the foot");
+                assert!(at(x, y, z + 1).is_air() && at(x, y + 1, z + 1).is_air(), "run {run}: the way on south is open");
+            }
+        }
     }
 }

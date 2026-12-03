@@ -2,6 +2,7 @@
 // Every dungeon is one entrance on the island and 1-4 floors built in the pocket, from rooms.ron.
 //   themes: name, title, place (words for "<place> of <name>"),
 //     wall / floor / pillar: block names; growth: blocks that creep over walls and floors
+//     (all solid and opaque: no leaves, ice or glass, which let the sky and light through)
 //     (growth_share of them); pools: a liquid left in low spots, if any
 //     foes: foes.ron kinds (the game picks one of each role it needs from these)
 //     warden: the boss of every floor but the last; boss: the last floor's boss (it guards the prize chest)
@@ -22,7 +23,7 @@
             foes: ["mire_skitter", "sporecaster", "rot_brute", "shieldbearer", "mire_mender"],
             warden: "bog_warden",
             boss: "rotting_king",
-            hazards: [(Spikes, 1.0), (Pit, 0.6), (Oil, 0.8), (Barrel, 0.7), (Darts, 0.5), (Blade, 0.3), (Collapse, 0.6), (FireJet, 0.4)],
+            hazards: [(Pit, 0.6), (Oil, 0.8), (Darts, 0.5), (Blade, 0.3), (Collapse, 0.6), (FireJet, 0.4)],
             puzzles: [Plates, Levers],
         ),
         (
@@ -38,7 +39,7 @@
             foes: ["hollow", "mire_skitter", "sporecaster", "shieldbearer", "mire_mender", "rot_brute"],
             warden: "spore_matron",
             boss: "drowned_abbess",
-            hazards: [(Spikes, 0.8), (Pit, 1.0), (Oil, 0.2), (Barrel, 0.3), (Darts, 1.0), (Blade, 0.8), (Collapse, 0.4), (FireJet, 0.2)],
+            hazards: [(Pit, 1.0), (Oil, 0.2), (Darts, 1.0), (Blade, 0.8), (Collapse, 0.4), (FireJet, 0.2)],
             puzzles: [Levers, Timed],
         ),
         (
@@ -48,12 +49,12 @@
             wall: "stone",
             floor: "dirt",
             pillar: "swamp_log",
-            growth: ["swamp_leaves", "moss", "peat"],
+            growth: ["moss", "peat", "mud"],
             growth_share: 0.3,
             foes: ["mire_skitter", "rot_brute", "mire_mender", "sporecaster", "shieldbearer"],
             warden: "gloam_stalker",
             boss: "root_mother",
-            hazards: [(Spikes, 1.0), (Pit, 0.5), (Oil, 0.6), (Barrel, 0.4), (Darts, 0.4), (Blade, 0.6), (Collapse, 0.8), (FireJet, 0.6)],
+            hazards: [(Pit, 0.5), (Oil, 0.6), (Darts, 0.4), (Blade, 0.6), (Collapse, 0.8), (FireJet, 0.6)],
             puzzles: [Plates, Timed],
         ),
         (
@@ -68,7 +69,7 @@
             foes: ["rot_brute", "shieldbearer", "mire_skitter", "sporecaster", "mire_mender"],
             warden: "bog_warden",
             boss: "pit_foreman",
-            hazards: [(Spikes, 0.5), (Pit, 0.8), (Oil, 1.0), (Barrel, 1.0), (Darts, 0.3), (Blade, 0.4), (Collapse, 1.0), (FireJet, 0.5)],
+            hazards: [(Pit, 0.8), (Oil, 1.0), (Darts, 0.3), (Blade, 0.4), (Collapse, 1.0), (FireJet, 0.5)],
             puzzles: [Plates, Levers, Timed],
         ),
         (
@@ -76,14 +77,14 @@
             title: "Frozen Vault",
             place: ["Frozen Vault", "Rime Halls", "Winter Crypt"],
             wall: "deeprock",
-            floor: "ice",
-            pillar: "ice",
+            floor: "snow",
+            pillar: "skystone",
             growth: ["snow", "skystone"],
             growth_share: 0.2,
             foes: ["hollow", "shade", "shieldbearer", "rot_brute", "mire_mender", "sporecaster"],
             warden: "gloam_stalker",
             boss: "frost_regent",
-            hazards: [(Spikes, 1.0), (Pit, 0.6), (Oil, 0.2), (Barrel, 0.3), (Darts, 0.8), (Blade, 1.0), (Collapse, 0.5), (FireJet, 0.7)],
+            hazards: [(Pit, 0.6), (Oil, 0.2), (Darts, 0.8), (Blade, 1.0), (Collapse, 0.5), (FireJet, 0.7)],
             puzzles: [Levers, Plates, Timed],
         ),
     ],

@@ -6,7 +6,7 @@
 //!   Lean into a stone (walk against it) or kick it to shove it one block.
 //! - Levers: lamps over the gate, levers on the far wall. Pulling a lever
 //!   (right click it) flips the lamps it's tied to; all lit opens the gate.
-//! - Timed: one lever opens the gate for a few seconds, past spikes.
+//! - Timed: one lever opens the gate for a few seconds.
 //!
 //! Solved puzzles stay open for the rest of the floor.
 

@@ -67,10 +67,11 @@ pub struct ViewDistance {
 #[derive(Resource, Clone)]
 pub struct Generator(pub Arc<WorldGen>);
 
-/// The Rotting Gate floor being played, if any: chunks in the pocket
-/// (`worldgen::in_pocket`) are built from it instead of the terrain, and never saved.
+/// The floors of the dungeon run being played (from the one it started on down
+/// to the last, stacked, joined by stairwells): chunks in the pocket
+/// (`worldgen::in_pocket`) are built from them instead of the terrain, and never saved.
 #[derive(Resource, Default, Clone)]
-pub struct PocketFloor(pub Option<Arc<worldgen::Floor>>);
+pub struct PocketFloor(pub Arc<Vec<Arc<worldgen::Floor>>>);
 
 fn in_pocket(p: ChunkPos) -> bool {
     let o = p.origin();
@@ -524,8 +525,8 @@ fn schedule_generation(
         }
         let (g, reg, dir) = (generator.0.clone(), blocks.registry.clone(), save.clone());
         if in_pocket(p) {
-            let floor = pocket.0.clone();
-            world.gen_tasks.insert(p, pool.spawn(async move { floor.map_or_else(|| Chunk::filled(voxel::BlockId::AIR), |f| g.generate_pocket(p, &f)) }));
+            let floors = pocket.0.clone();
+            world.gen_tasks.insert(p, pool.spawn(async move { g.generate_pocket(p, &floors.iter().map(|f| &**f).collect::<Vec<_>>()) }));
             continue;
         }
         // A saved chunk (one the player changed) wins over a freshly generated one.
