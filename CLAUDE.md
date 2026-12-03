@@ -707,6 +707,12 @@ This is not a Minecraft clone: original names, art, creatures and systems only.
   thermometer (`icon_temp`), a snowflake in any cold stage (`icon_cold`), the flame in any heat stage. `game::pickups`:
   a note on the right for each pick-up from the ground (`inventory::PickedUp` from `world_items::pick_up`); the same item
   within `MERGE` (2 s) adds to its count, otherwise it fades after `HOLD` (rules in `pickups::Feed`, pure).
+- Held items, shields, hit feedback: items.ron `hold: (spin, tilt)` turns a held model round its handle / tips it at the
+  grip (picks, axes and hammers have spin 90, so the points and blade face what they strike; icons unchanged). Shields
+  are a real model (`item_art::shield_mesh`: domed disc with the sprite on the face, boss, rim, grip bar); foes' shields
+  turn with their guard (`combat::hold_shields`: face out at the side when down, to the front when raised). A blow that
+  hurts a foe (not a blocked one) sets `Foe.hurt`, flashing its body red (`Rig.flash`, `npc::body::match_light`; ghosts
+  in `haunt`) over `combat::HURT_FLASH`. Picking up from the ground plays `pickup` (`gen_placeholder_sounds.py --only pickup`).
 - Next: see `docs/GAMEPLAY_LOOP.md`.
 
 ## Testing without a screen

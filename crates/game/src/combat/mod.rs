@@ -70,7 +70,7 @@ impl Plugin for CombatPlugin {
             )
             .add_systems(
                 crate::menu::GameUpdate,
-                (spawn_key, spawn, take_swings, guns::fire, take_strikes, kick::kick, shield::bash, think, boss::attacks, mend, ail, shoot, fly_bolts, walk, animate, telegraph, haunt, fall, corpses)
+                (spawn_key, spawn, take_swings, guns::fire, take_strikes, kick::kick, shield::bash, think, boss::attacks, mend, ail, shoot, fly_bolts, walk, animate, hold_shields, telegraph, haunt, fall, corpses)
                     .chain()
                     .in_set(FallSet)
                     .after(InteractSet)
@@ -239,6 +239,9 @@ pub struct Foe {
     pub tag: u32,
     /// 1 when hit, eases to 0: the body rocks back.
     pub flinch: f32,
+    /// A blow got through and hurt it: its body flashes red, 1 fading to 0
+    /// over `HURT_FLASH` seconds (not on a blocked blow).
+    pub hurt: f32,
     /// Seconds since a kick sent it flying that a wall still slams it.
     pub kicked: f32,
     /// It hit a wall while kicked (`kick` deals the slam).
@@ -424,10 +427,11 @@ fn spawn(
             commands.spawn((Held::holding(weapon), Transform::from_scale(Vec3::splat(HELD_SCALE)), Visibility::default(), ChildOf(rig.hands[1])));
         }
         if let Some(off) = k.offhand.as_deref().and_then(|n| items.id(n)) {
-            // A shield stood upright on the forearm, its face to the front.
+            // A shield on the forearm (`hold_shields` turns it as the arm comes up).
             commands.spawn((
                 Held::holding(off),
-                Transform::from_scale(Vec3::splat(HELD_SCALE)).with_rotation(Quat::from_rotation_x(1.45)),
+                ShieldArm(root),
+                Transform::from_scale(Vec3::splat(HELD_SCALE)).with_rotation(shield_turn(0.0)),
                 Visibility::default(),
                 ChildOf(rig.hands[0]),
             ));
@@ -467,6 +471,7 @@ fn spawn(
             boost: m.boost,
             tag: m.tag,
             flinch: 0.0,
+            hurt: 0.0,
             kicked: 0.0,
             slam: false,
             ail: ailment::Ailments::default(),
@@ -545,6 +550,7 @@ fn hit_foe(tf: &Transform, foe: &mut Foe, k: &FoeKind, from: Vec3, blow: &Blow, 
             foe.vel += push * 5.0 + Vec3::Y * 3.0;
             foe.on_ground = false;
             foe.flinch = 1.0;
+            foe.hurt = 1.0;
             let killed = foe.health <= 0.0;
             // A low thud under every hit, deeper on the killing blow.
             sound.write(PlaySound::new("hit").speed(if killed { 0.6 } else { 0.85 }).gain(0.8).at(chest));
@@ -678,6 +684,7 @@ fn take_swings(
             if let Some((_, tf, mut foe)) = next {
                 foe.health -= d;
                 foe.flinch = 1.0;
+                foe.hurt = 1.0;
                 let to = tf.translation + Vec3::Y * 1.2;
                 for i in 0..6 {
                     bursts.write(Burst::new(at.lerp(to, i as f32 / 5.0), BurstKind::Sparks, 3));
@@ -822,6 +829,7 @@ fn think(
                         if let Some(x) = it.effect(quals, |e| if let crate::quality::Effect::Riposte(x) = e { Some(x) } else { None }) {
                             foe.health -= k.damage * foe.boost * x;
                             foe.flinch = 1.0;
+                            foe.hurt = 1.0;
                         }
                     }
                 }
@@ -973,6 +981,36 @@ fn walk(time: Res<Time>, world: Res<World>, blocks: Res<Blocks>, mut q: Query<(&
     }
 }
 
+/// A foe's shield (on its left fist), and the foe's body it belongs to.
+#[derive(Component)]
+pub struct ShieldArm(Entity);
+
+/// How far a shield's grip sits out from the fist, so the arm stays behind it.
+const SHIELD_OUT: f32 = 0.07;
+
+/// A foe's shield in its fist's frame, `up` (0..1) of the way from down at its
+/// side (face out to the left, the arm hanging behind it) to raised before it
+/// (face to the front). The held model's face is the fist's +Y, its top -Z.
+fn shield_turn(up: f32) -> Quat {
+    // At its side: face to the left (-X), top up (+Y, the forearm hangs down -Y).
+    let down = Quat::from_mat3(&Mat3::from_cols(Vec3::Z, Vec3::NEG_X, Vec3::NEG_Y));
+    // Raised (the forearm stood up before the chest): face to the front.
+    let raised = Quat::from_rotation_x(1.45);
+    down.slerp(raised, up.clamp(0.0, 1.0))
+}
+
+/// Foes' shields follow their guard: down at the side, raised to block.
+fn hold_shields(foes: Query<&Foe>, mut shields: Query<(&ShieldArm, &mut Transform)>) {
+    for (arm, mut tf) in &mut shields {
+        let Ok(foe) = foes.get(arm.0) else { continue };
+        tf.rotation = shield_turn(foe.guard);
+        tf.translation = tf.rotation * Vec3::Y * SHIELD_OUT;
+    }
+}
+
+/// Seconds a hurt foe's red flash takes to fade.
+pub const HURT_FLASH: f32 = 0.3;
+
 /// Bodies: walking, facing, and the sword arm (held ready, raised to
 /// block, or cutting on the same keys as yours).
 fn animate(real: Res<Time<Real>>, game: Res<Time>, book: Res<FoeBook>, cam: Single<&GlobalTransform, With<FlyCamera>>, mut foes: Query<(&mut Transform, &mut Foe, &mut Rig)>, mut parts: Parts) {
@@ -981,6 +1019,9 @@ fn animate(real: Res<Time<Real>>, game: Res<Time>, book: Res<FoeBook>, cam: Sing
     let eye = cam.translation();
     for (mut tf, mut foe, mut rig) in &mut foes {
         foe.flinch = (foe.flinch - gdt * 5.0).max(0.0);
+        // Real time, so the flash still shows through a hit's slow-down.
+        foe.hurt = (foe.hurt - dt / HURT_FLASH).max(0.0);
+        rig.flash = foe.hurt;
         let k = &book.kinds[foe.kind];
         let d = eye - (tf.translation + Vec3::Y * EYES);
         let focus = foe.brain.aware.then(|| [crate::npc::motion::wrap(yaw_of(d) - rig.facing()), d.y.atan2(Vec2::new(d.x, d.z).length())]);
@@ -1025,7 +1066,7 @@ fn animate(real: Res<Time<Real>>, game: Res<Time>, book: Res<FoeBook>, cam: Sing
 #[allow(clippy::too_many_arguments)]
 fn haunt(
     time: Res<Time>,
-    mut ghosts: Query<(Entity, &Transform, &mut Ghost)>,
+    mut ghosts: Query<(Entity, &Transform, &mut Ghost, Option<&Foe>)>,
     children: Query<&Children>,
     held: Query<(), With<Held>>,
     mesh_mats: Query<&MeshMaterial3d<StandardMaterial>>,
@@ -1043,7 +1084,8 @@ fn haunt(
         *seed ^= *seed << 5;
         (*seed >> 8) as f32 / (1u32 << 24) as f32
     };
-    for (root, tf, mut g) in &mut ghosts {
+    for (root, tf, mut g, foe) in &mut ghosts {
+        let red = foe.map_or(0.0, |f| f.hurt);
         if g.mats.is_empty() {
             // Its own body's materials (not the sword's, which is shared).
             let mut stack = vec![root];
@@ -1070,7 +1112,8 @@ fn haunt(
             let glow = 0.5 + 0.45 * ((g.t * 2.2 + p * 0.6).sin() * 0.5 + 0.5);
             if let Some(mut m) = materials.get_mut(h) {
                 m.base_color.set_alpha(alpha.clamp(0.12, 0.6));
-                m.emissive = LinearRgba::rgb(0.25, 0.6, 1.6) * glow;
+                // A hurt ghost flashes red like any foe.
+                m.emissive = (LinearRgba::rgb(0.25, 0.6, 1.6) * glow).mix(&LinearRgba::rgb(1.6, 0.08, 0.05), red);
             }
         }
         g.wisp -= dt;

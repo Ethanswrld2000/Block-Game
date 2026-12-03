@@ -83,6 +83,10 @@ pub struct Rig {
     lit: Vec2,
     /// Lit by the world's light (off for the inventory picture).
     pub follows_light: bool,
+    /// A red flash over the body when it's hurt (1 = full red, eased out by
+    /// whoever sets it), and how red it was drawn last.
+    pub flash: f32,
+    flashed: f32,
     /// Body animation: the last one asked for, the one playing, seconds
     /// into it, whether a new one waits for it to fade out, and its weight.
     act_seen: Option<(Anim, u32)>,
@@ -361,6 +365,8 @@ pub fn build(c: &mut Commands, meshes: &mut Assets<Mesh>, materials: &mut Assets
         mats,
         lit: Vec2::new(1.0, 0.0),
         follows_light: true,
+        flash: 0.0,
+        flashed: 0.0,
         act_seen: None,
         shown: None,
         act_t: 0.0,
@@ -759,6 +765,10 @@ mod spawn_tests {
 
 /// Torch light on a body: colour and strength at full level, matching
 /// `TORCH_RGB * TORCH_STRENGTH` in voxel.wesl at the camera's exposure.
+/// The colour a hurt body flashes (`Rig.flash`), and its glow.
+const HURT_RED: LinearRgba = LinearRgba::rgb(0.9, 0.04, 0.03);
+const HURT_GLOW: LinearRgba = LinearRgba::rgb(0.7, 0.02, 0.01);
+
 const TORCH_GLOW: Vec3 = Vec3::new(2.2, 1.36, 0.66);
 
 /// Light level 0..15 to brightness, as `level_brightness` in voxel.wesl.
@@ -787,16 +797,21 @@ fn match_light(
         let want = Vec2::new(level_brightness(sky), level_brightness(block));
         let before = rig.lit;
         rig.lit = before + (want - before) * k;
-        if (rig.lit - before).abs().max_element() < 0.0005 {
+        let red = rig.flash.clamp(0.0, 1.0);
+        if (rig.lit - before).abs().max_element() < 0.0005 && (red - rig.flashed).abs() < 0.002 {
             continue; // settled: leave the materials alone
         }
+        rig.flashed = red;
         let (s, t) = (rig.lit.x, rig.lit.y);
         for (h, base) in &rig.mats {
             let Some(mut m) = materials.get_mut(h) else { continue };
-            m.base_color = Color::LinearRgba(LinearRgba::new(base.red * s, base.green * s, base.blue * s, base.alpha));
+            let lit = LinearRgba::new(base.red * s, base.green * s, base.blue * s, base.alpha);
+            m.base_color = Color::LinearRgba(lit.mix(&HURT_RED, red * 0.75).with_alpha(base.alpha));
             // The sky's shine on it fades too (0.5 is Bevy's default, which every part is built with).
             m.reflectance = 0.5 * s;
-            m.emissive = LinearRgba::rgb(base.red * TORCH_GLOW.x * t, base.green * TORCH_GLOW.y * t, base.blue * TORCH_GLOW.z * t);
+            let glow = LinearRgba::rgb(base.red * TORCH_GLOW.x * t, base.green * TORCH_GLOW.y * t, base.blue * TORCH_GLOW.z * t);
+            // Glows red too, so the flash shows in the dark.
+            m.emissive = glow.mix(&HURT_GLOW, red);
         }
     }
 }

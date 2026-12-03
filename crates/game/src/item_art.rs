@@ -183,8 +183,10 @@ fn build_models(art: Option<ResMut<ItemArt>>, images: Res<Assets<Image>>, mut me
     let models = art
         .sprites
         .iter()
-        .map(|s| {
+        .enumerate()
+        .map(|(i, s)| {
             let (sheet, r) = (*s)?;
+            let shield = art.items.get(ItemId(i as u16)).shield.is_some();
             let img = sheets[Sheet::ALL.iter().position(|&x| x == sheet).unwrap()];
             let size = img.size();
             let solid = |x: i32, y: i32| {
@@ -194,7 +196,8 @@ fn build_models(art: Option<ResMut<ItemArt>>, images: Res<Assets<Image>>, mut me
                     && (y as u32) < r.height()
                     && img.get_color_at(r.min.x + x as u32, r.min.y + y as u32).is_ok_and(|c| c.alpha() > 0.5)
             };
-            Some(meshes.add(extrude(r, size, solid)))
+            // A shield is a real round shield with its picture on the face.
+            Some(meshes.add(if shield { shield_mesh(r, size) } else { extrude(r, size, solid) }))
         })
         .collect();
     art.models = models;
@@ -267,6 +270,107 @@ pub fn extrude(r: URect, sheet: UVec2, solid: impl Fn(i32, i32) -> bool) -> Mesh
         .with_inserted_attribute(Mesh::ATTRIBUTE_NORMAL, nor)
         .with_inserted_attribute(Mesh::ATTRIBUTE_UV_0, uv)
         .with_inserted_indices(Indices::U32(idx))
+}
+
+/// A shield's model from its round sprite, one unit per pixel, centred, its
+/// face (the sprite) towards +Z: a disc bowed outward, the picture mapped
+/// straight onto the front and the inside, a raised boss in the middle, a
+/// rim round the edge, and a grip bar across the back.
+pub fn shield_mesh(r: URect, sheet: UVec2) -> Mesh {
+    const RINGS: usize = 12;
+    const SEGMENTS: usize = 40;
+    /// Thickness of the boards, how far the middle bows out, and the boss.
+    const THICK: f32 = 1.6;
+    const BOW: f32 = 3.0;
+    const BOSS: (f32, f32) = (4.0, 2.2);
+    let (w, h) = (r.width() as f32, r.height() as f32);
+    let radius = w.min(h) / 2.0 - 0.3;
+    let (sw, sh) = (sheet.x as f32, sheet.y as f32);
+    // Model (x, y) to the sprite pixel under it (y down), kept inside the sprite.
+    let tex = |x: f32, y: f32| [(r.min.x as f32 + (w / 2.0 + x).clamp(0.5, w - 0.5)) / sw, (r.min.y as f32 + (h / 2.0 - y).clamp(0.5, h - 0.5)) / sh];
+    let bow = |d: f32| BOW * (1.0 - (d / radius).powi(2));
+    let boss = |d: f32| BOSS.1 * (1.0 - (d / BOSS.0).powi(2)).max(0.0).sqrt();
+    let front = |d: f32| THICK / 2.0 + bow(d) + boss(d);
+    let back = |d: f32| -THICK / 2.0 + bow(d);
+    let (mut pos, mut uv, mut idx) = (Vec::<[f32; 3]>::new(), Vec::<[f32; 2]>::new(), Vec::<u32>::new());
+    // Rings packed closer near the boss so it stays round.
+    let ring = |i: usize| {
+        let t = i as f32 / RINGS as f32;
+        radius * t.powf(1.3)
+    };
+    let dir = |j: usize| {
+        let a = j as f32 / SEGMENTS as f32 * std::f32::consts::TAU;
+        Vec2::new(a.cos(), a.sin())
+    };
+    // A surface of revolution: rings x segments, `z(d)`; `out` faces it to +Z.
+    let surface = |pos: &mut Vec<[f32; 3]>, uv: &mut Vec<[f32; 2]>, idx: &mut Vec<u32>, z: &dyn Fn(f32) -> f32, out: bool| {
+        let start = pos.len() as u32;
+        for i in 0..=RINGS {
+            for j in 0..=SEGMENTS {
+                let p = dir(j) * ring(i);
+                pos.push([p.x, p.y, z(ring(i))]);
+                uv.push(tex(p.x, p.y));
+            }
+        }
+        let row = (SEGMENTS + 1) as u32;
+        for i in 0..RINGS as u32 {
+            for j in 0..SEGMENTS as u32 {
+                let (a, b, c, d) = (start + i * row + j, start + i * row + j + 1, start + (i + 1) * row + j + 1, start + (i + 1) * row + j);
+                if out {
+                    idx.extend([a, d, c, a, c, b]);
+                } else {
+                    idx.extend([a, b, c, a, c, d]);
+                }
+            }
+        }
+    };
+    surface(&mut pos, &mut uv, &mut idx, &front, true);
+    surface(&mut pos, &mut uv, &mut idx, &back, false);
+    // The rim: a band round the edge, coloured from the sprite's own edge.
+    let start = pos.len() as u32;
+    for j in 0..=SEGMENTS {
+        let p = dir(j) * radius;
+        let edge = dir(j) * (radius - 1.5);
+        pos.push([p.x, p.y, front(radius)]);
+        pos.push([p.x, p.y, back(radius)]);
+        uv.extend([tex(edge.x, edge.y); 2]);
+    }
+    for j in 0..SEGMENTS as u32 {
+        let (a, b, c, d) = (start + j * 2, start + j * 2 + 1, start + j * 2 + 3, start + j * 2 + 2);
+        idx.extend([a, b, c, a, c, d]);
+    }
+    // The grip: a bar across the back, from the rim's colour.
+    let grip_uv = {
+        let e = dir(SEGMENTS / 4) * (radius - 1.5);
+        tex(e.x, e.y)
+    };
+    let z0 = back(0.0);
+    let (gx, gy, gz) = (6.0, 1.4, 2.4);
+    let corners = |x: f32, y: f32, z: f32| [x, y, z];
+    let boxes = [
+        // The bar, and the two posts holding it off the boards.
+        (Vec3::new(-gx, -gy, z0 - gz), Vec3::new(gx, gy, z0 - gz + 1.2)),
+        (Vec3::new(-gx, -gy, z0 - gz + 1.2), Vec3::new(-gx + 1.5, gy, z0 + 0.3)),
+        (Vec3::new(gx - 1.5, -gy, z0 - gz + 1.2), Vec3::new(gx, gy, z0 + 0.3)),
+    ];
+    for (lo, hi) in boxes {
+        let v = [
+            corners(lo.x, lo.y, lo.z), corners(hi.x, lo.y, lo.z), corners(hi.x, hi.y, lo.z), corners(lo.x, hi.y, lo.z),
+            corners(lo.x, lo.y, hi.z), corners(hi.x, lo.y, hi.z), corners(hi.x, hi.y, hi.z), corners(lo.x, hi.y, hi.z),
+        ];
+        // Each face its own four corners (flat shading), counter-clockwise from outside.
+        for f in [[4, 5, 6, 7], [1, 0, 3, 2], [5, 1, 2, 6], [0, 4, 7, 3], [7, 6, 2, 3], [0, 1, 5, 4]] {
+            let s0 = pos.len() as u32;
+            pos.extend(f.map(|k| v[k]));
+            uv.extend([grip_uv; 4]);
+            idx.extend([s0, s0 + 1, s0 + 2, s0, s0 + 2, s0 + 3]);
+        }
+    }
+    Mesh::new(PrimitiveTopology::TriangleList, RenderAssetUsages::RENDER_WORLD)
+        .with_inserted_attribute(Mesh::ATTRIBUTE_POSITION, pos)
+        .with_inserted_attribute(Mesh::ATTRIBUTE_UV_0, uv)
+        .with_inserted_indices(Indices::U32(idx))
+        .with_computed_smooth_normals()
 }
 
 #[cfg(test)]
