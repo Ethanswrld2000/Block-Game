@@ -421,7 +421,7 @@ pub(super) fn tree_build(
     theme: Res<Theme>,
     mut tree: ResMut<TreeUi>,
     (book, items, art, benches): (Option<Res<UrnBook>>, Res<Items>, Option<Res<ItemArt>>, Option<Res<Benches>>),
-    (urns, inv): (Res<Urns>, Res<Inventory>),
+    (urns, inv, residents): (Res<Urns>, Res<Inventory>, Res<crate::npc::homes::Residents>),
     mut root: Query<&mut Visibility, (With<TreeRoot>, Without<TreePanel>)>,
     panel: Query<(Entity, Option<&Children>), With<TreePanel>>,
     detail: Query<(Entity, Option<&Children>), With<DetailPanel>>,
@@ -513,6 +513,11 @@ pub(super) fn tree_build(
             });
         });
         c.spawn(text(def.how.clone(), sizes::SMALL, colors::MUTED));
+        // Who belongs to this urn, and whether they live here yet (`npc::homes`).
+        for (name, lives) in residents.0.get(&def.name).into_iter().flatten() {
+            let (line, color) = if *lives { (format!("{name} lives here"), colors::GOOD) } else { (format!("{name} doesn't live here yet"), colors::FAINT) };
+            c.spawn(text(line, sizes::LABEL, color));
+        }
         c.spawn(Node { column_gap: Val::Px(20.0), align_items: AlignItems::Center, ..default() }).with_children(|row| {
             // The tree: lines first, then the steps over them.
             row.spawn(Node { width: Val::Px(TREE_W), height: Val::Px(tree_h), flex_shrink: 0.0, ..default() }).with_children(|t| {

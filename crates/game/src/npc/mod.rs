@@ -8,8 +8,10 @@
 //! - `body`: the jointed model and its animation.
 //! - `talk`: conversations (black bars, paused game time, camera, replies).
 //!
+//! - `homes`: NPCs and their urns (leaving once met, turning up by the urn, moving in).
+//!
 //! This file: the `Npc` state (gameplay only, nothing about rendering, so a
-//! server could run it later), walking with orders (follow you, stay, wander),
+//! server could run it later), walking with orders (stay, wander, leave),
 //! and Ctrl+Shift+N (Cmd+Shift+N on a Mac) to spawn the test NPC in front of you.
 //!
 //! Combat later: give `Order` a fighting order and `Npc` health, and let
@@ -19,6 +21,7 @@ pub mod body;
 pub mod data;
 pub mod dialogue;
 pub mod handover;
+pub mod homes;
 pub mod motion;
 pub mod people;
 pub mod talk;
@@ -47,9 +50,9 @@ impl Plugin for NpcPlugin {
             .insert_resource(NpcDice(Rng(0x0DD_BA11_5EED)))
             .add_systems(
                 crate::menu::GameUpdate,
-                (spawn_key, settle, think, walk).chain().in_set(NpcSet).after(crate::player::PlayerSet),
+                (spawn_key, think, walk).chain().in_set(NpcSet).after(crate::player::PlayerSet),
             )
-            .add_plugins((body::BodyPlugin, talk::TalkPlugin, people::PeoplePlugin, handover::HandoverPlugin));
+            .add_plugins((body::BodyPlugin, talk::TalkPlugin, people::PeoplePlugin, handover::HandoverPlugin, homes::HomesPlugin));
     }
 }
 
@@ -73,10 +76,13 @@ struct NpcDice(Rng);
 pub enum Order {
     /// Stand about where it is.
     Stay,
-    /// Keep a few blocks from you.
+    /// Asked to come along (a `Follow` reply or cutscene step). Nobody follows you
+    /// for long: `homes` turns it into leaving or heading for its urn.
     Follow,
     /// Stroll around a spot.
     Wander { home: Vec3 },
+    /// Walk off away from you; `homes` takes it out of the world once it's gone.
+    Leave,
 }
 
 /// Body width (half) and height, blocks.
@@ -170,13 +176,13 @@ pub(crate) fn ground_near(world: &World, blocks: &Blocks, at: Vec3) -> Option<Ve
     })
 }
 
-/// Spawn this kind (index into `NpcBook::kinds`) in front of you, following
-/// you, the way Ctrl+Shift+N does (the F9 dev menu sends it).
+/// Spawn this kind (index into `NpcBook::kinds`) in front of you, the way
+/// Ctrl+Shift+N does (the F9 dev menu sends it).
 #[derive(Message, Debug, Clone, Copy)]
 pub struct SpawnKind(pub usize);
 
 /// Ctrl+Shift+N (or Cmd+Shift+N) spawns an NPC a few blocks in front of you,
-/// facing you, following you: the first kind, then the next one each press.
+/// facing you, standing there: the first kind, then the next one each press.
 #[allow(clippy::too_many_arguments)]
 fn spawn_key(
     keys: Res<ButtonInput<KeyCode>>,
@@ -222,52 +228,12 @@ fn spawn_key(
     if asked.is_none() && named.is_none() {
         *next = (*next + 1) % book.kinds.len();
     }
-    let mut npc = Npc::new(kind, yaw_of(-fwd));
-    npc.order = Order::Follow;
-    npc.flags.insert(dialogue::FOLLOWING.to_string());
+    let npc = Npc::new(kind, yaw_of(-fwd));
     spawn.write(body::SpawnNpc { npc, at: pos });
 }
 
-/// How close (blocks, across the ground) a follower must come to its urn to settle there.
-pub const SETTLE: f32 = 5.0;
-/// Flag set on an NPC once it has settled by its urn.
+/// Flag set on an NPC once it has moved in by its urn (`homes`).
 pub const RECRUITED: &str = "recruited";
-
-/// A follower that has been led to its urn settles there: it wanders round
-/// the urn from then on. The new order, or `None` to carry on (pure).
-pub fn settles(order: Order, at: Vec3, urn: Option<Vec3>) -> Option<Order> {
-    let urn = urn?;
-    (order == Order::Follow && Vec2::new(urn.x - at.x, urn.z - at.z).length() <= SETTLE).then_some(Order::Wander { home: urn })
-}
-
-/// Followers led to their own urn (npcs.ron `urn`) settle by it: recruited.
-fn settle(
-    book: Res<NpcBook>,
-    urns: Option<Res<crate::station::UrnBook>>,
-    stations: Query<&crate::station::Station>,
-    mut q: Query<(&Transform, &mut Npc)>,
-    mut toast: MessageWriter<crate::survival::Toast>,
-) {
-    let Some(urns) = urns else { return };
-    for (tf, mut npc) in &mut q {
-        if npc.order != Order::Follow || npc.talking {
-            continue;
-        }
-        let Some(kind) = book.kinds.get(npc.kind) else { continue };
-        let Some(want) = &kind.urn else { continue };
-        let urn = stations
-            .iter()
-            .find(|s| s.kind == crate::station::StationKind::Urn && urns.0.urns.get(s.urn).is_some_and(|u| &u.name == want))
-            .map(|s| s.pos);
-        if let Some(order) = settles(npc.order, tf.translation, urn) {
-            npc.order = order;
-            npc.flags.remove(dialogue::FOLLOWING);
-            if npc.flags.insert(RECRUITED.to_string()) {
-                toast.write(crate::survival::Toast(format!("{} settles in by the {}", kind.name, urns.0.urns.iter().find(|u| &u.name == want).map_or("urn", |u| u.title.as_str()))));
-            }
-        }
-    }
-}
 
 /// Orders become a wanted velocity and facing.
 fn think(time: Res<Time>, player: Res<Player>, book: Res<NpcBook>, mut dice: ResMut<NpcDice>, mut q: Query<(&mut Transform, &mut Npc)>) {
@@ -321,6 +287,11 @@ fn think(time: Res<Time>, player: Res<Player>, book: Res<NpcBook>, mut dice: Res
                     let speed = if dist > 8.0 { walk * 1.9 } else { walk * (0.7 + 0.3 * ((dist - 2.6) / 2.0).clamp(0.0, 1.0)) };
                     npc.want = to_player / dist * speed;
                 }
+            }
+            Order::Leave => {
+                // Away from you, at a brisk walk.
+                let away = if dist > 0.1 { -to_player / dist } else { Vec3::new(-npc.yaw.sin(), 0.0, -npc.yaw.cos()) };
+                npc.want = away * walk * 1.3;
             }
             Order::Wander { home } => {
                 npc.rest -= dt;
@@ -408,18 +379,6 @@ fn walk(time: Res<Time>, world: Res<World>, blocks: Res<Blocks>, mut q: Query<(&
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    #[test]
-    fn a_follower_settles_by_its_urn() {
-        let urn = Vec3::new(10.0, 64.0, 10.0);
-        // Far off: keeps following.
-        assert_eq!(settles(Order::Follow, Vec3::new(30.0, 64.0, 10.0), Some(urn)), None);
-        // Led there: wanders round the urn.
-        assert_eq!(settles(Order::Follow, Vec3::new(13.0, 65.0, 12.0), Some(urn)), Some(Order::Wander { home: urn }));
-        // Not following, or no urn set down: nothing changes.
-        assert_eq!(settles(Order::Stay, urn, Some(urn)), None);
-        assert_eq!(settles(Order::Follow, urn, None), None);
-    }
 
     #[test]
     fn the_cast_have_trees_and_real_urns() {

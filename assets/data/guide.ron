@@ -15,6 +15,7 @@
 //     UrnPlaced                                 you have set one down
 //     Slept                                     you have slept (Z by your bed, at night)
 //     Flag("met_bram")                          a story flag is set (cutscenes set them)
+//     Give("bram", [("raw_wood", 6)])           stand by that NPC with the items: they take them
 //   marks: waypoints to the nearest of these blocks in the loaded world, until you have enough:
 //     (name: "Sticks", blocks: ["twig_*", "dry_brush"], until: ("stick", 5)); `*` ends a name prefix
 //   cutscene: played when the step comes up (cutscenes.ron): Bram walks over and says what's next
@@ -22,7 +23,8 @@
 //
 // Day one: Bram finds you as you wake (C01), hands you the Ancestral Urn and walks you through
 // making camp: a bedroll you weave, the camp mat, an axe, a campfire, raw wood and the block
-// crafter, then the first night by the fire. Until the camp mat ("bed" step) is done, Z won't
+// crafter, then the first night by the fire. Once the axe is made, Bram asks for wood from a felled
+// tree and then plant fiber, and offers to stay at camp for good if you build him a map table. Until the camp mat ("bed" step) is done, Z won't
 // sleep (`survival::camp`), and sleeping always needs a campfire close by. The morning after,
 // Bram points you to the Rotting Gate (C02), the last step.
 (
@@ -66,6 +68,35 @@
             title: "A rough axe",
             text: "Right click the camp mat. Lay 2 small rocks on the base and a stick in the tie, then knock the stone until the axe comes together.",
             goal: Made("rough_axe"),
+        ),
+        (
+            id: "logs",
+            title: "Wood for Bram",
+            text: "Bram wants wood. Chop a tree down with your rough axe (each log splits into raw wood) and bring him 6 raw wood at camp.",
+            goal: Give("bram", [("raw_wood", 6)]),
+            marks: [
+                (name: "Trees", blocks: ["log", "swamp_log", "redwood_log"], until: ("raw_wood", 6)),
+            ],
+            cutscene: "G_logs",
+            place: "camp",
+        ),
+        (
+            id: "bram_fiber",
+            title: "Fiber for Bram",
+            text: "Now Bram wants plant fiber. Pull up tall grass and reeds and bring him 6.",
+            goal: Give("bram", [("plant_fiber", 6)]),
+            marks: [
+                (name: "Grass", blocks: ["tall_grass", "reeds", "fern"], until: ("plant_fiber", 6)),
+            ],
+            cutscene: "G_bramfiber",
+            place: "camp",
+        ),
+        (
+            id: "map_table",
+            title: "Bram's map table",
+            text: "Bram will stay at your camp for good if you build him a map table. Feed the urn 4 raw wood and 4 sticks. At the table you can read his map of the island: it fills in as you explore, and every dungeon is marked with an X.",
+            goal: Step("map_table"),
+            cutscene: "G_map",
         ),
         (
             id: "fire",

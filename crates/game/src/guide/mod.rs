@@ -45,6 +45,8 @@ const LOOK_EVERY: f32 = 2.0;
 const SEARCH: [i32; 2] = [40, 96];
 /// Up and down from your feet.
 const SEARCH_UP: i32 = 24;
+/// How close to an NPC you hand things over (blocks).
+const GIVE_REACH: f32 = 4.0;
 /// Seconds between "this room still needs..." toasts.
 const HOME_TOAST_EVERY: f32 = 8.0;
 
@@ -71,7 +73,8 @@ fn guide(
     book: Res<GuideBook>,
     mut story: ResMut<Story>,
     (player, menus, playing): (Res<Player>, Res<Menus>, Res<Playing>),
-    (inv, items, world, blocks): (Res<Inventory>, Res<Items>, Res<World>, Res<Blocks>),
+    (mut inv, items, world, blocks): (ResMut<Inventory>, Res<Items>, Res<World>, Res<Blocks>),
+    (npcs, npc_book): (Query<(&Transform, &crate::npc::Npc)>, Res<crate::npc::NpcBook>),
     (camp, urns, sleep): (Res<crate::survival::camp::Camp>, Res<crate::station::Urns>, Res<crate::survival::camp::Sleep>),
     places: Res<crate::cutscene::Places>,
     mut waypoints: ResMut<Waypoints>,
@@ -120,7 +123,20 @@ fn guide(
     }
     f.urn_placed = urns.placed.keys().any(|k| k != "ancestral");
     f.urn = inv.pockets.items.iter().any(|p| items.get(p.stack.item).name.ends_with("_urn"));
+    if let rules::Goal::Give(who, _) = &step.goal {
+        f.by_giver = npcs.iter().any(|(tf, n)| npc_book.kinds.get(n.kind).is_some_and(|k| &k.dialogue == who) && tf.translation.distance(player.pos) <= GIVE_REACH);
+    }
     if rules::met(&step.goal, &f) {
+        // Handed over: they take it.
+        if let rules::Goal::Give(who, list) = &step.goal {
+            let name = npc_book.kinds.iter().find(|k| &k.dialogue == who).map_or(who.clone(), |k| k.name.clone());
+            for (item, n) in list {
+                if let Some(id) = items.id(item) {
+                    inv.take(id, *n);
+                    toast.write(Toast(format!("{name} takes {n} {}", items.get(id).title)));
+                }
+            }
+        }
         story.flags.insert(rules::flag(&step.id));
         waypoints.guide.clear();
         st.look = 0.0;
@@ -162,7 +178,7 @@ fn guide(
     st.look = LOOK_EVERY;
     let mut marks = Vec::new();
     if let Some(p) = step.place.as_ref().and_then(|name| places.0.get(name)) {
-        marks.push(Waypoint { name: step.title.clone(), pos: p.to_array() });
+        marks.push(Waypoint { name: step.title.clone(), pos: p.to_array(), icon: crate::map::Icon::Guide });
     }
     for m in &step.marks {
         if rules::have(&m.until.0, count) >= m.until.1 {
@@ -174,7 +190,7 @@ fn guide(
             nearest(player.pos, ids.iter().flat_map(|id| world.find_blocks(lo, hi, *id)))
         });
         if let Some(p) = found {
-            marks.push(Waypoint { name: m.name.clone(), pos: [p.x as f32 + 0.5, p.y as f32, p.z as f32 + 0.5] });
+            marks.push(Waypoint { name: m.name.clone(), pos: [p.x as f32 + 0.5, p.y as f32, p.z as f32 + 0.5], icon: crate::map::Icon::Guide });
         }
     }
     if waypoints.guide != marks {

@@ -527,7 +527,7 @@ fn boss_falls(
         gain.write(crate::progress::GainXp { xp: 20.0 * run.floor as f32, why: "boss".into() });
         if first {
             toast.write(Toast(format!("{} is cleared", d.name)));
-            waypoints.list.push(crate::map::Waypoint { name: format!("Cleared: {}", d.name), pos: d.outside });
+            waypoints.list.push(crate::map::Waypoint { name: format!("Cleared: {}", d.name), pos: d.outside, icon: crate::map::Icon::Dungeon });
             if let Some(n) = d.chain {
                 if let Some(urn) = below.delve.claim_urn(n)
                     && let Some(item) = items.id(urn)
@@ -536,7 +536,7 @@ fn boss_falls(
                     toast.write(Toast(format!("The boss drops the {}", items.get(item).title)));
                 }
                 if let Some(next) = generator.0.chain_dungeon(n + 1) {
-                    waypoints.list.push(crate::map::Waypoint { name: next.name.clone(), pos: next.outside });
+                    waypoints.list.push(crate::map::Waypoint { name: next.name.clone(), pos: next.outside, icon: crate::map::Icon::Dungeon });
                     if n < 4 {
                         toast.write(Toast(format!("A passage opens in the wall: it leads out near {}", next.name)));
                     }

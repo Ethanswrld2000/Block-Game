@@ -281,7 +281,7 @@ This is not a Minecraft clone: original names, art, creatures and systems only.
   `BLOCKGAME_BOARDTOOL=lift|down|0.3`, `BLOCKGAME_SCOPE=1`, `BLOCKGAME_FORGE=0.8` (works the board and holds the
   craft coming together that many seconds in).
 - NPCs: `game::npc` (kinds in `assets/data/npcs.ron`: name, title, looks colours, voice pitch/rate, walk speed,
-  dialogue tree key). Ctrl+Shift+N (Cmd+Shift+N) spawns the first kind ahead of you, following you. Pure parts:
+  dialogue tree key). Ctrl+Shift+N (Cmd+Shift+N) spawns the first kind ahead of you. Pure parts:
   `npc::motion` (critically damped `Spring` on every joint, `walk`/`idle`/`gesture` poses, `Gaze`: head on a slow
   spring, pupils lead on a fast one, idle glances, blinks), `npc::voice` (`speak`: text -> timed syllables; mouth,
   voice sounds `voice_0..3` and the typed subtitle all follow it), `npc::dialogue` (trees in `assets/data/dialogue.ron`,
@@ -451,8 +451,7 @@ This is not a Minecraft clone: original names, art, creatures and systems only.
   (tier 2 urn steps need 3), `deepstone_shard` and `warden_sigil` (tier 3 steps need 4 + 1). The cast in npcs.ron and
   dialogue.ron: Bram Holloway, Gilm, Wren Calloway, Liora Vance, Messler, Orrin Vale, Brindlespheimer. NPC looks have
   `scale` (Gilm 0.55 = one block tall), `extras` (boxes on Head/Torso/Hips: caps, ears, hats, robes) and
-  `blank` (no expression). Kinds with `urn: Some(..)` are recruited by asking them to follow and leading them within
-  `npc::SETTLE` (5) blocks of that urn: they wander round it from then on (flag `recruited`). `npc::people` saves every
+  `blank` (no expression). Kinds with `urn: Some(..)` move in by that urn (`npc::homes`, see NPC homes below; flag `recruited`). `npc::people` saves every
   NPC but the gate guides to `people.ron` (order, flags, place). Nothing places the cast in the world yet: Ctrl+Shift+N
   spawns the next kind each press; `BLOCKGAME_NPC=3 BLOCKGAME_NPC_KIND=gilm` for screenshots.
 - Landmarks and cast services (Legacy prompts 10-12): `worldgen::landmarks` (pure, once per world): Sporrow, a village of
@@ -553,7 +552,9 @@ This is not a Minecraft clone: original names, art, creatures and systems only.
 - Map and waypoints: `game::map`. M opens a top-down map 2048 blocks across (`map::paint`, pure, on the
   `AsyncComputeTaskPool`; biome colour shaded by height, blue water, dark void), repainted when opened over 512 blocks
   from where it was painted. Red mark = you, gold = waypoints. On the map: click adds a waypoint, Space marks where you
-  stand, right click removes one. Waypoints within 60° of where you look show along the top of the screen with distance.
+  stand, right click removes one (on Bram's map a click on a dungeon's X marks it). A compass bar (`map::compass`, under the
+  weather dial) shows N/NE/E... and ticks for 90° either side of where you look, plus an icon and distance for every marker
+  ahead: `map::Icon` Pin (gold, yours), Dungeon (red), Guide (cyan, the guide's marks), Region (green, journey).
   Saved to `waypoints.ron`. `BLOCKGAME_MAP=1` opens it for screenshots.
 - Farming: `game::farming` + `assets/data/crops.ron` (stages = plant blocks, `days` per stage, `wet` speed-up with water
   within 4 blocks). Seeds are block items for stage 0 (`barley_seeds` from tall grass, `tuber_eye` from ferns); `interact`
@@ -629,7 +630,7 @@ This is not a Minecraft clone: original names, art, creatures and systems only.
   plant fiber, set up camp (weave the bedroll, B), the camp mat (step id `bed`), rough axe, campfire, raw wood, block
   crafter, wood slats, sleep the first night (`Goal::Slept`), the Rotting Gate (`place: "gate"` waypoint, goal
   `Flag("met_brindlespheimer")`)), done = story flag `guide:<id>`; C01 ends with Bram handing you the Ancestral Urn and
-  following you (he settles by the urn once camp is up, `npc::settle`), and some steps open with Bram walking over and
+  leaving until camp is up (then he waits by the urn; `npc::homes`), and some steps open with Bram walking over and
   saying it (cutscenes `G_fiber`, `G_camp`, `G_bed`, `G_sleep`; simple lines, no choices). While the guide runs, Z won't
   sleep until the camp mat is done (`rules::bed_missing`). The journal (J) lists the steps first; guide waypoints
   (`map::Waypoints::guide`, not saved, cyan) point at the nearest matching blocks in the loaded world.
@@ -742,6 +743,19 @@ This is not a Minecraft clone: original names, art, creatures and systems only.
   turn with their guard (`combat::hold_shields`: face out at the side when down, to the front when raised). A blow that
   hurts a foe (not a blocked one) sets `Foe.hurt`, flashing its body red (`Rig.flash`, `npc::body::match_light`; ghosts
   in `haunt`) over `combat::HURT_FLASH`. Picking up from the ground plays `pickup` (`gen_placeholder_sounds.py --only pickup`).
+- NPC homes: `npc::homes`. Nobody follows you: a `Follow` reply or cutscene step makes a met/freed NPC with an urn say its
+  `wait_urn` bark ("let me know when you've got your ... urn"; `to_urn` if it's already down), walk off and despawn (`Order::Leave`;
+  Messler leaves the dungeon that way); its talk memory waits in `Homes` (`homes.ron`). Once that urn stands in the world it
+  turns up 30-45 blocks away and walks over (put there after 60 s if stuck); within `homes::LINK` (10) blocks, and once its
+  npcs.ron `home_after` step is done (Bram: `map_table`), it says `join_urn` and moves in (flag `recruited`): its own bedroll by
+  the urn, never more than `homes::LEASH` (15) blocks away. The urn's tree says who lives there (`homes::Residents`).
+- Bram's map: guide steps after the rough axe: bring Bram 6 raw wood, then 6 plant fiber (`Goal::Give`: stand by him with it),
+  then the ancestral urn's `map_table` step (`StationKind::MapTable`). Right click the table: `map::OpenIslandMap` shows
+  `map::island`, the whole island (384 px, 12 blocks each), blank parchment except where you've been (`ExploredMap`, filled
+  within 72 blocks of you, saved to `explored.ron`), with a red X only on story dungeons you've been shown (`island::revealed`: the Rotting Gate from the start, story dungeon n once flag `map_reveal:n` is set; others aren't marked).
+  `BLOCKGAME_MAP=island` opens it for screenshots. Once the table is built and Bram is within 40 blocks, story beat `bram_map`
+  plays `G_maptable`: Bram walks to the table (place `map_table` in `cutscene::Places`), the camera looks down on it and he
+  points out the Rotting Gate's X; its flag `bram_map` makes `map::show_gate` add a Dungeon marker on the gate and open his map. Back at camp after freeing Messler (C09), beat `messler_map` plays `M_maptable`: Messler shows the Flooded Crypt on the map (flag `map_reveal:2`, which `show_gate` marks too), then leaves until his urn is down.
 - Next: see `docs/GAMEPLAY_LOOP.md`.
 
 ## Testing without a screen

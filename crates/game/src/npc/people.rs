@@ -90,6 +90,8 @@ pub fn to_saved(npc: &Npc, kind: &str, pos: Vec3) -> Option<Saved> {
         return None;
     }
     let order = match npc.order {
+        // On its way out: `homes` remembers it and brings it back by its urn.
+        Order::Leave => return None,
         Order::Stay => SavedOrder::Stay,
         Order::Follow => SavedOrder::Follow,
         // A wander spot not picked yet (NaN) is where it stands.
@@ -194,9 +196,12 @@ mod tests {
         assert_eq!(again.order, Order::Wander { home });
         assert!(again.flags.contains(super::super::RECRUITED));
         assert!(again.asked.contains(&("greet".to_string(), 1)));
-        // A follower stays a follower.
+        // A follower stays a follower (`homes` sends it on its way).
         npc.order = Order::Follow;
         assert_eq!(from_saved(&to_saved(&npc, "Gilm", home).unwrap(), 3).order, Order::Follow);
+        // One leaving isn't saved.
+        npc.order = Order::Leave;
+        assert!(to_saved(&npc, "Gilm", home).is_none());
         // Gate guides aren't saved.
         npc.post = Some(7);
         assert!(to_saved(&npc, "Ysolde Marrow", home).is_none());

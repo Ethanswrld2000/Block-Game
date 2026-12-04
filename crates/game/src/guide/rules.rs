@@ -27,6 +27,9 @@ pub enum Goal {
     Slept,
     /// A story flag is set (a cutscene's `Flag` step, ...).
     Flag(String),
+    /// Bring an NPC (dialogue key) these items: done when you stand by them with all of it,
+    /// and they take it.
+    Give(String, Vec<(String, u32)>),
 }
 
 /// A waypoint to the nearest of some blocks, until you have enough of an item.
@@ -118,6 +121,8 @@ pub struct Facts<'a> {
     pub urn_placed: bool,
     pub slept: bool,
     pub flags: BTreeSet<String>,
+    /// You stand by the NPC a `Give` goal names.
+    pub by_giver: bool,
 }
 
 pub fn met(goal: &Goal, f: &Facts) -> bool {
@@ -132,6 +137,7 @@ pub fn met(goal: &Goal, f: &Facts) -> bool {
         Goal::UrnPlaced => f.urn_placed,
         Goal::Slept => f.slept,
         Goal::Flag(flag) => f.flags.contains(flag),
+        Goal::Give(_, list) => f.by_giver && list.iter().all(|(item, n)| have(item, count) >= *n),
     }
 }
 
@@ -168,10 +174,13 @@ mod tests {
         assert!(first.marks.iter().any(|m| m.blocks.iter().any(|b| matches(b, "twig_north"))), "points to twigs");
         assert!(first.marks.iter().any(|m| m.blocks.iter().any(|b| matches(b, "pebble"))), "points to pebbles");
         let ids: Vec<_> = data.steps.iter().map(|s| s.id.as_str()).collect();
-        assert_eq!(ids, ["gather", "fiber", "camp", BED, "axe", "fire", "wood", "block_crafter", "slats", "sleep", "gate"]);
+        assert_eq!(ids, ["gather", "fiber", "camp", BED, "axe", "logs", "bram_fiber", "map_table", "fire", "wood", "block_crafter", "slats", "sleep", "gate"]);
         let at = |id: &str| &data.steps[ids.iter().position(|i| *i == id).unwrap()];
         assert_eq!(at("camp").goal, Goal::Camp);
         assert_eq!(at(BED).goal, Goal::Step("camp_mat".into()), "the urn weaves the camp mat");
+        assert_eq!(at("logs").goal, Goal::Give("bram".into(), vec![("raw_wood".into(), 6)]), "chop a tree and bring Bram the wood");
+        assert_eq!(at("bram_fiber").goal, Goal::Give("bram".into(), vec![("plant_fiber".into(), 6)]), "then plant fiber");
+        assert_eq!(at("map_table").goal, Goal::Step("map_table".into()), "then the urn builds his map table");
         assert_eq!(at("fire").goal, Goal::Made("campfire".into()));
         assert_eq!(at("block_crafter").goal, Goal::Step("block_crafter".into()));
         assert_eq!(at("slats").goal, Goal::Made("wood_slats".into()));
@@ -223,6 +232,10 @@ mod tests {
         assert!(met(&Goal::Slept, &Facts { slept: true, ..Default::default() }));
         assert!(!met(&Goal::Flag("met_bram".into()), &f));
         assert!(met(&Goal::Flag("met_bram".into()), &Facts { flags: ["met_bram".to_string()].into(), ..Default::default() }));
+        let give = Goal::Give("bram".into(), vec![("stick".into(), 5)]);
+        assert!(!met(&give, &f), "not by Bram");
+        assert!(met(&give, &Facts { count: Some(&count), by_giver: true, ..Default::default() }));
+        assert!(!met(&Goal::Give("bram".into(), vec![("stick".into(), 6)]), &Facts { count: Some(&count), by_giver: true, ..Default::default() }), "not enough");
         assert!(matches("twig_*", "twig_east") && !matches("twig_*", "log") && matches("pebble", "pebble"));
     }
 

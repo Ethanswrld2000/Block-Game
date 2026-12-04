@@ -46,6 +46,7 @@
         voice: (pitch: 0.88, rate: 5.4),
         walk: 2.3,
         urn: Some("ancestral"),
+        home_after: Some("map_table"),
         looks: (
             skin: (0.74, 0.56, 0.42),
             hair: (0.56, 0.54, 0.50),

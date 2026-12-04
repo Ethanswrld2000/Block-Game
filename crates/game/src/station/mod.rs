@@ -323,6 +323,8 @@ pub enum StationKind {
     GunsmithBench,
     /// Splits raw wood into wood slats (the ancestral urn, right after the camp mat).
     BlockCrafter,
+    /// Bram's table: right click reads his map of the island (`map::OpenIslandMap`).
+    MapTable,
 }
 
 impl StationKind {
@@ -353,6 +355,7 @@ impl StationKind {
             "bladesmith_bench" => Self::BladesmithBench,
             "gunsmith_bench" => Self::GunsmithBench,
             "block_crafter" => Self::BlockCrafter,
+            "map_table" => Self::MapTable,
             _ => return None,
         })
     }
@@ -386,6 +389,7 @@ impl StationKind {
             Self::BladesmithBench => "Bladesmith Bench",
             Self::GunsmithBench => "Gunsmith Bench",
             Self::BlockCrafter => "Block Crafter",
+            Self::MapTable => "Map Table",
         }
     }
 
@@ -431,6 +435,7 @@ impl StationKind {
             Self::BladesmithBench => "bladesmith_bench",
             Self::GunsmithBench => "gunsmith_bench",
             Self::BlockCrafter => "block_crafter",
+            Self::MapTable => "map_table",
             Self::Urn => return None,
         })
     }
@@ -857,6 +862,7 @@ fn use_station(
     (mut inv, mut chests, mut urns, mut grab): (ResMut<Inventory>, ResMut<Chests>, ResMut<Urns>, ResMut<grab::Grab>),
     (mut toast, mut done, mut open_chest, mut spill): (MessageWriter<Toast>, MessageWriter<StepDone>, MessageWriter<crate::interact::OpenChest>, MessageWriter<Spill>),
     (mut scope, mut golem, clock, conditions): (ResMut<telescope::Scope>, ResMut<golem::Golem>, Res<crate::clock::WorldClock>, Res<crate::weather::Conditions>),
+    mut island_map: MessageWriter<crate::map::OpenIslandMap>,
 ) {
     if !mouse.just_pressed(MouseButton::Right) || cursor.grab_mode == CursorGrabMode::None || menus.open {
         return;
@@ -940,6 +946,9 @@ fn use_station(
                 return;
             }
             telescope::look_through(&mut scope, &mut menus, clock.hour(), conditions.clouds, &mut toast);
+        }
+        StationKind::MapTable => {
+            island_map.write(crate::map::OpenIslandMap);
         }
         StationKind::GolemFrame => {
             let line = if urns.has("golem_heart") { "The frame stands empty: its golem is up and about" } else { "A stone body waiting for a heart: put the golem heart into the golem urn" };
@@ -1096,6 +1105,7 @@ fn show_label(
                 k if board::board_name(k).is_some() => (k.title().to_string(), "Right click to work it with your hands".into()),
                 StationKind::PersonalStorage | StationKind::StoneFridge => (st.kind.title().to_string(), "Right click to open".into()),
                 StationKind::Telescope => (st.kind.title().to_string(), "Right click to look through it on a clear night".into()),
+                StationKind::MapTable => (st.kind.title().to_string(), "Right click to read Bram's map of the island".into()),
                 StationKind::Golem => {
                     let what = if urns.has("golem_hands") { "Right click: follow / stay · crouch + right click: its pack" } else { "Right click: follow / stay" };
                     (st.kind.title().to_string(), what.into())
