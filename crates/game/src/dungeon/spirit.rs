@@ -147,6 +147,10 @@ pub struct Spirit {
     /// Seconds before the "turned back" message can show again.
     turned_back: f32,
     next_sparkle: f32,
+    /// The cast has just finished at a dungeon: the warp (`delve::warp`) takes it from here.
+    pub warp: bool,
+    /// Bars up and the HUD away after the cast, while the warp pulls you off.
+    pub hold: bool,
 }
 
 impl Spirit {
@@ -196,7 +200,7 @@ fn smooth(x: f32) -> f32 {
 
 /// The black bars and the blue cast over the world.
 #[derive(Component)]
-struct CastUi;
+pub(crate) struct CastUi;
 #[derive(Component)]
 struct Tint;
 #[derive(Component)]
@@ -294,15 +298,26 @@ fn cast(
         tf.rotation = Quat::from_euler(EulerRot::YXZ, fly.yaw, fly.pitch, 0.0);
         if t >= CAST {
             spirit.begin(&mut s);
-            menus.open = false;
-            menus.still = false;
-            cursor.grab_mode = CursorGrabMode::Locked;
-            cursor.visible = false;
+            if spirit.dungeon.is_some() {
+                // Straight into the warp: input stays locked, bars stay up.
+                spirit.warp = true;
+                spirit.hold = true;
+            } else {
+                menus.open = false;
+                menus.still = false;
+                cursor.grab_mode = CursorGrabMode::Locked;
+                cursor.visible = false;
+            }
         }
     }
-    // Bars in and out with the cast.
+    // Bars in with the cast; out at its end unless the warp follows.
     let t = spirit.t;
-    let bar = if spirit.form == Form::Casting { smooth(t / 0.5) * (1.0 - smooth((t - (CAST - 0.5)) / 0.5)) } else { 0.0 };
+    let bar = match spirit.form {
+        Form::Casting if spirit.dungeon.is_some() => smooth(t / 0.5),
+        Form::Casting => smooth(t / 0.5) * (1.0 - smooth((t - (CAST - 0.5)) / 0.5)),
+        _ if spirit.hold => 1.0,
+        _ => 0.0,
+    };
     for (b, mut node) in &mut bars {
         node.height = Val::Percent(if b.0 { 11.0 } else { 14.0 } * bar);
     }
@@ -401,7 +416,7 @@ fn hide_for_cast(
     mut roots: Query<(Entity, &mut Visibility), (With<Node>, Without<ChildOf>, Without<CastUi>)>,
     mut hands: Query<&mut Visibility, (With<crate::hands::HandRoot>, Without<Node>)>,
 ) {
-    let on = spirit.form == Form::Casting;
+    let on = spirit.form == Form::Casting || spirit.hold;
     if on && spirit.hidden.is_empty() {
         for (e, mut v) in &mut roots {
             if *v != Visibility::Hidden {
