@@ -167,6 +167,8 @@ fn push_plants(chunk: &PaddedChunk, light: &Light, registry: &BlockRegistry, b: 
                         let walls = Walls { east: solid(1, 0), west: solid(-1, 0), south: solid(0, 1), north: solid(0, -1) };
                         if let Some(voxel::Model::Notch { side, depth }) = def.model {
                             push_notch(def, cell, side, depth, b);
+                        } else if let Some(voxel::Model::Chips { face, depth }) = def.model {
+                            push_chips(def, registry, cell, face, depth, b);
                         } else if let Some(m) = def.model {
                             for (lo, hi) in model_boxes(m, walls) {
                                 push_box(b, cell, lo, hi, def.textures[voxel::Face::PosX as usize] as f32, 0.0);
@@ -356,6 +358,7 @@ pub fn model_boxes(m: voxel::Model, walls: Walls) -> Vec<([f32; 3], [f32; 3])> {
         }
         // Links turned alternately, a little apart.
         Model::Notch { side, depth } => notch_boxes(side, depth),
+        Model::Chips { face, depth } => chip_boxes(face, depth, [0; 3], false).into_iter().map(|(lo, hi, _)| (lo, hi)).collect(),
         Model::Chain => (0..4)
             .map(|k| {
                 let y = k as f32 * 0.25;
@@ -400,6 +403,27 @@ pub fn notch_boxes(side: voxel::Side, depth: u8) -> Vec<([f32; 3], [f32; 3])> {
         k0 = k1;
     }
     boxes
+}
+
+/// A stone or ore block with chunks chipped out of `face`, `depth` stages in,
+/// at `pos` (its place in the chunk picks the pattern; `voxel::chips`): what's
+/// left as boxes, and whether each is an ore chunk.
+pub fn chip_boxes(face: voxel::Face, depth: u8, pos: [i32; 3], ore: bool) -> Vec<([f32; 3], [f32; 3], bool)> {
+    let seed = voxel::chips::seed(pos);
+    let ore = if ore { voxel::chips::ore_cells(seed) } else { Vec::new() };
+    voxel::chips::boxes(&voxel::chips::chip(face, depth, seed, &ore), &ore)
+}
+
+/// Chipped stone or ore: the block's own tile on stone, and for ore blocks
+/// the plain stone tile round the ore chunks, which keep the ore tile.
+fn push_chips(def: &voxel::BlockDef, registry: &BlockRegistry, cell: [f32; 3], face: voxel::Face, depth: u8, b: &mut Buffers) {
+    let ore = def.material == "ore";
+    let stone = registry.id("stone").map(|s| registry.get(s).textures);
+    let pos = cell.map(|v| v as i32);
+    for (lo, hi, is_ore) in chip_boxes(face, depth, pos, ore) {
+        let tiles = if ore && !is_ore { stone.unwrap_or(def.textures) } else { def.textures };
+        push_box_with(b, cell, lo, hi, 0.0, |f| tiles[f as usize] as f32);
+    }
 }
 
 /// A notched log: bark on the outside of the cell, fresh wood (the end-grain

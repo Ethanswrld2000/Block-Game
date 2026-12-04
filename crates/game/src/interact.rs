@@ -49,6 +49,7 @@ impl Plugin for InteractPlugin {
             })
             .insert_resource(Hotbar { slots: vec![None; SLOTS] })
             .add_message::<Mined>()
+            .add_message::<OreChunk>()
             .add_message::<Blow>()
             .add_message::<OpenChest>()
             .add_message::<Placed>()
@@ -127,6 +128,39 @@ pub struct Mined {
     pub felled: bool,
     /// A trunk cut through at a chopped wedge: the tree falls this way (toward the wedge).
     pub toward: Option<[i32; 3]>,
+    /// An ore block: how many ore chunks were still in it (they pop out now,
+    /// one drop each; `None` = it drops as usual).
+    pub ore: Option<u8>,
+}
+
+/// An ore chunk dug free of the stone round it popped out while mining
+/// (`voxel::chips`): one drop of `block`'s ore, spilled at `at`.
+#[derive(Message, Debug, Clone, Copy)]
+pub struct OreChunk {
+    pub block: BlockId,
+    pub at: Vec3,
+}
+
+/// Extra swings an ore block takes over the stone round it.
+pub const ORE_EXTRA_SWINGS: f32 = 4.0;
+
+/// The chipping of the block `b` at `p` so far (`None` if it isn't stone or ore).
+fn chipping(blocks: &Blocks, p: BlockPos, b: BlockId) -> Option<voxel::chips::Chipped> {
+    let reg = &blocks.registry;
+    let def = reg.get(b);
+    let base = reg.get(reg.base(b));
+    if !matches!(base.material.as_str(), "stone" | "ore") {
+        return None;
+    }
+    let seed = voxel::chips::seed([p.x, p.y, p.z]);
+    let ore = if base.material == "ore" { voxel::chips::ore_cells(seed) } else { Vec::new() };
+    let (face, stage) = def.chip.map_or((voxel::Face::PosY, 0), |c| (c.face, c.stage));
+    Some(voxel::chips::chip(face, stage, seed, &ore))
+}
+
+/// A block point in the world: `p`'s corner plus `local` (0..1 each way).
+fn point_in(p: BlockPos, local: [f32; 3]) -> Vec3 {
+    Vec3::new(p.x as f32 + local[0], p.y as f32 + local[1], p.z as f32 + local[2])
 }
 
 /// A mining swing landed on a block (it may or may not have broken).
@@ -429,8 +463,26 @@ fn find_target(
 
 /// How far a block is already cut (0..1): a chopped wedge keeps its share of
 /// the work, so letting go and coming back doesn't heal it.
+/// Chipped stone keeps its share too.
 fn notch_progress(blocks: &Blocks, b: BlockId) -> f32 {
-    blocks.registry.get(b).notch.map_or(0.0, |n| n.stage as f32 / (voxel::NOTCH_STAGES + 1) as f32)
+    let d = blocks.registry.get(b);
+    if let Some(c) = d.chip {
+        return c.stage as f32 / (voxel::CHIP_STAGES + 1) as f32;
+    }
+    d.notch.map_or(0.0, |n| n.stage as f32 / (voxel::NOTCH_STAGES + 1) as f32)
+}
+
+/// The block stone or ore `b` becomes once `progress` (0..1) of the way
+/// mined: a few more chunks knocked out per share of the work, from the face
+/// it was first struck on. `None` = no change (can't be chipped, or not further yet).
+fn chip(blocks: &Blocks, b: BlockId, face: voxel::Face, progress: f32) -> Option<BlockId> {
+    let reg = &blocks.registry;
+    let have = reg.get(b).chip;
+    let stage = ((progress * (voxel::CHIP_STAGES + 1) as f32) as u8).min(voxel::CHIP_STAGES);
+    if stage <= have.map_or(0, |c| c.stage) {
+        return None;
+    }
+    reg.chipped(reg.base(b), have.map_or(face, |c| c.face), stage)
 }
 
 /// The block a standing trunk `b` becomes once `progress` (0..1) of the way
@@ -457,7 +509,9 @@ fn break_block(world: &mut World, blocks: &Blocks, mined: &mut MessageWriter<Min
     }
     // A log cut through at its wedge counts as the plain log, and falls toward the wedge.
     let notch = blocks.registry.get(b).notch;
-    mined.write(Mined { pos: p, block: blocks.registry.base(b), felled: false, toward: notch.map(|n| n.side.offset()) });
+    // Ore pops out whatever chunks the pick hadn't dug free yet.
+    let ore = (blocks.registry.get(blocks.registry.base(b)).material == "ore").then(|| chipping(blocks, p, b).map_or(1, |c| c.ore.len() as u8));
+    mined.write(Mined { pos: p, block: blocks.registry.base(b), felled: false, toward: notch.map(|n| n.side.offset()), ore });
     remesh_around(world, blocks, p);
     drop_loose(world, blocks, mined, p);
     true
@@ -479,7 +533,7 @@ fn drop_loose(world: &mut World, blocks: &Blocks, mined: &mut MessageWriter<Mine
     // A long vine can drop a strand at a time; keep it bounded.
     let mut fell = Vec::new();
     drop_unsupported(world, blocks, neighbours(p).collect(), 256, |q, qb| {
-        mined.write(Mined { pos: q, block: qb, felled: false, toward: None });
+        mined.write(Mined { pos: q, block: qb, felled: false, toward: None, ore: None });
         fell.push(q);
     });
     for q in fell {
@@ -599,7 +653,7 @@ fn use_hands(
         Option<Res<crate::world::Generator>>,
         ResMut<crate::survival::Survival>,
     ),
-    (blocks, boons): (Res<Blocks>, Res<crate::delve::boons::Boons>),
+    (blocks, boons, mut ore_chunks): (Res<Blocks>, Res<crate::delve::boons::Boons>, MessageWriter<OreChunk>),
     mode: Res<MoveMode>,
     player: Res<Player>,
     body: Res<crate::player::Body>,
@@ -825,13 +879,20 @@ fn use_hands(
         let hit = target.hit?;
         let b = world.block(hit.block)?;
         // Cracked stone in a dungeon (a secret wall, a weak floor) gives way though.
-        let name = &blocks.registry.get(b).name;
+        let name = &blocks.registry.get(blocks.registry.base(b)).name;
         if warded(hit.block) && name != "cracked_stone" && name != "cracked_floor" {
             return None;
         }
         // A tool sharpened at the sharpening stone cuts faster for a while.
         let sharp = edges.as_ref().map_or(1.0, |e| e.speed(&items, item));
-        let seconds = items.break_time(item, blocks.registry.get(b))? / (1.0 + perks.mining) / sharp;
+        let def = blocks.registry.get(b);
+        let seconds = if def.material == "ore" {
+            // Ore takes as long as the stone round it, then a few more swings.
+            let stone = blocks.registry.id("stone").map_or(def, |s| blocks.registry.get(s));
+            items.break_time(item, stone)? / (1.0 + perks.mining) / sharp + ORE_EXTRA_SWINGS * style.period()
+        } else {
+            items.break_time(item, def)? / (1.0 + perks.mining) / sharp
+        };
         Some((hit.block, b, seconds))
     };
     let aim = breakable(&world);
@@ -859,9 +920,21 @@ fn use_hands(
             let from = Side::from_offset([hit.before.x - pos.x, hit.before.y - pos.y, hit.before.z - pos.z]);
             let toward = fell::away(pos, [player.pos.x, player.pos.z]);
             let side = from.unwrap_or_else(|| Side::from_offset(toward.map(|v| -v)).unwrap_or(Side::North));
-            if let Some(n) = wedge(&blocks, b, side, mining.progress)
+            // Stone and ore show it too: chunks knocked out of the struck face.
+            // Not in warded places (dungeons), whose blocks are checked by name.
+            let face = voxel::Face::ALL.into_iter().find(|f| f.normal() == [hit.before.x - pos.x, hit.before.y - pos.y, hit.before.z - pos.z]);
+            let chipped = face.filter(|_| !warded(pos)).and_then(|f| chip(&blocks, b, f, mining.progress));
+            let popped_before = chipped.and_then(|_| chipping(&blocks, pos, b)).map_or(0, |c| c.popped.len());
+            if let Some(n) = wedge(&blocks, b, side, mining.progress).or(chipped)
                 && world.set_block(pos, n)
             {
+                // Ore chunks the pick has just dug free pop out of the struck face.
+                if let (Some(c), Some(f)) = (chipped.and_then(|_| chipping(&blocks, pos, n)), face) {
+                    let out = Vec3::from(f.normal().map(|v| v as f32)) * 0.6;
+                    for &cell in &c.popped[popped_before..] {
+                        ore_chunks.write(OreChunk { block: blocks.registry.base(n), at: point_in(pos, voxel::chips::centre(cell)) + out });
+                    }
+                }
                 remesh_around(&mut world, &blocks, pos);
             }
         }
