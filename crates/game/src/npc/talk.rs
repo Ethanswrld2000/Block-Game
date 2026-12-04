@@ -581,7 +581,13 @@ fn run(
 }
 
 /// Ease the view round to frame the speaker and zoom in a little.
-fn camera(real: Res<Time<Real>>, mut talk: ResMut<Talk>, npcs: Query<&Transform, (With<Npc>, Without<FlyCamera>)>, cam: Single<(&mut Transform, &mut FlyCamera, &mut Projection)>) {
+#[allow(clippy::type_complexity)]
+fn camera(
+    real: Res<Time<Real>>,
+    mut talk: ResMut<Talk>,
+    npcs: Query<(&Transform, Option<&super::body::Rig>), (With<Npc>, Without<FlyCamera>)>,
+    globals: Query<&GlobalTransform>,
+    cam: Single<(&mut Transform, &mut FlyCamera, &mut Projection)>) {
     let Some(e) = talk.with else { return };
     let dt = real.delta_secs().min(0.05);
     let (mut tf, mut fly, mut proj) = cam.into_inner();
@@ -591,11 +597,11 @@ fn camera(real: Res<Time<Real>>, mut talk: ResMut<Talk>, npcs: Query<&Transform,
     {
         p.fov = base * (1.0 + (ZOOM - 1.0) * bars);
     }
-    let Ok(at) = npcs.get(e) else { return };
+    let Ok((at, rig)) = npcs.get(e) else { return };
     if talk.leaving {
         return;
     }
-    let d = at.translation + Vec3::Y * (EYES - 0.08) - tf.translation;
+    let d = super::focus(at, rig, &globals) - tf.translation;
     let yaw = super::yaw_of(d) + FRAME_YAW;
     let pitch = d.y.atan2(Vec2::new(d.x, d.z).length()).clamp(-1.2, 1.2);
     let y = talk.cam[0].step_angle(yaw, 0.4, dt);
