@@ -236,6 +236,31 @@
         ],
     ),
     (
+        // Story beat `messler_map` (story.ron): back at camp after freeing Messler (C09). He shows you the next
+        // story dungeon on Bram's map; flag `map_reveal:2` puts its X on the map and marks it (`map::show_gate`).
+        // Then he leaves until his urn is down (`npc::homes`).
+        id: "M_maptable",
+        title: "Messler's map",
+        actors: {
+            "messler": (from: Place("map_table"), offset: (2.0, 0.0, 2.0)),
+        },
+        steps: [
+            Camera(Actor("messler"), 0.8),
+            Say("messler", "M_maptable_01"),
+            Walk("messler", (from: Place("map_table"), offset: (0.0, 0.0, 1.3))),
+            Face("messler", Mark((from: Place("map_table"), offset: (0.0, 0.9, 0.0)))),
+            CameraMove((from: Place("map_table"), offset: (0.0, 2.4, 2.0)), Mark((from: Place("map_table"), offset: (0.0, 0.85, 0.0))), 1.6),
+            Wait(1.6),
+            Say("messler", "M_maptable_02"),
+            Say("messler", "M_maptable_03"),
+            Say("messler", "M_maptable_04"),
+            Face("messler", Player),
+            Say("messler", "M_maptable_05"),
+            Flag("map_reveal:2"),
+            Follow("messler"),
+        ],
+    ),
+    (
         // Played by the guide (guide.ron) when this day-one step comes up.
         id: "G_sleep",
         title: "First night",

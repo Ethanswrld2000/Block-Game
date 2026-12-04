@@ -443,6 +443,7 @@ fn place_marks(
     player: Res<Player>,
     marks: Single<Entity, With<MapMarks>>,
     mut note: Single<&mut Text, With<MapNote>>,
+    story: Res<crate::cutscene::Story>,
     mut last: Local<Option<(Vec2, Vec2, usize)>>,
 ) {
     if !view.open {
@@ -469,20 +470,21 @@ fn place_marks(
     };
     let span = view.span();
     // Redraw when you move a pixel, the map changes or the waypoints do.
-    let key = ((here / STEP as f32).floor(), center, waypoints.list.len() + view.crosses.len() * usize::from(view.island));
+    let revealed = island::revealed(&story.flags);
+    let key = ((here / STEP as f32).floor(), center, waypoints.list.len() + (view.crosses.len() + revealed.len() * 1000) * usize::from(view.island));
     if *last == Some(key) && !waypoints.is_changed() {
         return;
     }
     *last = Some(key);
     note.0 = if view.island {
-        "Bram's map fills in as you explore. Red X: a dungeon".into()
+        "Bram's map fills in as you explore. Red X: a dungeon he knows of".into()
     } else {
         format!("You are at {:.0}, {:.0}, {:.0}", player.pos.x, player.pos.y, player.pos.z)
     };
     commands.entity(*marks).despawn_related::<Children>();
     commands.entity(*marks).with_children(|m| {
         if view.island {
-            for c in &view.crosses {
+            for c in view.crosses.iter().filter(|c| island::shows(c, &revealed)) {
                 let uv = on_map(center, span, c.at);
                 if uv.cmplt(Vec2::ZERO).any() || uv.cmpgt(Vec2::ONE).any() {
                     continue;
@@ -491,7 +493,7 @@ fn place_marks(
                     Node { position_type: PositionType::Absolute, left: Val::Percent(uv.x * 100.0), top: Val::Percent(uv.y * 100.0), margin: UiRect { left: Val::Px(-7.0), top: Val::Px(-13.0), ..default() }, ..default() },
                     text("X", sizes::BODY, Color::srgb(0.9, 0.12, 0.1)),
                 ));
-                if c.chain.is_some() {
+                {
                     m.spawn((
                         Node { position_type: PositionType::Absolute, left: Val::Percent(uv.x * 100.0), top: Val::Percent(uv.y * 100.0), margin: UiRect { left: Val::Px(9.0), top: Val::Px(-9.0), ..default() }, ..default() },
                         text(c.name.clone(), sizes::SMALL, colors::TEXT),
@@ -530,6 +532,7 @@ fn click_map(
     player: Res<Player>,
     generator: Option<Res<Generator>>,
     mut waypoints: ResMut<Waypoints>,
+    story: Res<crate::cutscene::Story>,
 ) {
     if !view.open || view.dungeon.is_some() {
         return;
@@ -548,7 +551,7 @@ fn click_map(
         let y = generator.as_ref().map_or(player.pos.y, |g| g.0.column(at.x as i32, at.y as i32).height as f32 + 1.0);
         // On Bram's map, a click on an X marks that dungeon (once).
         let reach = span / island::PIXELS as f32 * CROSS_PICK;
-        if let Some(c) = view.crosses.iter().filter(|_| view.island).filter(|c| c.at.distance(at) <= reach).min_by(|a, b| a.at.distance(at).total_cmp(&b.at.distance(at))) {
+        if let Some(c) = view.crosses.iter().filter(|_| view.island).filter(|c| island::shows(c, &island::revealed(&story.flags))).filter(|c| c.at.distance(at) <= reach).min_by(|a, b| a.at.distance(at).total_cmp(&b.at.distance(at))) {
             if !waypoints.list.iter().any(|w| w.icon == Icon::Dungeon && Vec2::new(w.pos[0], w.pos[2]).distance(c.at) < 2.0) {
                 let y = generator.as_ref().map_or(y, |g| g.0.column(c.at.x as i32, c.at.y as i32).height as f32 + 1.0);
                 waypoints.list.push(Waypoint { name: c.name.clone(), pos: [c.at.x, y, c.at.y], icon: Icon::Dungeon });
@@ -569,22 +572,40 @@ pub const SHOW_GATE: &str = "bram_map";
 const GATE_SHOWN: &str = "bram_map_marked";
 
 /// After Bram shows you his map table: a dungeon marker on the Rotting Gate, and his map open.
+/// Likewise after Messler's (`M_maptable`, flag `map_reveal:2`): a marker on the next story dungeon.
 fn show_gate(
     mut story: ResMut<crate::cutscene::Story>,
     playing: Res<crate::cutscene::Playing>,
     places: Res<crate::cutscene::Places>,
+    generator: Option<Res<Generator>>,
     mut waypoints: ResMut<Waypoints>,
     mut open: MessageWriter<OpenIslandMap>,
 ) {
-    if playing.active() || !story.flags.contains(SHOW_GATE) || story.flags.contains(GATE_SHOWN) {
+    if playing.active() {
         return;
     }
-    let Some(gate) = places.0.get("gate").copied() else { return };
-    story.flags.insert(GATE_SHOWN.to_string());
-    if !waypoints.list.iter().any(|w| w.icon == Icon::Dungeon && Vec2::new(w.pos[0] - gate.x, w.pos[2] - gate.z).length() < 8.0) {
-        waypoints.list.push(Waypoint { name: "The Rotting Gate".into(), pos: gate.to_array(), icon: Icon::Dungeon });
+    let mut mark = |name: String, at: Vec3, waypoints: &mut Waypoints| {
+        if !waypoints.list.iter().any(|w| w.icon == Icon::Dungeon && Vec2::new(w.pos[0] - at.x, w.pos[2] - at.z).length() < 8.0) {
+            waypoints.list.push(Waypoint { name, pos: at.to_array(), icon: Icon::Dungeon });
+        }
+        open.write(OpenIslandMap);
+    };
+    if story.flags.contains(SHOW_GATE) && !story.flags.contains(GATE_SHOWN) {
+        let Some(gate) = places.0.get("gate").copied() else { return };
+        story.flags.insert(GATE_SHOWN.to_string());
+        mark("The Rotting Gate".into(), gate, &mut waypoints);
     }
-    open.write(OpenIslandMap);
+    let Some(g) = generator else { return };
+    for n in island::revealed(&story.flags) {
+        let done = format!("map_marked:{n}");
+        if n == 1 || story.flags.contains(&done) {
+            continue;
+        }
+        story.flags.insert(done);
+        if let Some(d) = g.0.chain_dungeon(n) {
+            mark(d.name.clone(), Vec3::from_array(d.outside), &mut waypoints);
+        }
+    }
 }
 
 /// An icon on the compass bar or the map.

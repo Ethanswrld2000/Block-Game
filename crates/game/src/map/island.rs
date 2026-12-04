@@ -131,9 +131,37 @@ pub fn crosses(g: &WorldGen, center: Vec2) -> Vec<Cross> {
     out
 }
 
+/// Story flag that puts story dungeon n on Bram's map (`map_reveal:2`, set by Messler's map cutscene).
+pub const REVEAL_FLAG: &str = "map_reveal:";
+
+/// The story dungeons marked on Bram's map: the Rotting Gate (1) from the start, then each one a
+/// `map_reveal:n` flag has shown. Other dungeons aren't marked.
+pub fn revealed(flags: &std::collections::BTreeSet<String>) -> Vec<u8> {
+    let mut out = vec![1];
+    out.extend(flags.iter().filter_map(|f| f.strip_prefix(REVEAL_FLAG)?.parse::<u8>().ok()).filter(|n| *n > 1));
+    out
+}
+
+/// Whether this X shows on the map.
+pub fn shows(c: &Cross, revealed: &[u8]) -> bool {
+    c.chain.is_some_and(|n| revealed.contains(&n))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn only_the_gate_until_messler_shows_the_next() {
+        let mut flags = std::collections::BTreeSet::new();
+        let cross = |chain| Cross { at: Vec2::ZERO, name: String::new(), chain };
+        assert!(shows(&cross(Some(1)), &revealed(&flags)));
+        assert!(!shows(&cross(Some(2)), &revealed(&flags)));
+        assert!(!shows(&cross(None), &revealed(&flags)));
+        flags.insert("map_reveal:2".to_string());
+        assert!(shows(&cross(Some(2)), &revealed(&flags)));
+        assert!(!shows(&cross(Some(3)), &revealed(&flags)));
+    }
 
     #[test]
     fn the_map_fills_in_round_where_you_go() {
