@@ -22,7 +22,7 @@ use bevy::input::mouse::AccumulatedMouseScroll;
 use bevy::prelude::*;
 use bevy::window::{CursorGrabMode, CursorOptions, PrimaryWindow};
 use voxel::raycast::raycast;
-use voxel::{BlockId, BlockPos, ChunkPos};
+use voxel::{fell, BlockId, BlockPos, ChunkPos, Side};
 
 use crate::blocks::Blocks;
 use crate::camera::FlyCamera;
@@ -125,6 +125,8 @@ pub struct Mined {
     pub block: BlockId,
     /// Came down with a felled tree (`chop`): it doesn't fell anything itself.
     pub felled: bool,
+    /// A trunk cut through at a chopped wedge: the tree falls this way (toward the wedge).
+    pub toward: Option<[i32; 3]>,
 }
 
 /// A mining swing landed on a block (it may or may not have broken).
@@ -425,6 +427,25 @@ fn find_target(
     });
 }
 
+/// How far a block is already cut (0..1): a chopped wedge keeps its share of
+/// the work, so letting go and coming back doesn't heal it.
+fn notch_progress(blocks: &Blocks, b: BlockId) -> f32 {
+    blocks.registry.get(b).notch.map_or(0.0, |n| n.stage as f32 / (voxel::NOTCH_STAGES + 1) as f32)
+}
+
+/// The block a standing trunk `b` becomes once `progress` (0..1) of the way
+/// cut: a wedge one stage deeper per share of the work, in the side it was
+/// first cut from. `None` = no change (not a trunk, or not deeper yet).
+fn wedge(blocks: &Blocks, b: BlockId, side: Side, progress: f32) -> Option<BlockId> {
+    let reg = &blocks.registry;
+    let have = reg.get(b).notch;
+    let stage = ((progress * (voxel::NOTCH_STAGES + 1) as f32) as u8).min(voxel::NOTCH_STAGES);
+    if stage <= have.map_or(0, |n| n.stage) {
+        return None;
+    }
+    reg.notched(reg.base(b), have.map_or(side, |n| n.side), stage)
+}
+
 /// Break the block at `p` (it drops as usual), then anything that was held up
 /// by it: plants and pebbles on top, twigs and vines on its sides, and vines
 /// hanging below those. Returns false if nothing was there to break.
@@ -434,7 +455,9 @@ fn break_block(world: &mut World, blocks: &Blocks, mined: &mut MessageWriter<Min
     if !world.set_block(p, blocks.registry.get(b).inside.unwrap_or(BlockId::AIR)) {
         return false;
     }
-    mined.write(Mined { pos: p, block: b, felled: false });
+    // A log cut through at its wedge counts as the plain log, and falls toward the wedge.
+    let notch = blocks.registry.get(b).notch;
+    mined.write(Mined { pos: p, block: blocks.registry.base(b), felled: false, toward: notch.map(|n| n.side.offset()) });
     remesh_around(world, blocks, p);
     drop_loose(world, blocks, mined, p);
     true
@@ -456,7 +479,7 @@ fn drop_loose(world: &mut World, blocks: &Blocks, mined: &mut MessageWriter<Mine
     // A long vine can drop a strand at a time; keep it bounded.
     let mut fell = Vec::new();
     drop_unsupported(world, blocks, neighbours(p).collect(), 256, |q, qb| {
-        mined.write(Mined { pos: q, block: qb, felled: false });
+        mined.write(Mined { pos: q, block: qb, felled: false, toward: None });
         fell.push(q);
     });
     for q in fell {
@@ -821,7 +844,7 @@ fn use_hands(
     let mut broke = None;
     if landed && let Some((pos, b, seconds)) = aim {
         if mining.block != Some(pos) {
-            *mining = Mining { block: Some(pos), hand, progress: 0.0 };
+            *mining = Mining { block: Some(pos), hand, progress: notch_progress(&blocks, b) };
         }
         mining.progress += swing::blow_share(anim.arm(hand).style, seconds);
         blows.write(Blow { pos, block: b });
@@ -831,6 +854,16 @@ fn use_hands(
         }
         if mining.progress >= 1.0 - 1e-4 {
             broke = Some((pos, b));
+        } else if let Some(hit) = target.hit {
+            // A standing trunk shows the cut: a wedge that grows with each blow.
+            let from = Side::from_offset([hit.before.x - pos.x, hit.before.y - pos.y, hit.before.z - pos.z]);
+            let toward = fell::away(pos, [player.pos.x, player.pos.z]);
+            let side = from.unwrap_or_else(|| Side::from_offset(toward.map(|v| -v)).unwrap_or(Side::North));
+            if let Some(n) = wedge(&blocks, b, side, mining.progress)
+                && world.set_block(pos, n)
+            {
+                remesh_around(&mut world, &blocks, pos);
+            }
         }
     }
     if pressed {
@@ -842,9 +875,9 @@ fn use_hands(
                     broke = Some((pos, b));
                 }
             }
-            Some((pos, _, _)) => {
+            Some((pos, b, _)) => {
                 if mining.block != Some(pos) {
-                    *mining = Mining { block: Some(pos), hand, progress: 0.0 };
+                    *mining = Mining { block: Some(pos), hand, progress: notch_progress(&blocks, b) };
                 }
                 anim.arm_mut(hand).start(style, true);
             }

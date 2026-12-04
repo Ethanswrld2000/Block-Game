@@ -120,6 +120,23 @@ pub enum Model {
     ChestOpen,
     /// An iron chain hanging down the middle of the cell.
     Chain,
+    /// A standing log with a stepped wedge chopped into one side, `depth`
+    /// eighths deep (made by the registry for every standing trunk block;
+    /// see [`Notch`]).
+    Notch { side: Side, depth: u8 },
+}
+
+/// Stages of the wedge an axe chops into a standing trunk block, one eighth
+/// deeper each; the blow after the last cuts it through.
+pub const NOTCH_STAGES: u8 = 7;
+
+/// A standing trunk block with a wedge chopped into it: which side, how deep
+/// (1..=[`NOTCH_STAGES`]) and the plain log it was.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Notch {
+    pub side: Side,
+    pub stage: u8,
+    pub base: BlockId,
 }
 
 /// One of the four sides of a cell (north is -Z, east is +X).
@@ -134,6 +151,20 @@ pub enum Side {
 
 impl Side {
     pub const ALL: [Side; 4] = [Side::North, Side::South, Side::East, Side::West];
+
+    /// The side a horizontal step points to (`None` for up, down or diagonals).
+    pub fn from_offset(d: [i32; 3]) -> Option<Side> {
+        Side::ALL.into_iter().find(|s| s.offset() == d)
+    }
+
+    pub fn name(self) -> &'static str {
+        match self {
+            Side::North => "north",
+            Side::South => "south",
+            Side::East => "east",
+            Side::West => "west",
+        }
+    }
 
     /// Step from the cell to the neighbour on this side.
     pub fn offset(self) -> [i32; 3] {
@@ -232,6 +263,9 @@ pub struct BlockDef {
     /// A layer with a plant or pebble standing in it (`<layer>+<detail>`,
     /// made by the registry for layers with `fills_around`): the detail.
     pub inside: Option<BlockId>,
+    /// A standing log with a wedge chopped into it (made by the registry as
+    /// `<log>_notch_<side>_<stage>` for every standing trunk block).
+    pub notch: Option<Notch>,
 }
 
 impl BlockDef {
@@ -347,6 +381,7 @@ impl BlockRegistry {
                 dig_to: None,
                 slows: s.slows.clamp(0.0, 1.0),
                 inside: None,
+                notch: None,
             });
         }
         for (i, block, to) in digs {
@@ -366,7 +401,39 @@ impl BlockRegistry {
                 defs.push(def);
             }
         }
+        // Wedges chopped into standing trunks: one block per side and stage,
+        // also after the listed ones. They stay trunk (they hold the tree up)
+        // but are drawn as boxes, so they don't hide what's next to them.
+        let trunks: Vec<usize> = (0..defs.len()).filter(|&i| defs[i].tree == Some(TreePart::Trunk) && defs[i].axis == Axis::Y && defs[i].shape == Shape::Cube).collect();
+        for &t in &trunks {
+            for side in Side::ALL {
+                for stage in 1..=NOTCH_STAGES {
+                    let mut def = defs[t].clone();
+                    def.name = format!("{}_notch_{}_{stage}", defs[t].name, side.name());
+                    def.shape = Shape::Model;
+                    def.model = Some(Model::Notch { side, depth: stage });
+                    def.opaque = false;
+                    def.notch = Some(Notch { side, stage, base: BlockId(t as u16) });
+                    by_name.insert(def.name.clone(), BlockId(defs.len() as u16));
+                    defs.push(def);
+                }
+            }
+        }
         Ok(Self { defs, by_name })
+    }
+
+    /// The plain block under a chopped wedge (the block itself if it has none).
+    pub fn base(&self, id: BlockId) -> BlockId {
+        self.get(id).notch.map_or(id, |n| n.base)
+    }
+
+    /// `base` with a wedge `stage` deep chopped into its `side` (`None` if it
+    /// can't be notched: not a standing trunk block, or stage out of range).
+    pub fn notched(&self, base: BlockId, side: Side, stage: u8) -> Option<BlockId> {
+        if stage == 0 || stage > NOTCH_STAGES {
+            return None;
+        }
+        self.id(&format!("{}_notch_{}_{stage}", self.get(self.base(base)).name, side.name()))
     }
 
     pub fn get(&self, id: BlockId) -> &BlockDef {
@@ -440,6 +507,23 @@ mod tests {
         assert_eq!(reg.get(reg.expect("snow_layer_8+pebble")).inside, Some(reg.expect("pebble")));
         assert!(reg.id("puddle_2+fern").is_none(), "only snow");
         assert!(reg.get(reg.expect("puddle_2")).supports().is_empty(), "puddles run, they don't fall off");
+    }
+
+    #[test]
+    fn standing_trunks_get_wedge_blocks() {
+        let reg = test_registry();
+        let log = reg.expect("log");
+        let n = reg.notched(log, Side::East, 3).expect("log notch");
+        let d = reg.get(n);
+        assert_eq!(d.notch, Some(Notch { side: Side::East, stage: 3, base: log }));
+        assert_eq!((d.shape, d.tree, d.solid, d.opaque), (Shape::Model, Some(TreePart::Trunk), true, false));
+        assert_eq!(reg.base(n), log);
+        assert_eq!(reg.notched(n, Side::East, 4), reg.notched(log, Side::East, 4), "deepening goes by the plain log");
+        assert!(reg.notched(log, Side::East, NOTCH_STAGES + 1).is_none(), "the next blow cuts through");
+        assert!(reg.notched(reg.expect("log_x"), Side::East, 1).is_none(), "lying logs aren't notched");
+        assert!(reg.notched(reg.expect("leaves"), Side::East, 1).is_none());
+        assert!(reg.notched(reg.expect("redwood_log"), Side::North, 1).is_some());
+        assert_eq!(crate::fell::turned_block(&reg, n, [1, 0, 0]), reg.expect("log_x"), "falls as the plain log");
     }
 
     #[test]

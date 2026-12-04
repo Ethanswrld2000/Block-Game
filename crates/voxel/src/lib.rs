@@ -14,7 +14,7 @@ pub mod room;
 pub mod save;
 pub mod tiles;
 
-pub use block::{Axis, BlockDef, BlockId, BlockRegistry, Model, Shape, Side, TreePart};
+pub use block::{Axis, BlockDef, BlockId, BlockRegistry, Model, Notch, Shape, Side, TreePart, NOTCH_STAGES};
 pub use chunk::Chunk;
 pub use coords::{BlockPos, ChunkPos, CHUNK_SIZE, CHUNK_SIZE_I32};
 pub use mesher::{Face, PaddedChunk, Quad};

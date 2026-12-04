@@ -2,8 +2,12 @@
 //! rocks everything above the blow and near it, more the higher it is, and
 //! leaves shiver (`shake_offset` in `voxel_vertex.wesl`).
 //!
+//! Each blow on a standing trunk chops a wedge into the side you cut from
+//! (`interact::wedge`, notch blocks from the registry), one eighth deeper per
+//! share of the work.
+//!
 //! Felling: once a trunk is cut through (`voxel::fell` decides what stands),
-//! the tree and its crown come out of the world, swing over away from you as
+//! the tree and its crown come out of the world, swing over toward the wedge as
 //! one mesh, drop, and land as blocks: logs on their side, leaves and caps
 //! round them. Twigs and vines that hung on it fall off as items.
 
@@ -126,9 +130,10 @@ fn fell_trees(
     mut meshes: ResMut<Assets<Mesh>>,
     mut fallout: ResMut<Fallout>,
 ) {
-    let cuts: Vec<BlockPos> = mined.read().filter(|m| !m.felled && is_trunk(&blocks, m.block)).map(|m| m.pos).collect();
-    for cut in cuts {
-        let dir = fell::away(cut, [player.pos.x, player.pos.z]);
+    let cuts: Vec<(BlockPos, Option<[i32; 3]>)> = mined.read().filter(|m| !m.felled && is_trunk(&blocks, m.block)).map(|m| (m.pos, m.toward)).collect();
+    for (cut, toward) in cuts {
+        // Toward the wedge chopped into it, else away from you.
+        let dir = toward.unwrap_or_else(|| fell::away(cut, [player.pos.x, player.pos.z]));
         for fall in fell::topple(&blocks.registry, |p| world.block(p), cut, dir) {
             for &(p, _) in &fall.removed {
                 world.set_block(p, BlockId::AIR);
@@ -220,9 +225,10 @@ fn land(world: &mut World, blocks: &Blocks, player: &Player, fall: &Fall, fallou
     }
 }
 
-fn send_fallout(mut fallout: ResMut<Fallout>, mut mined: MessageWriter<Mined>) {
+fn send_fallout(mut fallout: ResMut<Fallout>, blocks: Res<Blocks>, mut mined: MessageWriter<Mined>) {
     for (pos, block) in fallout.0.drain(..) {
-        mined.write(Mined { pos, block, felled: true });
+        // A log with a wedge in it drops as the plain log.
+        mined.write(Mined { pos, block: blocks.registry.base(block), felled: true, toward: None });
     }
 }
 

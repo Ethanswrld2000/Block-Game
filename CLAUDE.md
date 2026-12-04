@@ -704,13 +704,18 @@ This is not a Minecraft clone: original names, art, creatures and systems only.
   grain, end tiles face along it; they drop the standing log). Breaking a trunk block runs `fell::topple`: each trunk
   (corner-joined trunk blocks) next to the cut that no longer rests on non-tree solid ground falls with its crown: crown
   blocks it reaches before any other standing trunk nearby does (one BFS from every trunk at once, `CROWN_REACH` 8; the
-  stump counts as another tree). It turns a quarter turn away from the player (`fell::away`, along x or z), logs on their
+  stump counts as another tree). It turns a quarter turn toward the chopped wedge (`Mined.toward`; else away from the player, `fell::away`, along x or z), logs on their
   side; each landing column lifts its logs out of the ground until they fit and drops as far as they can (crown-only
   columns are never lifted); crown blocks that land in the way, or more than `CROWN_HEAP` (2) above the lowest block in
   their column, are gone. `chop::fell_trees` takes it out of the world and swings it over as one mesh
   (`chunk_mesh::loose`), then `land` places the blocks; nothing is meshed on the main thread (chunks remesh in the
   background, the falling mesh stays up to `LAND_WAIT` until they show). Crushed logs, and twigs/vines that lost their
   hold, drop as items (`Mined.felled` = true, which never fells anything itself).
+- Wedge chopping: the registry makes `<log>_notch_<side>_<1..7>` blocks for every standing trunk block (`voxel::Notch`,
+  `BlockRegistry::{notched, base}`; `Model::Notch`, drawn by `chunk_mesh::notch_boxes` as a stepped V, bark outside, end grain in
+  the cut). Each blow on a standing trunk deepens the wedge in the side first cut (`interact::wedge`; a notch keeps its share of
+  the work, `notch_progress`); the blow after stage 7 cuts it through and the tree falls toward the wedge. Notched logs drop and
+  lie down as the plain log. Trees are taller: swamp 14-20, oak 11-16, pine 16-23, redwood 36-49 (`trees::TALLEST` 54).
 - Tool-based mining: bare hands can't break stone, ore, logs or wood (items.ron `hand` speeds 0; giant mushrooms are wood);
   hardness went up 1.5x (base tools take about 12 swings). Soil dug without a tool that lists its material (a shovel) goes
   down a quarter at a time: blocks.ron `dig_to` (dirt/grass/moss -> `dirt_layer_6` -> 4 -> 2 -> gone; sand, mud, gravel,
