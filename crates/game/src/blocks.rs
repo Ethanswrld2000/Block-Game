@@ -45,6 +45,10 @@ pub struct VoxelExtension {
     /// (0 by day, up to 1 at night; see `sky::night_glow`).
     #[uniform(107)]
     pub glow: Vec4,
+    /// Ripple rings from the player on the water (`wakes::Wakes::pack`); only
+    /// the translucent material gets them.
+    #[uniform(108)]
+    pub wakes: [Vec4; crate::wakes::WAKES * 2],
 }
 
 impl MaterialExtension for VoxelExtension {
@@ -177,7 +181,7 @@ fn build_material(
             fog_enabled: false,
             ..default()
         },
-        extension: VoxelExtension { textures: textures.clone(), season: Vec4::ZERO, wind: Vec4::ZERO, atmos: default(), shake: Vec4::ZERO, variants, glow: glow_layer(&blocks.tiles) },
+        extension: VoxelExtension { textures: textures.clone(), season: Vec4::ZERO, wind: Vec4::ZERO, atmos: default(), shake: Vec4::ZERO, variants, glow: glow_layer(&blocks.tiles), wakes: [Vec4::ZERO; crate::wakes::WAKES * 2] },
     }));
     blocks.translucent_material = Some(materials.add(VoxelMaterial {
         base: StandardMaterial {
@@ -189,7 +193,7 @@ fn build_material(
             fog_enabled: false,
             ..default()
         },
-        extension: VoxelExtension { textures, season: Vec4::ZERO, wind: Vec4::ZERO, atmos: default(), shake: Vec4::ZERO, variants, glow: glow_layer(&blocks.tiles) },
+        extension: VoxelExtension { textures, season: Vec4::ZERO, wind: Vec4::ZERO, atmos: default(), shake: Vec4::ZERO, variants, glow: glow_layer(&blocks.tiles), wakes: [Vec4::ZERO; crate::wakes::WAKES * 2] },
     }));
 }
 
