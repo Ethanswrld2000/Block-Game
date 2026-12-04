@@ -59,6 +59,7 @@ mod torches;
 mod weather;
 mod weather_dial;
 mod weather_hud;
+mod wakes;
 mod wind;
 mod wind_streaks;
 mod world;
@@ -94,6 +95,7 @@ fn main() {
             clock::ClockPlugin,
             weather::WeatherPlugin,
             wind::WindPlugin,
+            wakes::WakesPlugin,
             wind_streaks::WindStreaksPlugin,
             sky::SkyPlugin,
             atmosphere::AtmospherePlugin,

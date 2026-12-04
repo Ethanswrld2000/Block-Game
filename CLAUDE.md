@@ -770,6 +770,11 @@ This is not a Minecraft clone: original names, art, creatures and systems only.
   `BLOCKGAME_MAP=island` opens it for screenshots. Once the table is built and Bram is within 40 blocks, story beat `bram_map`
   plays `G_maptable`: Bram walks to the table (place `map_table` in `cutscene::Places`), the camera looks down on it and he
   points out the Rotting Gate's X; its flag `bram_map` makes `map::show_gate` add a Dungeon marker on the gate and open his map. Back at camp after freeing Messler (C09), beat `messler_map` plays `M_maptable`: Messler shows the Flooded Crypt on the map (flag `map_reveal:2`, which `show_gate` marks too), then leaves until his urn is down.
+- Water surface: `water_slope` in voxel.wesl sums 10 waves in fixed world directions; the wind (`wind` uniform xy/z) only
+  sets their heights, speed comes from wavelength (deep water, sqrt(g/k)) rounded to repeat over Bevy's 3600 s time wrap, so a
+  gale is rough, not fast, and a turning wind never sweeps the pattern. Wakes: `game::wakes` (`Wakes`, pure) drops a ring every
+  0.35 blocks you move in water (a splash going in, a small one treading), the last 24 go to the translucent material's
+  `wakes` uniform (108) and `wake_slope` draws them as spreading rings. Reflections/glints unchanged.
 - Next: see `docs/GAMEPLAY_LOOP.md`.
 
 ## Testing without a screen

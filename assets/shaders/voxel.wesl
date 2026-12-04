@@ -182,31 +182,93 @@ fn apply_atmosphere_lit(a: Atmos, color: vec3<f32>, world: vec3<f32>, cam: vec3<
     return fogged - clear * (1.0 - lit);
 }
 
-// Water surface: gentle waves drifting with the wind plus small ripples. Only
-// the lighting normal moves (greedy quads have too few corners to bend), so
-// the sun's glints and the shading roll across the water. Returns the slope
-// (d height / dx, d height / dz) at `p` (world x, z) and time `t`.
-fn water_slope(p: vec2<f32>, t: f32) -> vec2<f32> {
+// Water surface. Only the lighting normal moves (greedy quads have too few
+// corners to bend), so the sun's glints and the shading roll across the water.
+//
+// Waves run in fixed world directions; the wind only decides how tall each
+// one is (those running with it grow, the rest calm down). Their speed comes
+// from their length, as on real water (deep-water waves: speed = sqrt(g / k)),
+// never from the wind, so a gale makes the water rough, not fast, and a
+// turning wind never sweeps the pattern across the world. Each wave's
+// frequency is rounded to repeat exactly over `WRAP` seconds, the length of
+// Bevy's wrapped `globals.time`, so nothing jumps when it wraps.
+const WAVES: i32 = 10;
+const GRAVITY: f32 = 9.81;
+const WRAP: f32 = 3600.0;
+
+fn wave_angle(i: i32) -> f32 {
+    // Spread round the compass, unevenly so no grid shows.
+    return f32(i) * 2.39996 + 0.31;
+}
+
+// Returns the slope (d height / dx, d height / dz) at `p` (world x, z) and
+// time `t`. `foot` is how far apart neighbouring pixels are on the water
+// (blocks): waves shorter than that fade out instead of shimmering.
+fn water_slope(p: vec2<f32>, t: f32, foot: f32) -> vec2<f32> {
     let w = normalize(wind.xy + vec2<f32>(1e-4, 0.0));
-    let side = vec2<f32>(-w.y, w.x);
-    let calm = 0.6 + 0.4 * clamp(wind.z, 0.0, 1.0);
-    // (direction, wavelength in blocks, height, speed)
+    // How hard it blows (0.08 calm .. 1.3 in a gusting gale).
+    let strength = clamp(wind.z, 0.0, 1.3);
+    // Still air leaves a faint, even shiver; wind builds steeper waves.
+    let rough = 0.35 + 0.65 * strength;
+    let lens = array<f32, 10>(5.3, 3.7, 2.9, 2.1, 1.6, 1.15, 0.85, 0.62, 0.47, 0.36);
+    // Steepness (height * k) of each: longer waves are gentler.
+    let steep = array<f32, 10>(0.10, 0.10, 0.09, 0.085, 0.075, 0.065, 0.055, 0.045, 0.04, 0.035);
     var slope = vec2<f32>(0.0);
-    let dirs = array<vec2<f32>, 4>(w, normalize(w + side * 0.7), normalize(w - side * 0.9), side);
-    let lens = vec4<f32>(7.0, 4.3, 3.1, 1.7);
-    let amps = vec4<f32>(0.09, 0.06, 0.04, 0.02);
-    let speeds = vec4<f32>(0.9, 1.2, 1.5, 2.1);
-    for (var i = 0; i < 4; i++) {
+    for (var i = 0; i < WAVES; i++) {
+        let a = wave_angle(i);
+        let d = vec2<f32>(cos(a), sin(a));
         let k = 6.2831853 / lens[i];
-        let phase = dot(dirs[i], p) * k - t * speeds[i];
-        slope += dirs[i] * cos(phase) * amps[i] * k;
+        let omega = round(sqrt(GRAVITY * k) * WRAP / 6.2831853) * 6.2831853 / WRAP;
+        // With the wind: full height; across it: a little; against it: almost none.
+        // The longer waves need wind to grow; the short ripples are always about.
+        let along = max(dot(d, w), 0.0);
+        let fine = f32(i) / f32(WAVES - 1);
+        let grown = mix(along * along * strength * 1.6, 0.25 + 0.75 * along, fine * 0.6 + 0.2);
+        // Too short to see from here: fade out.
+        let seen = 1.0 - smoothstep(0.25, 0.6, foot * k / 6.2831853);
+        let phase = dot(d, p) * k - t * omega + f32(i) * 1.7;
+        // A sharper crest than a sine (a cheap Gerstner look).
+        let c = cos(phase);
+        slope += d * (c * (1.0 + 0.35 * sin(phase))) * steep[i] * grown * seen;
     }
-    // Small ripples crossing each other, different at every spot.
-    let r1 = p * 2.3 + vec2<f32>(t * 0.7, -t * 0.5);
-    let r2 = p.yx * 1.9 + vec2<f32>(-t * 0.6, t * 0.8);
-    slope += vec2<f32>(cos(r1.x + sin(r1.y)), cos(r1.y + sin(r1.x))) * 0.03
-        + vec2<f32>(cos(r2.y + sin(r2.x)), cos(r2.x + sin(r2.y))) * 0.05;
-    return slope * calm;
+    let s = slope * rough;
+    // Keep the steepest faces believable.
+    return s * min(1.0, 0.55 / max(length(s), 1e-4));
+}
+
+// Rings spreading from where the player waded or splashed (`wakes::Wakes`).
+// Each ring travels outwards at a ripple's speed, widens and dies away; a line
+// of them behind a moving body adds up to a V-shaped wake.
+@group(constants::MATERIAL_BIND_GROUP) @binding(108) var<uniform> wakes: array<vec4<f32>, 48>;
+
+fn wake_slope(world: vec3<f32>) -> vec2<f32> {
+    var slope = vec2<f32>(0.0);
+    for (var i = 0; i < 24; i++) {
+        let d = wakes[i * 2];
+        if d.w <= 0.0 {
+            continue;
+        }
+        // Only on the surface the player was in.
+        let y = wakes[i * 2 + 1].x;
+        if world.y < y - 0.8 || world.y > y + 2.4 {
+            continue;
+        }
+        let rel = world.xz - d.xy;
+        let r = length(rel);
+        let age = d.z;
+        let front = 0.25 + age * 1.1;
+        if r > front + 0.6 {
+            continue;
+        }
+        // A short train of crests just inside the front, fading with age and spread.
+        let width = 0.3 + 0.25 * age;
+        let behind = front - r;
+        let env = exp(-behind * behind / (width * width)) * exp(-age * 1.1) / (1.0 + 0.6 * r);
+        let k = 6.2831853 / (0.45 + 0.2 * age);
+        let h = cos(behind * k) * env * d.w * 0.35;
+        slope += (rel / max(r, 1e-3)) * h;
+    }
+    return slope;
 }
 
 // Water tops sit 0.12 below the block (`chunk_mesh`); ice tops don't.
@@ -218,6 +280,8 @@ fn is_water_top(world: vec3<f32>, normal: vec3<f32>, alpha: f32) -> bool {
 @fragment
 fn fragment(in: VertexOutput, @builtin(front_facing) is_front: bool) -> FragmentOutput {
     var pbr_input = pbr_input_from_standard_material(in, is_front);
+    // How many blocks of water one pixel spans (for fading tiny waves far off).
+    let foot = length(fwidth(in.world_position.xz));
 
     let layer = u32(floor(in.uv_b.x));
     // Corner shading: 0 in the open, 1 deep in a crease.
@@ -258,7 +322,7 @@ fn fragment(in: VertexOutput, @builtin(front_facing) is_front: bool) -> Fragment
     let water = is_water_top(in.world_position.xyz, in.world_normal, texel.a);
     var wave_n = vec3<f32>(0.0, 1.0, 0.0);
     if water {
-        let slope = water_slope(in.world_position.xz, globals.time);
+        let slope = water_slope(in.world_position.xz, globals.time, foot) + wake_slope(in.world_position.xyz);
         wave_n = normalize(vec3<f32>(-slope.x, 1.0, -slope.y));
         pbr_input.N = select(-wave_n, wave_n, is_front);
         pbr_input.world_normal = pbr_input.N;
