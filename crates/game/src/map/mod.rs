@@ -69,7 +69,7 @@ impl Plugin for MapPlugin {
             .add_message::<OpenIslandMap>()
             .add_systems(crate::menu::GameStartup, spawn_ui)
             .add_systems(crate::menu::GamePostStartup, load)
-            .add_systems(crate::menu::GameUpdate, (open_close, paint_map, place_marks, click_map, compass).chain().after(crate::player::PlayerSet))
+            .add_systems(crate::menu::GameUpdate, (show_gate, open_close, paint_map, place_marks, click_map, compass).chain().after(crate::player::PlayerSet))
             .add_systems(crate::menu::GameUpdate, (save_now_and_then, explore))
             .add_systems(Last, save_on_exit.run_if(crate::menu::in_game));
     }
@@ -561,6 +561,30 @@ fn click_map(
     {
         waypoints.list.remove(i);
     }
+}
+
+/// Set by Bram's map cutscene (`G_maptable`): mark the Rotting Gate and open his map.
+pub const SHOW_GATE: &str = "bram_map";
+/// Set once that's done.
+const GATE_SHOWN: &str = "bram_map_marked";
+
+/// After Bram shows you his map table: a dungeon marker on the Rotting Gate, and his map open.
+fn show_gate(
+    mut story: ResMut<crate::cutscene::Story>,
+    playing: Res<crate::cutscene::Playing>,
+    places: Res<crate::cutscene::Places>,
+    mut waypoints: ResMut<Waypoints>,
+    mut open: MessageWriter<OpenIslandMap>,
+) {
+    if playing.active() || !story.flags.contains(SHOW_GATE) || story.flags.contains(GATE_SHOWN) {
+        return;
+    }
+    let Some(gate) = places.0.get("gate").copied() else { return };
+    story.flags.insert(GATE_SHOWN.to_string());
+    if !waypoints.list.iter().any(|w| w.icon == Icon::Dungeon && Vec2::new(w.pos[0] - gate.x, w.pos[2] - gate.z).length() < 8.0) {
+        waypoints.list.push(Waypoint { name: "The Rotting Gate".into(), pos: gate.to_array(), icon: Icon::Dungeon });
+    }
+    open.write(OpenIslandMap);
 }
 
 /// An icon on the compass bar or the map.

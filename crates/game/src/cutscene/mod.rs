@@ -115,7 +115,7 @@ pub enum Edit {
 }
 
 /// Named places for marks and `Area` triggers: camp (the bedroll, else the ancestral urn),
-/// gate, sporrow, castle, forge. Kept up to date each frame.
+/// gate, sporrow, castle, forge, map_table. Kept up to date each frame.
 #[derive(Resource, Default)]
 pub struct Places(pub HashMap<String, Vec3>);
 
@@ -324,8 +324,23 @@ fn record(mut story: ResMut<Story>, mut made: MessageReader<crate::station::boar
     }
 }
 
-fn refresh_places(mut out: ResMut<Places>, generator: Option<Res<Generator>>, camp: Res<crate::survival::camp::Camp>, urns: Res<crate::station::Urns>) {
+fn refresh_places(
+    mut out: ResMut<Places>,
+    generator: Option<Res<Generator>>,
+    camp: Res<crate::survival::camp::Camp>,
+    urns: Res<crate::station::Urns>,
+    stations: Query<&crate::station::Station>,
+) {
     let m = &mut out.0;
+    // Bram's map table, once the ancestral urn has built it.
+    match stations.iter().find(|s| s.kind == crate::station::StationKind::MapTable) {
+        Some(t) => {
+            m.insert("map_table".into(), t.pos);
+        }
+        None => {
+            m.remove("map_table");
+        }
+    }
     let v = |p: [i32; 3]| Vec3::new(p[0] as f32 + 0.5, p[1] as f32, p[2] as f32 + 0.5);
     match (&camp.bedroll, urns.placed.get("ancestral")) {
         (Some(b), _) => {

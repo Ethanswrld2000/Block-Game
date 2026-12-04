@@ -5,7 +5,7 @@
 //
 // Marks: (from: Player, offset: (right, up, ahead)) of where you faced at the start;
 // (from: Actor("bram"), offset: (x, y, z)); (from: Place("gate"), offset: (x, y, z)).
-// Places: camp, gate, sporrow, castle, forge. (from: Ship("ours"), offset: (x, y, z)) follows a cutscene airship.
+// Places: camp, gate, sporrow, castle, forge, map_table. (from: Ship("ours"), offset: (x, y, z)) follows a cutscene airship.
 //
 // Camera and effects (these don't wait; follow them with Wait): Cut(mark, target) jumps the camera;
 // Orbit(around: target, radius, height, from: degrees, turn: degrees, secs) circles it;
@@ -210,6 +210,29 @@
             Face("bram", Player),
             Say("bram", "G_map_01"),
             Say("bram", "G_map_02"),
+        ],
+    ),
+    (
+        // Story beat `bram_map` (story.ron): the map table is built. Bram takes you to it and shows you the
+        // Rotting Gate's X; the flag `bram_map` makes `map` mark the gate and open his map (`map::show_gate`).
+        id: "G_maptable",
+        title: "Bram's map",
+        actors: {
+            "bram": (from: Place("map_table"), offset: (2.0, 0.0, 2.0)),
+        },
+        steps: [
+            Camera(Actor("bram"), 0.8),
+            Say("bram", "G_maptable_01"),
+            Walk("bram", (from: Place("map_table"), offset: (0.0, 0.0, 1.3))),
+            Face("bram", Mark((from: Place("map_table"), offset: (0.0, 0.9, 0.0)))),
+            CameraMove((from: Place("map_table"), offset: (0.0, 2.4, 2.0)), Mark((from: Place("map_table"), offset: (0.0, 0.85, 0.0))), 1.6),
+            Wait(1.6),
+            Say("bram", "G_maptable_02"),
+            Say("bram", "G_maptable_03"),
+            Say("bram", "G_maptable_04"),
+            Face("bram", Player),
+            Say("bram", "G_maptable_05"),
+            Flag("bram_map"),
         ],
     ),
     (

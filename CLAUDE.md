@@ -744,7 +744,9 @@ This is not a Minecraft clone: original names, art, creatures and systems only.
   then the ancestral urn's `map_table` step (`StationKind::MapTable`). Right click the table: `map::OpenIslandMap` shows
   `map::island`, the whole island (384 px, 12 blocks each), blank parchment except where you've been (`ExploredMap`, filled
   within 72 blocks of you, saved to `explored.ron`), with a red X on every dungeon entrance (story ones named).
-  `BLOCKGAME_MAP=island` opens it for screenshots.
+  `BLOCKGAME_MAP=island` opens it for screenshots. Once the table is built and Bram is within 40 blocks, story beat `bram_map`
+  plays `G_maptable`: Bram walks to the table (place `map_table` in `cutscene::Places`), the camera looks down on it and he
+  points out the Rotting Gate's X; its flag `bram_map` makes `map::show_gate` add a Dungeon marker on the gate and open his map.
 - Next: see `docs/GAMEPLAY_LOOP.md`.
 
 ## Testing without a screen
