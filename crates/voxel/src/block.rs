@@ -3,7 +3,7 @@
 use serde::Deserialize;
 use std::collections::HashMap;
 
-use crate::TileSheet;
+use crate::{Face, TileSheet};
 
 /// A block type. Index into the registry. `BlockId::AIR` is always 0.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash, PartialOrd, Ord)]
@@ -124,6 +124,23 @@ pub enum Model {
     /// eighths deep (made by the registry for every standing trunk block;
     /// see [`Notch`]).
     Notch { side: Side, depth: u8 },
+    /// A stone or ore block with chunks chipped out of `face`, `depth`
+    /// stages in (made by the registry; see [`Chip`]).
+    #[serde(skip)]
+    Chips { face: Face, depth: u8 },
+}
+
+/// Stages of chunks a pick knocks out of a stone or ore block, a few more
+/// each; the blow after the last breaks it.
+pub const CHIP_STAGES: u8 = 7;
+
+/// A stone or ore block with chunks chipped out of it: which face, how far
+/// (1..=[`CHIP_STAGES`]) and the plain block it was.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Chip {
+    pub face: Face,
+    pub stage: u8,
+    pub base: BlockId,
 }
 
 /// Stages of the wedge an axe chops into a standing trunk block, one eighth
@@ -266,6 +283,9 @@ pub struct BlockDef {
     /// A standing log with a wedge chopped into it (made by the registry as
     /// `<log>_notch_<side>_<stage>` for every standing trunk block).
     pub notch: Option<Notch>,
+    /// A stone or ore block with chunks chipped out of it (made by the
+    /// registry as `<block>_chip_<face>_<stage>`).
+    pub chip: Option<Chip>,
 }
 
 impl BlockDef {
@@ -320,6 +340,17 @@ impl std::fmt::Display for RegistryError {
 }
 
 impl std::error::Error for RegistryError {}
+
+/// Plain breakable stone and ore cubes that you can see through nothing of
+/// (not glass or ice, not soil that digs down in layers).
+fn chippable(d: &BlockDef) -> bool {
+    matches!(d.material.as_str(), "stone" | "ore") && d.shape == Shape::Cube && d.opaque && d.solid && d.hardness > 0.0 && d.dig_to.is_none()
+}
+
+fn chip_name(base: &str, face: Face, stage: u8) -> String {
+    let f = ["east", "west", "up", "down", "south", "north"][face as usize];
+    format!("{base}_chip_{f}_{stage}")
+}
 
 impl BlockRegistry {
     pub fn from_ron(text: &str, tiles: &TileSheet) -> Result<Self, RegistryError> {
@@ -382,6 +413,7 @@ impl BlockRegistry {
                 slows: s.slows.clamp(0.0, 1.0),
                 inside: None,
                 notch: None,
+                chip: None,
             });
         }
         for (i, block, to) in digs {
@@ -419,12 +451,41 @@ impl BlockRegistry {
                 }
             }
         }
+        // Chunks chipped out of stone and ore by a pick: one block per face
+        // and stage, after everything else so no older id moves. Same
+        // hardness and drops as the plain block; drawn as boxes.
+        let rocks: Vec<usize> = (0..defs.len()).filter(|&i| chippable(&defs[i])).collect();
+        for &r in &rocks {
+            for face in Face::ALL {
+                for stage in 1..=CHIP_STAGES {
+                    let mut def = defs[r].clone();
+                    def.name = chip_name(&defs[r].name, face, stage);
+                    def.shape = Shape::Model;
+                    def.model = Some(Model::Chips { face, depth: stage });
+                    def.opaque = false;
+                    def.chip = Some(Chip { face, stage, base: BlockId(r as u16) });
+                    by_name.insert(def.name.clone(), BlockId(defs.len() as u16));
+                    defs.push(def);
+                }
+            }
+        }
         Ok(Self { defs, by_name })
     }
 
-    /// The plain block under a chopped wedge (the block itself if it has none).
+    /// The plain block under a chopped wedge or chipped stone (the block
+    /// itself if it has neither).
     pub fn base(&self, id: BlockId) -> BlockId {
-        self.get(id).notch.map_or(id, |n| n.base)
+        let d = self.get(id);
+        d.notch.map(|n| n.base).or(d.chip.map(|c| c.base)).unwrap_or(id)
+    }
+
+    /// `base` with chunks chipped `stage` deep out of `face` (`None` if it
+    /// can't be chipped: not plain breakable stone or ore, or stage out of range).
+    pub fn chipped(&self, base: BlockId, face: Face, stage: u8) -> Option<BlockId> {
+        if stage == 0 || stage > CHIP_STAGES {
+            return None;
+        }
+        self.id(&chip_name(&self.get(self.base(base)).name, face, stage))
     }
 
     /// `base` with a wedge `stage` deep chopped into its `side` (`None` if it
@@ -507,6 +568,23 @@ mod tests {
         assert_eq!(reg.get(reg.expect("snow_layer_8+pebble")).inside, Some(reg.expect("pebble")));
         assert!(reg.id("puddle_2+fern").is_none(), "only snow");
         assert!(reg.get(reg.expect("puddle_2")).supports().is_empty(), "puddles run, they don't fall off");
+    }
+
+    #[test]
+    fn stone_and_ore_get_chip_blocks() {
+        let reg = test_registry();
+        let stone = reg.expect("stone");
+        let c = reg.chipped(stone, Face::PosY, 3).expect("stone chips");
+        let d = reg.get(c);
+        assert_eq!(d.chip, Some(Chip { face: Face::PosY, stage: 3, base: stone }));
+        assert_eq!((d.shape, d.solid, d.opaque, d.hardness), (Shape::Model, true, false, reg.get(stone).hardness), "same hardness: timing unchanged");
+        assert_eq!(reg.base(c), stone);
+        assert_eq!(reg.chipped(c, Face::PosY, 4), reg.chipped(stone, Face::PosY, 4), "deepening goes by the plain block");
+        assert!(reg.chipped(stone, Face::PosY, CHIP_STAGES + 1).is_none(), "the next blow breaks it");
+        assert!(reg.chipped(reg.expect("iron_ore"), Face::NegZ, 1).is_some());
+        for name in ["glass", "ice", "dirt", "sand", "log", "rootstone"] {
+            assert!(reg.chipped(reg.expect(name), Face::PosX, 1).is_none(), "{name} isn't chipped");
+        }
     }
 
     #[test]
