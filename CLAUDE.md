@@ -721,6 +721,13 @@ This is not a Minecraft clone: original names, art, creatures and systems only.
   the cut). Each blow on a standing trunk deepens the wedge in the side first cut (`interact::wedge`; a notch keeps its share of
   the work, `notch_progress`); the blow after stage 7 cuts it through and the tree falls toward the wedge. Notched logs drop and
   lie down as the plain log. Trees are taller: swamp 14-20, oak 11-16, pine 16-23, redwood 36-49 (`trees::TALLEST` 54).
+- Chipped stone and ore: the registry makes `<block>_chip_<face>_<1..7>` for plain breakable stone and ore cubes
+  (`voxel::Chip`, `BlockRegistry::chipped`, `Model::Chips`; same hardness, so stone timing is unchanged). Each blow
+  knocks more quarter-block cubes out of the struck face (`voxel::chips`, pure, pattern seeded by the block's place in
+  its chunk; drawn by `chunk_mesh::push_chips`); a chipped block keeps its share of the work. Not in warded places. Ore
+  blocks hold 1-3 ore cubes (`chips::ore_cells`, ore tile; the stone round them uses the stone tile): the pick goes round
+  them and one pops out as a drop (`interact::OreChunk`) once `POP_OPEN` (4) of its sides are open; the rest pop when the
+  block breaks (`Mined.ore` = drops rolled). Ore takes `interact::ORE_EXTRA_SWINGS` (4) more swings than stone.
 - Tool-based mining: bare hands can't break stone, ore, logs or wood (items.ron `hand` speeds 0; giant mushrooms are wood);
   hardness went up 1.5x (base tools take about 12 swings). Soil dug without a tool that lists its material (a shovel) goes
   down a quarter at a time: blocks.ron `dig_to` (dirt/grass/moss -> `dirt_layer_6` -> 4 -> 2 -> gone; sand, mud, gravel,

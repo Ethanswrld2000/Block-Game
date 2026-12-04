@@ -228,7 +228,7 @@ fn land(world: &mut World, blocks: &Blocks, player: &Player, fall: &Fall, fallou
 fn send_fallout(mut fallout: ResMut<Fallout>, blocks: Res<Blocks>, mut mined: MessageWriter<Mined>) {
     for (pos, block) in fallout.0.drain(..) {
         // A log with a wedge in it drops as the plain log.
-        mined.write(Mined { pos, block: blocks.registry.base(block), felled: true, toward: None });
+        mined.write(Mined { pos, block: blocks.registry.base(block), felled: true, toward: None, ore: None });
     }
 }
 

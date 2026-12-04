@@ -309,6 +309,7 @@ fn collect_mined(
     mut spill: MessageWriter<world_items::Spill>,
     mut roll: Local<u64>,
     mut placed: MessageReader<crate::interact::Placed>,
+    mut ore_chunks: MessageReader<crate::interact::OreChunk>,
 ) {
     // Chests you place start empty (found ones fill with loot when first opened).
     for p in placed.read() {
@@ -317,14 +318,25 @@ fn collect_mined(
         }
     }
     let Some(drops) = drops else { return };
+    // Ore chunks dug free while mining: one drop each, where they popped out.
+    for o in ore_chunks.read() {
+        *roll += 1;
+        let pos = voxel::BlockPos { x: o.at.x.floor() as i32, y: o.at.y.floor() as i32, z: o.at.z.floor() as i32 };
+        for stack in drops.roll(&items, o.block, pos, *roll) {
+            spill.write(world_items::Spill { stack, at: o.at });
+        }
+    }
     for m in mined.read() {
         let mut got = Vec::new();
         // A broken chest spills what was in it.
         if let Some(g) = chests.map.remove(&m.pos) {
             got.extend(g.items.iter().map(|p| p.stack));
         }
-        *roll += 1;
-        got.extend(drops.roll(&items, m.block, m.pos, *roll));
+        // Ore drops once per chunk still in it (the rest popped out already).
+        for _ in 0..m.ore.unwrap_or(1) {
+            *roll += 1;
+            got.extend(drops.roll(&items, m.block, m.pos, *roll));
+        }
         let at = Vec3::new(m.pos.x as f32 + 0.5, m.pos.y as f32 + 0.5, m.pos.z as f32 + 0.5);
         for stack in got {
             spill.write(world_items::Spill { stack, at });
