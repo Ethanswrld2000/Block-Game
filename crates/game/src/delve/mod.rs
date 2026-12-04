@@ -30,6 +30,7 @@ pub mod hazards;
 pub mod locks;
 pub mod puzzle;
 pub mod rules;
+pub mod warp;
 
 use std::collections::{BTreeMap, HashMap, HashSet};
 use std::sync::Arc;
@@ -61,10 +62,12 @@ pub struct DelvePlugin;
 impl Plugin for DelvePlugin {
     fn build(&self, app: &mut App) {
         app.init_resource::<Below>()
+            .init_resource::<warp::Warp>()
+            .add_systems(crate::menu::GameStartup, warp::spawn_ui)
             .add_systems(crate::menu::GamePostStartup, (load, start_here).chain().after(crate::world::setup_generator))
             .add_systems(
                 crate::menu::GameUpdate,
-                (enter, walk_floor, boss_falls, open_stair, ways, fell_below, rest, apply_edits, forget_keys, brindle_talk)
+                (enter, warp::run, walk_floor, boss_falls, open_stair, ways, fell_below, rest, apply_edits, forget_keys, brindle_talk)
                     .chain()
                     .in_set(DelveSet)
                     .after(crate::player::PlayerSet)
@@ -333,31 +336,31 @@ fn start_here(mut t: Travel, (inv, items): (Res<Inventory>, Res<Items>), mut spi
     }
 }
 
-/// A spirit walking through a dungeon's door goes down.
-#[allow(clippy::too_many_arguments)]
+/// A spirit goes down by the warp (`warp`): straight after Brindlespheimer's
+/// cast, or on touching a door's veil (a spirit already at the entrance). No
+/// dungeon is walked into.
 fn enter(
-    mut t: Travel,
+    mut below: ResMut<Below>,
     time: Res<Time>,
-    mode: Res<MoveMode>,
+    (mode, player): (Res<MoveMode>, Res<Player>),
     nearby: Res<Nearby>,
-    spirit: Res<Spirit>,
-    (inv, items, dir): (Res<Inventory>, Res<Items>, Res<SaveDir>),
-    mut toast: MessageWriter<Toast>,
-    mut cards: MessageWriter<crate::places::ShowCard>,
+    mut spirit: ResMut<Spirit>,
+    mut warp: ResMut<warp::Warp>,
 ) {
-    t.below.cooldown = (t.below.cooldown - time.delta_secs()).max(0.0);
-    t.below.note = (t.below.note - time.delta_secs()).max(0.0);
-    if t.below.run.is_some() || t.below.cooldown > 0.0 || *mode != MoveMode::Walk || !t.player.ready || !spirit.is_spirit() {
+    below.cooldown = (below.cooldown - time.delta_secs()).max(0.0);
+    below.note = (below.note - time.delta_secs()).max(0.0);
+    if std::mem::take(&mut spirit.warp)
+        && let Some(d) = spirit.dungeon.clone()
+    {
+        warp.start(d);
         return;
     }
-    let at = t.player.pos.to_array();
+    if below.run.is_some() || warp.busy() || below.cooldown > 0.0 || *mode != MoveMode::Walk || !player.ready || !spirit.is_spirit() {
+        return;
+    }
+    let at = player.pos.to_array();
     let Some(d) = nearby.list.iter().find(|d| d.inside(at)).cloned() else { return };
-    t.begin(d.clone(), None, &inv, &items);
-    save(&t.below.delve, &dir);
-    let run = t.below.run.unwrap();
-    let theme = &t.generator.0.delves.themes[d.theme].def;
-    cards.write(crate::places::ShowCard { title: d.name.clone(), subtitle: format!("{} . Floor {} of {}", theme.title, run.floor, run.floors) });
-    toast.write(Toast(format!("You go down into {}: floor {} of {}", d.name, run.floor, run.floors)));
+    warp.start(d);
 }
 
 /// The foe kind (index into foes.ron) for a spawn point, from the theme's foes by role.

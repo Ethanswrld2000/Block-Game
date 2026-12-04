@@ -14,7 +14,7 @@
 //   min_floor: only from this floor down; themes: only in these (empty = all)
 // Rest, treasure, puzzle, secret and shop rooms never lock (game::delve).
 [
-    (name: "start", kind: Start, half: ((5, 5), (5, 5)), height: (6, 6)),
+    (name: "start", kind: Start, half: ((10, 12), (10, 12)), height: (10, 12)),
 
     // Fights: a mixed group and a hazard or two to use (kick them into it).
     (name: "hall", kind: Fight, half: ((6, 11), (6, 11)), height: (6, 8), hazards: [(Any, 1, 1)], foes: (2, 4)),

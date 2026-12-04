@@ -363,7 +363,10 @@ This is not a Minecraft clone: original names, art, creatures and systems only.
   (`World::forget_pocket`); no height cold or thin air, no creatures or critters there.
   Game side: `game::dungeon` (`Nearby` entrances, veils) and `dungeon::spirit` (Brindlespheimer's spell, `act: Spirit`: the
   5.6 s cinematic; spirits only past the veil; a spirit that falls is cast out to the entrance with its body's health back;
-  walking 14+ blocks from the door ends the form). `game::delve`: a spirit walking through a door starts a run
+  walking 14+ blocks from the door ends the form). Nobody walks into a dungeon: `delve::warp` follows the cast (or a spirit
+  touching a veil): the view stretches and rolls, light streaks rush out, a blue-white glare covers the screen, the run's
+  floor is built, then cutscene `D_enter` (cutscenes.ron) drops you from near the start room's ceiling and looks round it
+  (start rooms are big now: rooms.ron `start` half 10-12, height 10-12); the title card shows after. `game::delve`: the warp starts a run
   (`delve::rules`: `Delve { runs, dungeons: id -> Remembered { cleared, done }, urns }` saved to `delve.ron`; a run starts
   on the first floor whose boss is still up; cleared dungeons start at floor 1 and their last boss and prize never return).
   `Below` holds the run, the floor and `edits` (block changes on the floor, put back whenever a pocket chunk is built
