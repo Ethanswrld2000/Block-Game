@@ -241,54 +241,105 @@ pub fn idle(t: f32) -> Pose {
     }
 }
 
-/// How far each leg swings from the hip (radians) at `pace` 0..2: a little
-/// longer as it speeds up into a jog.
-fn swing_of(pace: f32) -> f32 {
-    let a = pace.clamp(0.0, 2.0);
-    0.46 + 0.18 * (a - 1.0).max(0.0)
+/// How much of a run `pace` is: 0 up to walking pace (1), easing to a full
+/// run by 1.5 (the player's sprint is about 1.55).
+fn run_of(pace: f32) -> f32 {
+    smooth((pace - 1.0) / 0.5)
+}
+
+fn mix(a: f32, b: f32, t: f32) -> f32 {
+    a + (b - a) * t
+}
+
+/// A smooth hump between `from` and `to` (cycle fractions), 1 at its middle
+/// and 0 with no slope at both ends.
+fn hump(q: f32, from: f32, to: f32) -> f32 {
+    if q <= from || q >= to {
+        return 0.0;
+    }
+    let s = (PI * (q - from) / (to - from)).sin();
+    s * s
+}
+
+/// How far the thigh reaches forward and back from the hip (radians): more
+/// forward than back, as in a real gait, and further running.
+fn reach_of(pace: f32) -> (f32, f32) {
+    let run = run_of(pace);
+    (mix(0.52, 0.78, run), mix(0.36, 0.48, run))
 }
 
 /// Ground covered by one full stride (two steps) at `pace`, blocks. Long,
-/// unhurried strides: about two strides a second at walking speed. The feet
-/// reach a little less than this, which reads as a relaxed glide rather than
-/// a quick shuffle.
+/// unhurried strides: about two strides a second at walking speed; running
+/// lengthens the stride more than it quickens the step.
 pub fn stride(pace: f32) -> f32 {
-    1.95 + 0.45 * (pace.clamp(1.0, 2.0) - 1.0)
+    1.95 + 0.7 * run_of(pace)
+}
+
+/// One leg's thigh and knee at cycle fraction `q` (0 = heel strike with the
+/// thigh furthest forward). `duty` is the share of the cycle the foot is on
+/// the ground: the thigh sweeps back slowly while planted and whips forward
+/// in the swing, so the timing is uneven like a real stride.
+fn leg(q: f32, duty: f32, fwd: f32, back: f32, run: f32) -> (f32, f32) {
+    // Warp the cycle so the stance takes `duty` of it and the swing the rest,
+    // then a cosine, which has no slope at either end: no kinks at contact or
+    // toe-off.
+    let w = if q < duty { 0.5 * q / duty } else { 0.5 + 0.5 * (q - duty) / (1.0 - duty) };
+    let mid = (fwd - back) * 0.5;
+    let amp = (fwd + back) * 0.5;
+    let hip = mid + amp * (TAU * w).cos();
+    // Knee: a small give just after the heel strikes (taking the weight; deep
+    // when running), then a big fold as the foot lifts and passes under the
+    // body, straightening again to reach for the next step.
+    let load = mix(0.22, 0.55, run) * hump(q, 0.0, mix(duty * 0.6, duty, run));
+    let fold = mix(1.0, 1.9, run) * hump(q, duty - mix(0.12, 0.08, run), mix(1.0, 0.97, run));
+    (hip, 0.05 + 0.08 * run + load + fold)
 }
 
 /// One stride of walking (`phase` in radians, a full turn = two steps) at
-/// `pace` 0 (standing) .. 1 (walking) .. 2 (jogging).
+/// `pace` 0 (standing) .. 1 (walking) .. 1.5+ (running), after motion-capture
+/// walk and run cycles (Mixamo-style):
 ///
-/// Everything moves on smooth curves with no corners: the knee folds as the
-/// leg comes through and straightens as it reaches forward; the hips sway
-/// over the planted foot and roll with it; the chest counter-turns against
-/// the legs and the arms swing a beat behind them, the forearms trailing, so
-/// the body flows instead of moving as one block. No up-and-down bob.
+/// - Legs: the foot is down 60% of a walk and under 40% of a run; the thigh
+///   reaches further forward than back; the knee gives on landing and folds
+///   high in the swing (heel up near the seat when running).
+/// - Arms swing against the legs from the shoulder, the elbow bending more as
+///   the arm comes forward; running, the elbows hold near a right angle and
+///   pump.
+/// - The chest counter-turns against the hips, the hips sway over the planted
+///   foot, and a run leans forward and bounces (low at mid-stance, high in
+///   the air). Walking stays level (no bob: Ethan found it too much).
 pub fn walk(phase: f32, pace: f32) -> Pose {
     let a = pace.clamp(0.0, 2.0);
-    let run = (a - 1.0).max(0.0);
-    let swing = swing_of(a);
-    let (s, c) = phase.sin_cos();
+    let run = run_of(a);
+    let (fwd, back) = reach_of(a);
+    let duty = mix(0.6, 0.38, run);
+    // Left heel strikes at phase π/2, the right half a cycle later.
+    let q = |p: f32| ((p - PI / 2.0) / TAU).rem_euclid(1.0);
+    let (lh, lk) = leg(q(phase), duty, fwd, back, run);
+    let (rh, rk) = leg(q(phase + PI), duty, fwd, back, run);
     // The upper body trails the legs a little.
-    let (ls, lc) = (phase - 0.35).sin_cos();
-    // Knee: folds most as the leg passes under the body coming forward
-    // (cos = 1 for the left), straight-ish as it plants. Smooth both ways.
-    let fold = |c: f32| ((1.0 + c) * 0.5).powi(3);
-    let knee = 0.6 + 0.35 * run;
-    // Forearm bends more on the back swing.
-    let curl = |x: f32| (1.0 - x) * 0.5;
-    let arm = 0.3 + 0.15 * run;
+    let (ls, _) = (phase - 0.2).sin_cos();
+    // Arms: each swings against its own side's leg.
+    let arm = mix(0.32, 0.7, run);
+    let arm_fwd = mix(0.05, 0.12, run);
+    let sh = [arm_fwd - arm * ls, arm_fwd + arm * ls];
+    // Elbows: soft when walking, more bent on the way forward; a pumping
+    // right angle when running.
+    let elbow = |s: f32| mix(0.2 + 0.3 * (s / arm).max(0.0), 1.45 + 0.25 * (s / arm), run);
+    // Running bounces twice a stride: lowest at each foot's mid-stance.
+    let mid_stance = PI / 2.0 + PI * duty;
+    let bounce = -0.025 - 0.025 * (2.0 * (phase - mid_stance)).cos();
     Pose {
-        bob: -0.02 * run,
-        shift: -a * 0.025 * ls,
-        roll: a * 0.035 * ls,
-        lean: a * 0.035 + 0.06 * run,
-        twist: -a * (0.11 + 0.04 * run) * ls,
-        hip: [a * swing * s, -a * swing * s],
-        knee: [a * (0.08 + knee * fold(c)), a * (0.08 + knee * fold(-c))],
-        shoulder: [-a * arm * ls, a * arm * ls],
+        bob: run * bounce,
+        shift: -a * mix(0.025, 0.012, run) * ls,
+        roll: a * mix(0.035, 0.025, run) * ls,
+        lean: a.min(1.0) * 0.035 + run * 0.17,
+        twist: -a * mix(0.11, 0.17, run) * ls,
+        hip: [a * lh, a * rh],
+        knee: [a * lk, a * rk],
+        shoulder: [a * sh[0], a * sh[1]],
         arm_out: [a.min(1.0) * 0.06 + a * 0.02, a.min(1.0) * 0.06 + a * 0.02],
-        elbow: [a * (0.18 + 0.3 * run + 0.22 * curl(lc)), a * (0.18 + 0.3 * run + 0.22 * curl(-lc))],
+        elbow: [a * elbow(sh[0] - arm_fwd), a * elbow(sh[1] - arm_fwd)],
         ..Pose::default()
     }
 }
@@ -482,7 +533,7 @@ mod tests {
     #[test]
     fn walk_is_smooth_and_alternates() {
         let a = walk(PI / 2.0, 1.0);
-        assert!(a.hip[0] > 0.3 && a.hip[1] < -0.3, "left forward, right back");
+        assert!(a.hip[0] > 0.3 && a.hip[1] < -0.2, "left forward, right back");
         assert!(a.shoulder[0] < 0.0 && a.shoulder[1] > 0.0, "arms swing against the legs");
         // Standing pace is no motion at all.
         let still = walk(1.3, 0.0);
@@ -504,11 +555,39 @@ mod tests {
         let per_second = |speed: f32, pace: f32| speed / stride(pace);
         assert!((1.9..2.5).contains(&per_second(4.4, 1.0)));
         assert!(per_second(6.8, 1.55) > per_second(4.4, 1.0));
-        let reach = 4.0 * LEG * swing_of(1.0).sin();
+        let (fwd, back) = reach_of(1.0);
+        let reach = 2.0 * LEG * (fwd.sin() + back.sin());
         assert!(reach > stride(1.0) * 0.6, "feet reach most of the stride");
         // Walking doesn't bob the body up and down.
         for i in 0..100 {
             assert_eq!(walk(i as f32 * 0.07, 1.0).bob, 0.0);
+        }
+    }
+
+    #[test]
+    fn running_pumps_the_arms_and_folds_the_knees() {
+        let max = |f: &dyn Fn(Pose) -> f32, pace: f32| (0..200).map(|i| f(walk(i as f32 * TAU / 200.0, pace))).fold(f32::MIN, f32::max);
+        let min = |f: &dyn Fn(Pose) -> f32, pace: f32| (0..200).map(|i| f(walk(i as f32 * TAU / 200.0, pace))).fold(f32::MAX, f32::min);
+        // Knees fold far higher in a run.
+        assert!(max(&|p| p.knee[0], 1.0) > 0.9);
+        assert!(max(&|p| p.knee[0], 1.6) > 1.8);
+        // Running elbows stay near a right angle; walking ones stay soft.
+        assert!(min(&|p| p.elbow[0], 1.6) > 1.0);
+        assert!(max(&|p| p.elbow[0], 1.0) < 0.6);
+        // A run leans in and bounces; it never rises above standing height.
+        assert!(walk(0.0, 1.6).lean > 0.15);
+        assert!(max(&|p| p.bob, 1.6) <= 1e-4 && min(&|p| p.bob, 1.6) < -0.04);
+        // The knee gives a little just after the heel strikes when walking.
+        let strike = walk(PI / 2.0, 1.0).knee[0];
+        let loaded = walk(PI / 2.0 + 0.6, 1.0).knee[0];
+        assert!(loaded > strike + 0.1);
+        // Smooth while running too.
+        for i in 0..400 {
+            let p = i as f32 * 0.02;
+            let (x, y) = (walk(p, 1.6).to_array(), walk(p + 0.02, 1.6).to_array());
+            for j in 0..Pose::JOINTS {
+                assert!((x[j] - y[j]).abs() < 0.06, "joint {j} jumps at phase {p}");
+            }
         }
     }
 
