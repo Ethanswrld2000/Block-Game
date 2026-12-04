@@ -20,7 +20,7 @@ use bevy::light::NotShadowCaster;
 use bevy::prelude::*;
 use bevy::window::{CursorGrabMode, CursorOptions, PrimaryWindow};
 
-use super::bench::{slots_of, BenchData, Board, SlotDef, SlotKind, Special, Work};
+use super::bench::{slots_of, BenchData, Board, SlotDef, SlotKind, Special, Want, Work};
 use super::float::{self, Floater, Paddle, Tank};
 use super::forge::Forge;
 use super::particles::{Burst, BurstKind};
@@ -990,6 +990,13 @@ pub(super) fn board_click(
         }
         Some(Spot::Slot(def)) => {
             let defs = slots_of(name);
+            // Set down in a slot that doesn't take it, it goes to the one that does.
+            let def = match at.held {
+                Some(h) if def.kind == SlotKind::Plain && !benches.0.wanted(name, &at.board).iter().any(|(s, w)| *s == def.name && w.iter().any(|w| w.item == h.item)) => {
+                    benches.0.slot_for(name, &at.board, h.item).and_then(|t| defs.iter().find(|d| d.name == t)).copied().unwrap_or(def)
+                }
+                _ => def,
+            };
             match (at.held.take(), def.kind) {
                 (Some(h), SlotKind::Fire) if !benches.0.is_fuel(h.item) => {
                     at.held = Some(h);
@@ -1454,6 +1461,12 @@ pub(super) fn board_tool(
 }
 
 pub(super) fn spawn_board_ui(mut commands: Commands, theme: Res<Theme>) {
+    commands.spawn((
+        SlotMarks,
+        Node { position_type: PositionType::Absolute, width: Val::Percent(100.0), height: Val::Percent(100.0), ..default() },
+        Visibility::Hidden,
+        Pickable::IGNORE,
+    ));
     commands
         .spawn((
             BoardUi,
@@ -1680,6 +1693,8 @@ pub(super) fn board_ui(
             && i != at.view_i
         {
             "It burns: look at the fire (W / S) and put it in".to_string()
+        } else if let Some(t) = benches.0.slot_for(name, &at.board, h.item) {
+            format!("Put it {}, where it glows", l.slot(t).3)
         } else {
             format!("Set it down {}", layout(st.kind).places())
         }
@@ -1850,6 +1865,10 @@ pub(super) fn board_for_screenshot(
         } else {
             at.board.made = Some(Stack::new(id, n));
         }
+    }
+    // `BLOCKGAME_BOARDHELD=stick` holds one over the board (its slot glows).
+    if let Some(id) = std::env::var("BLOCKGAME_BOARDHELD").ok().and_then(|n| items.id(&n)) {
+        at.held = Some(Stack::new(id, 1));
     }
     // `BLOCKGAME_FORGE=0.8` works the board until it makes something, and
     // holds the parts coming together that many seconds in.
@@ -2051,5 +2070,157 @@ mod tests {
                 }
             }
         }
+    }
+}
+
+/// The layer of marks over a bench's slots.
+#[derive(Component)]
+pub(super) struct SlotMarks;
+
+/// A mark over one slot: a faint picture of what goes there, or, with
+/// something in hand, a glow over the slot it goes in.
+#[derive(Component)]
+pub(super) struct SlotMark {
+    slot: &'static str,
+    /// What it shows: the thing, how many, and whether it glows.
+    shown: Option<(ItemId, String, bool)>,
+}
+
+/// The size of a slot mark, in pixels.
+const MARK: f32 = 40.0;
+/// Seconds each thing shows on a slot that takes several.
+const MARK_CYCLE: f32 = 1.4;
+
+/// "3", "2+" (some recipe needs more), or nothing for one.
+fn mark_count(w: Option<&Want>) -> String {
+    match w {
+        Some(w) if w.more => format!("{}+", w.count),
+        Some(w) if w.count > 1 => w.count.to_string(),
+        _ => String::new(),
+    }
+}
+
+/// Marks over the bench's slots saying what goes where: each empty slot
+/// shows a faint picture of what it takes (things you have first, taking
+/// turns if it takes several, with how many); holding something, only the
+/// slot it goes in shows, glowing.
+#[allow(clippy::too_many_arguments, clippy::type_complexity)]
+pub(super) fn slot_marks(
+    mut commands: Commands,
+    time: Res<Time>,
+    theme: Res<Theme>,
+    at: Res<AtBench>,
+    (inv, benches): (Res<Inventory>, Res<Benches>),
+    art: Option<Res<ItemArt>>,
+    camera: Single<(&Camera, &Transform), With<FlyCamera>>,
+    mut root: Query<(Entity, &mut Visibility, Option<&Children>), With<SlotMarks>>,
+    mut marks: Query<(Entity, &mut SlotMark, &mut Node, &mut ImageNode, &mut Visibility, Option<&Children>), Without<SlotMarks>>,
+    mut built: Local<Option<StationKind>>,
+) {
+    let Ok((root_e, mut vis, kids)) = root.single_mut() else {
+        return;
+    };
+    let kind = at.station.map(|s| s.kind);
+    if *built != kind {
+        for k in kids.into_iter().flatten() {
+            commands.entity(*k).despawn();
+        }
+        if let Some(name) = kind.and_then(board_name) {
+            commands.entity(root_e).with_children(|r| {
+                for d in slots_of(name).iter().filter(|d| d.kind != SlotKind::Mix) {
+                    r.spawn((
+                        SlotMark { slot: d.name, shown: None },
+                        Node { position_type: PositionType::Absolute, width: Val::Px(MARK), height: Val::Px(MARK), ..default() },
+                        theme.image("slot"),
+                        Visibility::Hidden,
+                    ));
+                }
+            });
+        }
+        *built = kind;
+        return;
+    }
+    // Only while looking at the board with nothing else going on.
+    let busy = at.blend < 0.6 || at.forge.is_some() || at.tool.held || at.board.made.is_some();
+    let (Some(st), Some(art), false) = (at.station, art, busy) else {
+        if *vis != Visibility::Hidden {
+            *vis = Visibility::Hidden;
+        }
+        return;
+    };
+    if *vis != Visibility::Inherited {
+        *vis = Visibility::Inherited;
+    }
+    let name = board_name(st.kind).unwrap_or("");
+    let wanted = benches.0.wanted(name, &at.board);
+    let target = at.held.and_then(|h| benches.0.slot_for(name, &at.board, h.item));
+    let (cam, tf) = *camera;
+    let gt = GlobalTransform::from(*tf);
+    let l = layout(st.kind);
+    let tick = (time.elapsed_secs() / MARK_CYCLE) as usize;
+    for (e, mut mark, mut node, mut img, mut mvis, children) in &mut marks {
+        let filled = at.board.slots.contains_key(mark.slot);
+        let wants = wanted.iter().find(|(s, _)| *s == mark.slot).map(|(_, w)| w.as_slice()).unwrap_or(&[]);
+        let glow = target == Some(mark.slot);
+        let show = match at.held {
+            Some(h) if glow => Some((h.item, mark_count(wants.iter().find(|w| w.item == h.item)))),
+            _ if filled || target.is_some() || wants.is_empty() => None,
+            _ => {
+                let have: Vec<&Want> = wants.iter().filter(|w| inv.count(w.item) > 0).collect();
+                let pool: Vec<&Want> = if have.is_empty() { wants.iter().collect() } else { have };
+                let w = pool[tick % pool.len()];
+                Some((w.item, mark_count(Some(w))))
+            }
+        };
+        let (c, _, y, _) = l.slot(mark.slot);
+        let at_screen = cam.world_to_viewport(&gt, to_world(&st, Vec3::new(c.x, y, c.y))).ok();
+        let (Some((item, count)), Some(p)) = (show, at_screen) else {
+            if *mvis != Visibility::Hidden {
+                *mvis = Visibility::Hidden;
+            }
+            continue;
+        };
+        if *mvis != Visibility::Inherited {
+            *mvis = Visibility::Inherited;
+        }
+        // Over a filled slot the mark stands just above what lies there.
+        let lift = if filled { MARK * 0.9 } else { 0.0 };
+        node.left = Val::Px((p.x - MARK / 2.0).round());
+        node.top = Val::Px((p.y - MARK / 2.0 - lift).round());
+        let now = Some((item, count.clone(), glow));
+        if mark.shown == now {
+            continue;
+        }
+        mark.shown = now;
+        let frame = if glow { theme.image("slot_glow") } else { theme.image("slot").with_color(Color::WHITE.with_alpha(0.8)) };
+        *img = frame;
+        for k in children.into_iter().flatten() {
+            commands.entity(*k).despawn();
+        }
+        let alpha = if glow { 1.0 } else { 0.7 };
+        commands.entity(e).with_children(|m| {
+            if let (Some(sprite), Some(size)) = (art.image(item), art.size(item)) {
+                let s = size.as_vec2();
+                let k = 2.0f32.min((MARK - 6.0) / s.x).min((MARK - 6.0) / s.y);
+                let (w, h) = (s.x * k, s.y * k);
+                m.spawn((
+                    sprite.with_color(Color::WHITE.with_alpha(alpha)),
+                    Node {
+                        position_type: PositionType::Absolute,
+                        left: Val::Px(((MARK - w) / 2.0).round()),
+                        top: Val::Px(((MARK - h) / 2.0).round()),
+                        width: Val::Px(w),
+                        height: Val::Px(h),
+                        ..default()
+                    },
+                ));
+            }
+            if !count.is_empty() {
+                m.spawn((
+                    crate::theme::text(count, sizes::SMALL, colors::TEXT),
+                    Node { position_type: PositionType::Absolute, right: Val::Px(3.0), bottom: Val::Px(-2.0), ..default() },
+                ));
+            }
+        });
     }
 }

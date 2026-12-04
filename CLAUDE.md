@@ -257,6 +257,10 @@ This is not a Minecraft clone: original names, art, creatures and systems only.
   right click follow/stay), `golem_hands` gives it a pack (crouch + right click) and it strikes hostile creatures
   near it; saved to `golem.ron`. Cooking moved out of the Tab list (roast meat, peat stew).
   `BLOCKGAME_BOARD=<station name>:...` opens any bench for screenshots (`pot:`, `cut:` short forms).
+- Slot marks: `board::slot_marks` puts a faint picture of what goes in each empty bench slot (and the fire) over the
+  board (`BenchData::wanted`: what the recipes still open take there, things you have first, taking turns; `2+` = some
+  recipe needs more). Holding something, only its slot shows, glowing (`BenchData::slot_for`), and the hint names the
+  place; setting it down in a slot that doesn't take it puts it in the one that does. `BLOCKGAME_BOARDHELD=stick` holds one.
 - Arranging stations: `station::arrange`. "Arrange" in an urn's tree (shows once a step has placed a station) lifts the
   camera out above the urn; that urn's stations (not the urn, bedframe or golem) show as blue see-through ghosts. Click one
   to pick it up, it follows the mouse over the ground (0.5-block snap), Q / E turn it a quarter, click sets it down. Red =
