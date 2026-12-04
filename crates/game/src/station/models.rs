@@ -345,6 +345,7 @@ pub fn half(kind: StationKind) -> Vec3 {
         StationKind::GolemFrame => Vec3::new(0.6, 0.85, 0.4),
         StationKind::Bedframe => Vec3::new(0.5, 0.15, 1.0),
         StationKind::Golem => Vec3::new(0.45, 0.8, 0.3),
+        StationKind::MapTable => Vec3::new(0.7, 0.45, 0.45),
         k => half(k.base()),
     }
 }
@@ -654,6 +655,24 @@ pub fn parts(kind: StationKind, has: &dyn Fn(&str) -> bool, lit: u32) -> Vec<Par
                 v.push(b(0.9, 0.12, 1.9, 0.98, 0.06, 0.0, Cloth));
                 v.push(b(0.9, 0.06, 1.0, 0.98, 0.15, 0.35, Hide));
                 v.push(b(0.72, 0.14, 0.36, 0.98, 0.14, -0.72, Linen));
+            }
+        }
+        StationKind::MapTable => {
+            // A plain table with Bram's map spread over it, weighted at the corners
+            // with stones, a coast and a trail drawn on it.
+            v.push(b(1.4, 0.07, 0.9, 0.0, 0.83, 0.0, WoodDark));
+            for (x, z) in [(-0.62, -0.38), (0.62, -0.38), (-0.62, 0.38), (0.62, 0.38)] {
+                v.push(b(0.08, 0.8, 0.08, x, 0.4, z, Wood));
+            }
+            v.extend([
+                b(1.1, 0.01, 0.72, 0.0, 0.87, 0.0, Linen),
+                b(0.7, 0.012, 0.03, -0.1, 0.876, -0.22, Cord),
+                b(0.03, 0.012, 0.45, 0.26, 0.876, 0.0, Cord),
+                b(0.5, 0.012, 0.03, -0.02, 0.876, 0.24, Cord),
+                b(0.03, 0.012, 0.3, -0.44, 0.876, 0.05, Cord),
+            ]);
+            for (x, z) in [(-0.52, -0.33), (0.52, -0.33), (-0.52, 0.33), (0.52, 0.33)] {
+                v.push(b(0.08, 0.05, 0.08, x, 0.89, z, StoneDark));
             }
         }
         // Benches built on an older one's frame (`StationKind::base`), with a few

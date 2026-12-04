@@ -84,10 +84,14 @@ pub struct Kind {
     /// Walking speed, blocks per second (it jogs at about twice this).
     #[serde(default = "walk_speed")]
     pub walk: f32,
-    /// The urn it belongs to (urns.ron name). Asked to follow, it settles by that urn
-    /// once you lead it there, and wanders near it from then on (recruited).
+    /// The urn it belongs to (urns.ron name). Once met (asked to follow, or a cutscene's
+    /// `Follow`) it leaves and turns up near that urn when you have it set down; within
+    /// `homes::LINK` blocks of it, it moves in (`npc::homes`).
     #[serde(default)]
     pub urn: Option<String>,
+    /// An urn step that must be done before it moves in (Bram waits for the map table).
+    #[serde(default)]
+    pub home_after: Option<String>,
 }
 
 fn walk_speed() -> f32 {

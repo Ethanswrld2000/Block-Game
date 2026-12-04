@@ -19,7 +19,7 @@
 // CameraMove(mark, target, secs), Walk(actor, mark), Face(actor, target), Wait(secs),
 // Fade(to 0..1, secs), Encounter(id), Flag(name), Clue(name), Give(item, count),
 // Swap(at: mark, radius: n, from: block, to: block), Place(mark, block),
-// Follow(actor) (comes with you from now on), Remove(actor) (leaves the world for good).
+// Follow(actor) (met: heads for its urn or leaves until you have it, `npc::homes`), Remove(actor) (leaves the world for good).
 [
     (
         id: "C01",
@@ -100,7 +100,7 @@
             Say("bram", "C01_08"),
             Say("bram", "C01_09"),
             Say("bram", "C01_09b"),
-            // He stays with you until camp is up, then keeps to the urn (`npc::settle`).
+            // He leaves until camp is up, then waits by the urn; he moves in once the map table is built (`npc::homes`).
             Follow("bram"),
             Flag("met_bram"),
             Flag("world_begun"),
@@ -166,6 +166,50 @@
             Face("bram", Player),
             Say("bram", "G_bed_01"),
             Say("bram", "G_bed_02"),
+        ],
+    ),
+    (
+        // Played by the guide (guide.ron) when this day-one step comes up.
+        id: "G_logs",
+        title: "Wood for Bram",
+        actors: {
+            "bram": (from: Player, offset: (3.0, 0.0, 7.0)),
+        },
+        steps: [
+            Camera(Actor("bram"), 0.8),
+            Walk("bram", (from: Player, offset: (0.5, 0.0, 2.6))),
+            Face("bram", Player),
+            Say("bram", "G_logs_01"),
+            Say("bram", "G_logs_02"),
+        ],
+    ),
+    (
+        // Played by the guide (guide.ron) when this day-one step comes up.
+        id: "G_bramfiber",
+        title: "Fiber for Bram",
+        actors: {
+            "bram": (from: Player, offset: (3.0, 0.0, 7.0)),
+        },
+        steps: [
+            Camera(Actor("bram"), 0.8),
+            Walk("bram", (from: Player, offset: (0.5, 0.0, 2.6))),
+            Face("bram", Player),
+            Say("bram", "G_bramfiber_01"),
+        ],
+    ),
+    (
+        // Played by the guide (guide.ron) when this day-one step comes up.
+        id: "G_map",
+        title: "A map table",
+        actors: {
+            "bram": (from: Player, offset: (3.0, 0.0, 7.0)),
+        },
+        steps: [
+            Camera(Actor("bram"), 0.8),
+            Walk("bram", (from: Player, offset: (0.5, 0.0, 2.6))),
+            Face("bram", Player),
+            Say("bram", "G_map_01"),
+            Say("bram", "G_map_02"),
         ],
     ),
     (
