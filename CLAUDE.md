@@ -288,8 +288,12 @@ This is not a Minecraft clone: original names, art, creatures and systems only.
   `goto: "node"` works without `Some`; flags, `needs`/`without`, `once`, tone tags, `again` opening, acts
   Follow/Stay/Wander). `npc::body`: jointed box model (hips, knees, torso, shoulders, elbows, neck, head) with eye
   whites, iris + pupil that move, blinking lids, mood brows and a rectangular mouth with upper and lower teeth;
-  animates on real time. No scarf. Looks `body: Human|Rat|Mushroom` (`data::Species`) picks the shape (`body::Frame` +
-  `human`/`rat`/`mushroom`: same joints, own boxes; rats have a swaying tail, mushrooms a built-in cap in `hair` colour).
+  animates on real time. No scarf. Looks `body: Human|Mushroom|Small((..))` (`data::Species`) picks the shape (`body::Frame` +
+  `human`/`mushroom`/`small`: same joints, own boxes; mushrooms a built-in cap in `hair` colour). `Small` is the small-creature
+  archetype on four legs (Messler the rat): its build is data in npcs.ron (`data::Small`: trunk, leg, paw, head, snout, ear, tail,
+  whiskers, stride, face size), so new small creatures need no code; hips carry the hind legs, the torso is the trunk with the front
+  legs on its shoulders, and `body::small_body` trots them in diagonal pairs and turns dialogue anims into animal ones (Sit = up on
+  the haunches, Wave/Point = a lifted paw, Bow = front dips).
   Dialogue nodes can have `anim:` (`dialogue::Anim`: Wave, Nod, HeadShake, Shrug, Bow, Point, Cheer once; Sit, Think held
   until another `anim`/`Stand` or the talk ends; poses in `motion::act`, layered in `body::step_act`). `npc::talk`: look at an NPC and press E: black bars, `Time<Virtual>` paused (so autoshot
   uses real time), HUD and arms hidden, camera eases to frame the speaker; click/Space/E/Enter continue, replies by
@@ -446,7 +450,7 @@ This is not a Minecraft clone: original names, art, creatures and systems only.
   urn no longer gives those four. Foes below roll loot.ron `rotting`, bosses `rotting_warden` (`Loot::roll`): dungeon-only `mold_bloom`
   (tier 2 urn steps need 3), `deepstone_shard` and `warden_sigil` (tier 3 steps need 4 + 1). The cast in npcs.ron and
   dialogue.ron: Bram Holloway, Gilm, Wren Calloway, Liora Vance, Messler, Orrin Vale, Brindlespheimer. NPC looks have
-  `scale` (Gilm and Messler 0.55 = one block tall), `extras` (boxes on Head/Torso/Hips: caps, ears, hats, robes) and
+  `scale` (Gilm 0.55 = one block tall), `extras` (boxes on Head/Torso/Hips: caps, ears, hats, robes) and
   `blank` (no expression). Kinds with `urn: Some(..)` are recruited by asking them to follow and leading them within
   `npc::SETTLE` (5) blocks of that urn: they wander round it from then on (flag `recruited`). `npc::people` saves every
   NPC but the gate guides to `people.ron` (order, flags, place). Nothing places the cast in the world yet: Ctrl+Shift+N

@@ -2,9 +2,13 @@
 //!
 //! The model is boxes on a tree of joints: hips, two legs with knees, a torso
 //! that leans and twists, shoulders with elbows, a neck and a head. Every
-//! species (`data::Species`: human, rat, mushroom folk) has the same joints
-//! with its own boxes and proportions (`Frame`), so all animations fit all
-//! of them. Dialogue nodes can start body animations (`motion::act`:
+//! species (`data::Species`: human, mushroom folk, small creatures) has the
+//! same joints with its own boxes and proportions (`Frame`), so all animations
+//! fit all of them. Small creatures (`Species::Small`, Messler the rat) stand
+//! on four legs: the hips carry the hind legs, the torso is the trunk reaching
+//! forward with the front legs on its "shoulders", and `small_body` moves them
+//! in a trot and turns the dialogue animations into animal ones (sitting up on
+//! the haunches, lifting a paw). Dialogue nodes can start body animations (`motion::act`:
 //! wave, nod, sit on the ground, ...), layered over the stance. The face
 //! has eye whites with an iris and a black pupil that move around, lids that
 //! blink, brows that follow the mood, and a rectangular mouth that opens on
@@ -19,7 +23,7 @@ use bevy::prelude::*;
 
 use super::dialogue::{Anim, Mood};
 use super::motion::{self, Gaze, Pose, Spring};
-use super::data::{Looks, On, Species};
+use super::data::{Looks, On, Small, Species};
 use super::{Npc, NpcBook, EYES};
 use crate::camera::FlyCamera;
 use crate::swing::Limbs;
@@ -59,8 +63,10 @@ pub struct Rig {
     hole: Entity,
     jaw: Entity,
     teeth: [Entity; 2],
-    /// A rat's tail (sways).
+    /// A small creature's tail (sways).
     tail: Option<Entity>,
+    /// Stride length against a person's (`motion::stride`).
+    stride: f32,
     /// Where its joints and face sit.
     frame: Frame,
     // State.
@@ -129,13 +135,18 @@ struct Frame {
     shoulder: Vec3,
     elbow: f32,
     hand: f32,
-    neck_y: f32,
+    /// Where the neck sits on the torso.
+    neck: Vec3,
     /// The face's front surface (head-local z).
     face: f32,
     eye: Vec2,
     brow_y: f32,
     /// The mouth's height and the surface it sits on (head-local y, z).
     mouth: Vec2,
+    /// Size of eyes, brows and mouth (1 = a person's).
+    face_size: f32,
+    /// On four legs (`small_body`).
+    quad: bool,
 }
 
 impl Frame {
@@ -148,25 +159,13 @@ impl Frame {
                 shoulder: Vec3::new(0.31, 0.50, 0.0),
                 elbow: 0.25,
                 hand: 0.25,
-                neck_y: 0.58,
+                neck: Vec3::Y * 0.58,
                 face: -0.21,
                 eye: Vec2::new(0.105, 0.255),
                 brow_y: 0.33,
                 mouth: Vec2::new(0.10, -0.21),
-            },
-            // The mouth is at the tip of the snout.
-            Species::Rat => Frame {
-                hip_y: 0.52,
-                hip_x: 0.13,
-                knee: 0.28,
-                shoulder: Vec3::new(0.27, 0.46, 0.0),
-                elbow: 0.18,
-                hand: 0.20,
-                neck_y: 0.56,
-                face: -0.19,
-                eye: Vec2::new(0.12, 0.29),
-                brow_y: 0.355,
-                mouth: Vec2::new(0.085, -0.49),
+                face_size: 1.0,
+                quad: false,
             },
             Species::Mushroom => Frame {
                 hip_y: 0.40,
@@ -175,15 +174,43 @@ impl Frame {
                 shoulder: Vec3::new(0.33, 0.44, 0.0),
                 elbow: 0.20,
                 hand: 0.22,
-                neck_y: 0.50,
+                neck: Vec3::Y * 0.50,
                 face: -0.20,
                 eye: Vec2::new(0.11, 0.22),
                 brow_y: 0.30,
                 mouth: Vec2::new(0.085, -0.20),
+                face_size: 1.0,
+                quad: false,
             },
+            Species::Small(b) => {
+                // Hips over the hind legs, a little in from the rump; the
+                // trunk reaches forward from them to the front legs and neck.
+                let (w, h, l) = b.trunk;
+                let rump = REAR * l;
+                let (hh, hl) = (b.head.1, b.head.2);
+                let eye_y = b.snout.1 * 0.5 + 0.02 * b.face;
+                Frame {
+                    hip_y: b.leg,
+                    hip_x: w * 0.5 - b.paw * 0.6,
+                    knee: b.leg * 0.5,
+                    shoulder: Vec3::new(w * 0.5 - b.paw * 0.8, 0.0, rump - 0.84 * l),
+                    elbow: b.leg * 0.5,
+                    hand: b.leg * 0.5,
+                    neck: Vec3::new(0.0, h * 0.3, rump - 0.95 * l),
+                    face: -hl,
+                    eye: Vec2::new(b.head.0 * 0.27, eye_y),
+                    brow_y: eye_y + 0.075 * b.face,
+                    mouth: Vec2::new(-hh * 0.5 + b.snout.1 * 0.3, -hl - b.snout.2),
+                    face_size: b.face,
+                    quad: true,
+                }
+            }
         }
     }
 }
+
+/// How much of a small creature's trunk lies behind its hips (a share of its length).
+const REAR: f32 = 0.22;
 
 /// Mouth hole height shut and fully open.
 const MOUTH_SHUT: f32 = 0.018;
@@ -266,7 +293,7 @@ pub fn build(c: &mut Commands, meshes: &mut Assets<Mesh>, materials: &mut Assets
     // Joints: the same for every species, placed by its frame.
     let hips = joint(c, root, Vec3::Y * f.hip_y);
     let torso = joint(c, hips, Vec3::ZERO);
-    let neck = joint(c, torso, Vec3::Y * f.neck_y);
+    let neck = joint(c, torso, f.neck);
     let head = joint(c, neck, Vec3::Y * 0.05);
     let mut legs = [root; 2];
     let mut knees = [root; 2];
@@ -286,13 +313,18 @@ pub fn build(c: &mut Commands, meshes: &mut Assets<Mesh>, materials: &mut Assets
             human(c, &mut kit, &joints);
             None
         }
-        Species::Rat => Some(rat(c, &mut kit, &joints)),
         Species::Mushroom => {
             mushroom(c, &mut kit, &joints);
             None
         }
+        Species::Small(b) => small(c, &mut kit, &joints, &b),
+    };
+    let stride = match l.body {
+        Species::Small(b) => b.stride * l.scale / motion::stride(1.0),
+        _ => 1.0,
     };
     let (face, eye) = (f.face, f.eye);
+    let fs = f.face_size;
 
     // Eyes: white, then iris and pupil on a moving node, then the lid (scaled down from the top).
     let mut pupils = [root; 2];
@@ -300,24 +332,24 @@ pub fn build(c: &mut Commands, meshes: &mut Assets<Mesh>, materials: &mut Assets
     let mut brows = [root; 2];
     for (i, side) in [-1.0f32, 1.0].into_iter().enumerate() {
         let x = eye.x * side;
-        kit.detail(c, head, Vec3::new(0.13, 0.10, 0.012), Vec3::new(x, eye.y, face - 0.006), WHITE);
+        kit.detail(c, head, Vec3::new(0.13 * fs, 0.10 * fs, 0.012), Vec3::new(x, eye.y, face - 0.006), WHITE);
         pupils[i] = joint(c, head, Vec3::new(x, eye.y, face - 0.013));
-        kit.detail(c, pupils[i], Vec3::new(0.06, 0.07, 0.004), Vec3::ZERO, IRIS);
-        kit.detail(c, pupils[i], Vec3::new(0.034, 0.046, 0.004), Vec3::Z * -0.003, BLACK);
-        lids[i] = joint(c, head, Vec3::new(x, eye.y + 0.053, face - 0.019));
-        kit.detail(c, lids[i], Vec3::new(0.14, 0.106, 0.006), Vec3::Y * -0.053, SKIN);
+        kit.detail(c, pupils[i], Vec3::new(0.06 * fs, 0.07 * fs, 0.004), Vec3::ZERO, IRIS);
+        kit.detail(c, pupils[i], Vec3::new(0.034 * fs, 0.046 * fs, 0.004), Vec3::Z * -0.003, BLACK);
+        lids[i] = joint(c, head, Vec3::new(x, eye.y + 0.053 * fs, face - 0.019));
+        kit.detail(c, lids[i], Vec3::new(0.14 * fs, 0.106 * fs, 0.006), Vec3::Y * -0.053 * fs, SKIN);
         brows[i] = joint(c, head, Vec3::new(x, f.brow_y, face - 0.009));
-        kit.detail(c, brows[i], Vec3::new(0.14, 0.03, 0.016), Vec3::ZERO, HAIR);
+        kit.detail(c, brows[i], Vec3::new(0.14 * fs, 0.03 * fs, 0.016), Vec3::ZERO, HAIR);
     }
 
     // Mouth: a dark hole hanging from its top edge, upper teeth under the
     // top edge, lower teeth on the jaw at the bottom edge.
     let mouth = joint(c, head, Vec3::new(0.0, f.mouth.x, f.mouth.y - 0.003));
     let hole = joint(c, mouth, Vec3::ZERO);
-    kit.detail(c, hole, Vec3::new(0.17, 1.0, 0.006), Vec3::Y * -0.5, MOUTH);
-    let top = kit.detail(c, mouth, Vec3::new(0.15, 0.022, 0.004), Vec3::new(0.0, -0.012, -0.005), TEETH);
-    let jaw = joint(c, mouth, Vec3::Y * -MOUTH_SHUT);
-    let low = kit.detail(c, jaw, Vec3::new(0.13, 0.02, 0.004), Vec3::new(0.0, 0.011, -0.005), TEETH);
+    kit.detail(c, hole, Vec3::new(0.17 * fs, 1.0, 0.006), Vec3::Y * -0.5, MOUTH);
+    let top = kit.detail(c, mouth, Vec3::new(0.15 * fs, 0.022 * fs, 0.004), Vec3::new(0.0, -0.012 * fs, -0.005), TEETH);
+    let jaw = joint(c, mouth, Vec3::Y * -MOUTH_SHUT * fs);
+    let low = kit.detail(c, jaw, Vec3::new(0.13 * fs, 0.02 * fs, 0.004), Vec3::new(0.0, 0.011 * fs, -0.005), TEETH);
 
     // Extras (caps, ears, hats, robes), each in its own colour.
     for x in &l.extras {
@@ -350,6 +382,7 @@ pub fn build(c: &mut Commands, meshes: &mut Assets<Mesh>, materials: &mut Assets
         jaw,
         teeth: [top, low],
         tail,
+        stride,
         frame: f,
         t: 0.0,
         phase: 0.0,
@@ -412,38 +445,60 @@ fn human(c: &mut Commands, kit: &mut Kit, j: &Joints) {
     kit.detail(c, head, Vec3::new(0.08, 0.10, 0.05), Vec3::new(0.0, 0.18, -0.235), SKIN);
 }
 
-/// A rat: short legs on long pink feet, a pear-shaped body, a skull with a
-/// long snout, pink nose, whiskers, big round ears and a long pink tail
-/// (returned: its joint, which `drive` sways). Fur is `skin`, bare skin `boots`.
-fn rat(c: &mut Commands, kit: &mut Kit, j: &Joints) -> Entity {
+/// A small creature on four legs (`Species::Small`): hind legs with thick
+/// thighs on the hips, front legs on the trunk's "shoulders", a trunk that is
+/// a bigger rump and a narrower front, a head with a snout below the eyes,
+/// round ears, whiskers and a tail (returned: its joint, which `drive`
+/// sways). Fur is `skin`, the back `hair`, the belly `shirt`, bare skin `boots`.
+fn small(c: &mut Commands, kit: &mut Kit, j: &Joints, b: &Small) -> Option<Entity> {
+    let (w, h, l) = b.trunk;
+    let (leg, paw) = (b.leg, b.paw);
+    let rump = REAR * l;
+    let mid = h * 0.5 - 0.3 * h;
     for (i, side) in [-1.0f32, 1.0].into_iter().enumerate() {
-        kit.part(c, j.legs[i], Vec3::new(0.22, 0.28, 0.24), Vec3::Y * -0.14, TROUSERS);
-        kit.part(c, j.knees[i], Vec3::new(0.18, 0.18, 0.20), Vec3::Y * -0.09, TROUSERS);
-        kit.part(c, j.knees[i], Vec3::new(0.16, 0.06, 0.34), Vec3::new(0.0, -0.21, -0.07), BOOTS);
-        kit.part(c, j.shoulders[i], Vec3::new(0.12, 0.20, 0.13), Vec3::Y * -0.08, SHIRT);
-        kit.part(c, j.elbows[i], Vec3::new(0.10, 0.15, 0.11), Vec3::Y * -0.07, SKIN);
-        kit.part(c, j.elbows[i], Vec3::new(0.11, 0.06, 0.12), Vec3::Y * -0.17, BOOTS);
-        // Ears: round, pink inside.
-        kit.part(c, j.head, Vec3::new(0.22, 0.22, 0.04), Vec3::new(0.19 * side, 0.46, 0.02), SKIN);
-        kit.detail(c, j.head, Vec3::new(0.14, 0.14, 0.02), Vec3::new(0.19 * side, 0.46, -0.012), BOOTS);
-        // Whiskers.
-        kit.detail(c, j.head, Vec3::new(0.22, 0.008, 0.008), Vec3::new(0.17 * side, 0.13, -0.42), WHITE);
-        kit.detail(c, j.head, Vec3::new(0.20, 0.008, 0.008), Vec3::new(0.16 * side, 0.10, -0.41), WHITE);
+        // Hind: a thick thigh, a thin shin, a long bare foot.
+        kit.part(c, j.legs[i], Vec3::new(paw * 1.4, leg * 0.62, paw * 1.9), Vec3::new(0.0, -leg * 0.2, 0.0), SKIN);
+        kit.part(c, j.knees[i], Vec3::new(paw * 0.8, leg * 0.5, paw * 0.8), Vec3::Y * -leg * 0.25, SKIN);
+        kit.part(c, j.knees[i], Vec3::new(paw, 0.035, paw * 2.4), Vec3::new(0.0, -leg * 0.5 + 0.0175, -paw * 0.7), BOOTS);
+        // Front: thinner, with small bare paws.
+        kit.part(c, j.shoulders[i], Vec3::new(paw, leg * 0.55, paw * 1.1), Vec3::Y * -leg * 0.22, SKIN);
+        kit.part(c, j.elbows[i], Vec3::new(paw * 0.75, leg * 0.5, paw * 0.75), Vec3::Y * -leg * 0.25, SKIN);
+        kit.part(c, j.elbows[i], Vec3::new(paw * 0.9, 0.03, paw * 1.5), Vec3::new(0.0, -leg * 0.5 + 0.015, -paw * 0.3), BOOTS);
+        if b.ear > 0.0 {
+            // Round ears near the back of the head, bare inside.
+            let at = Vec3::new(b.head.0 * 0.36 * side, b.head.1 * 0.5 + b.ear * 0.35, -b.head.2 * 0.3);
+            kit.part(c, j.head, Vec3::new(b.ear, b.ear, 0.035), at, SKIN);
+            kit.detail(c, j.head, Vec3::new(b.ear * 0.62, b.ear * 0.62, 0.01), at + Vec3::new(0.0, -0.01, -0.022), BOOTS);
+        }
+        if b.whiskers && b.snout.2 > 0.0 {
+            let base = Vec3::new(b.snout.0 * 0.5 * side, -b.head.1 * 0.5 + b.snout.1 * 0.55, -b.head.2 - b.snout.2 * 0.7);
+            kit.detail(c, j.head, Vec3::new(0.2, 0.008, 0.008), base + Vec3::new(0.09 * side, 0.012, 0.0), WHITE);
+            kit.detail(c, j.head, Vec3::new(0.18, 0.008, 0.008), base + Vec3::new(0.08 * side, -0.014, 0.02), WHITE);
+        }
     }
-    kit.part(c, j.torso, Vec3::new(0.54, 0.44, 0.40), Vec3::Y * 0.22, SHIRT);
-    kit.part(c, j.torso, Vec3::new(0.44, 0.16, 0.32), Vec3::Y * 0.50, SHIRT);
-    kit.part(c, j.neck, Vec3::new(0.24, 0.08, 0.24), Vec3::Y * 0.02, SKIN);
-    let head = j.head;
-    kit.part(c, head, Vec3::new(0.42, 0.36, 0.38), Vec3::Y * 0.20, SKIN);
-    kit.part(c, head, Vec3::new(0.26, 0.18, 0.20), Vec3::new(0.0, 0.13, -0.28), SKIN);
-    kit.part(c, head, Vec3::new(0.17, 0.13, 0.12), Vec3::new(0.0, 0.11, -0.43), SKIN);
-    kit.detail(c, head, Vec3::new(0.08, 0.06, 0.03), Vec3::new(0.0, 0.15, -0.50), BOOTS);
-    // Tail: from the rump, back and drooping in three steps.
-    let tail = joint(c, j.hips, Vec3::new(0.0, 0.06, 0.19));
-    kit.part(c, tail, Vec3::new(0.07, 0.07, 0.30), Vec3::new(0.0, 0.0, 0.15), BOOTS);
-    kit.part(c, tail, Vec3::new(0.06, 0.06, 0.26), Vec3::new(0.0, -0.05, 0.41), BOOTS);
-    kit.part(c, tail, Vec3::new(0.05, 0.05, 0.22), Vec3::new(0.0, -0.11, 0.63), BOOTS);
-    tail
+    // Trunk: rump, front, a darker back and a pale belly.
+    kit.part(c, j.torso, Vec3::new(w, h, l * 0.58), Vec3::new(0.0, mid, rump - l * 0.29), SKIN);
+    kit.part(c, j.torso, Vec3::new(w * 0.8, h * 0.84, l * 0.5), Vec3::new(0.0, mid - h * 0.04, rump - l * 0.75), SKIN);
+    kit.part(c, j.torso, Vec3::new(w * 0.7, 0.03, l * 0.5), Vec3::new(0.0, mid + h * 0.5 + 0.012, rump - l * 0.3), HAIR);
+    kit.part(c, j.torso, Vec3::new(w * 0.66, 0.03, l * 0.78), Vec3::new(0.0, mid - h * 0.44 - 0.012, rump - l * 0.52), SHIRT);
+    // Head: the skull, then the snout below the eyes with a bare nose on its tip.
+    let (hw, hh, hl) = b.head;
+    kit.part(c, j.head, Vec3::new(hw, hh, hl), Vec3::new(0.0, 0.0, -hl * 0.5), SKIN);
+    if b.snout.2 > 0.0 {
+        let (sw, sh, sl) = b.snout;
+        kit.part(c, j.head, Vec3::new(sw, sh, sl), Vec3::new(0.0, -hh * 0.5 + sh * 0.5, -hl - sl * 0.5), SKIN);
+        kit.detail(c, j.head, Vec3::new(sw * 0.5, sh * 0.35, 0.03), Vec3::new(0.0, -hh * 0.5 + sh * 0.82, -hl - sl - 0.012), BOOTS);
+    }
+    // Tail: from the rump, back and drooping in three thinning steps.
+    let (tl, tw) = b.tail;
+    (tl > 0.0).then(|| {
+        let tail = joint(c, j.hips, Vec3::new(0.0, mid - h * 0.15, rump));
+        for (k, thin) in [1.0f32, 0.8, 0.6].into_iter().enumerate() {
+            let along = tl * (k as f32 + 0.5) / 3.0;
+            kit.part(c, tail, Vec3::new(tw * thin, tw * thin, tl / 3.0 + 0.02), Vec3::new(0.0, -0.06 * along * along / tl, along), BOOTS);
+        }
+        tail
+    })
 }
 
 /// Mushroom folk: stubby legs, a stem of a body, a pale stem head with no
@@ -582,7 +637,7 @@ pub fn drive(tf: &mut Transform, rig: &mut Rig, parts: &mut Parts, dt: f32, d: &
     // Walking: pace eases in and out; the stride advances with the distance
     // covered, one stride per `motion::stride`, so the feet don't slide.
     let pace = rig.pace.step((d.speed / d.walk.max(0.1)).min(2.0), 0.12, dt);
-    rig.phase = (rig.phase + d.speed * d.game_dt / motion::stride(pace) * std::f32::consts::TAU) % std::f32::consts::TAU;
+    rig.phase = (rig.phase + d.speed * d.game_dt / (motion::stride(pace) * rig.stride) * std::f32::consts::TAU) % std::f32::consts::TAU;
 
     let look = rig.gaze.step(dt, d.focus);
     let act = step_act(rig, d.act, dt);
@@ -636,41 +691,40 @@ pub fn drive(tf: &mut Transform, rig: &mut Rig, parts: &mut Parts, dt: f32, d: &
         };
     }
     let f = rig.frame;
-    set!(rig.hips, |t| {
-        t.translation.y = f.hip_y + pose.bob;
-        t.translation.x = pose.shift;
-        t.rotation = Quat::from_rotation_z(pose.roll);
-    });
-    for i in 0..2 {
-        let side = if i == 0 { -1.0 } else { 1.0 };
-        let (hip, knee) = (pose.hip[i], pose.knee[i]);
-        // Legs stay upright under a rolling pelvis.
-        set!(rig.legs[i], |t| t.rotation = Quat::from_rotation_z(-pose.roll) * Quat::from_rotation_x(hip));
-        set!(rig.knees[i], |t| t.rotation = Quat::from_rotation_x(-knee));
-        let (sh, out, el) = (pose.shoulder[i], pose.arm_out[i], pose.elbow[i]);
-        let turn = if i == 1 { arm_yaw } else { 0.0 };
-        set!(rig.shoulders[i], |t| t.rotation = Quat::from_rotation_y(turn) * Quat::from_rotation_z(out * side) * Quat::from_rotation_x(sh));
-        set!(rig.elbows[i], |t| t.rotation = Quat::from_rotation_x(el));
-    }
-    // The held item: tip down (pitch) and rolled about the forearm.
-    set!(rig.hands[1], |t| t.rotation = Quat::from_rotation_y(wrist[1]) * Quat::from_rotation_x(wrist[0]));
-    set!(rig.torso, |t| t.rotation = Quat::from_rotation_z(chest_roll) * Quat::from_rotation_y(twist) * Quat::from_rotation_x(-pose.lean));
-    // The head looks where the gaze says, undoing the torso's twist and lean,
-    // with a small nod while talking and a tilt when curious.
-    let nod = 0.035 * energy * (t * 5.3).sin();
-    let tilt = if d.mood == Mood::Curious { 0.12 } else { 0.0 } + 0.02 * (t * 0.7).sin();
-    set!(rig.head, |t| {
-        t.rotation = Quat::from_rotation_y(look.head_yaw - twist + pose.shake) * Quat::from_rotation_x(look.head_pitch + pose.lean + nod + pose.nod) * Quat::from_rotation_z(tilt);
-    });
-    // A tail sways lazily, and more as it walks.
-    if let Some(tail) = rig.tail {
-        let swish = (0.22 + 0.2 * pace.min(1.5)) * (t * (1.3 + pace)).sin();
-        set!(tail, |t| t.rotation = Quat::from_rotation_y(swish) * Quat::from_rotation_x(-0.15 + 0.1 * pace.min(1.0)));
+    if f.quad {
+        small_body(rig, parts, &act, &look, t, pace, energy);
+    } else {
+        set!(rig.hips, |t| {
+            t.translation.y = f.hip_y + pose.bob;
+            t.translation.x = pose.shift;
+            t.rotation = Quat::from_rotation_z(pose.roll);
+        });
+        for i in 0..2 {
+            let side = if i == 0 { -1.0 } else { 1.0 };
+            let (hip, knee) = (pose.hip[i], pose.knee[i]);
+            // Legs stay upright under a rolling pelvis.
+            set!(rig.legs[i], |t| t.rotation = Quat::from_rotation_z(-pose.roll) * Quat::from_rotation_x(hip));
+            set!(rig.knees[i], |t| t.rotation = Quat::from_rotation_x(-knee));
+            let (sh, out, el) = (pose.shoulder[i], pose.arm_out[i], pose.elbow[i]);
+            let turn = if i == 1 { arm_yaw } else { 0.0 };
+            set!(rig.shoulders[i], |t| t.rotation = Quat::from_rotation_y(turn) * Quat::from_rotation_z(out * side) * Quat::from_rotation_x(sh));
+            set!(rig.elbows[i], |t| t.rotation = Quat::from_rotation_x(el));
+        }
+        // The held item: tip down (pitch) and rolled about the forearm.
+        set!(rig.hands[1], |t| t.rotation = Quat::from_rotation_y(wrist[1]) * Quat::from_rotation_x(wrist[0]));
+        set!(rig.torso, |t| t.rotation = Quat::from_rotation_z(chest_roll) * Quat::from_rotation_y(twist) * Quat::from_rotation_x(-pose.lean));
+        // The head looks where the gaze says, undoing the torso's twist and lean,
+        // with a small nod while talking and a tilt when curious.
+        let nod = 0.035 * energy * (t * 5.3).sin();
+        let tilt = if d.mood == Mood::Curious { 0.12 } else { 0.0 } + 0.02 * (t * 0.7).sin();
+        set!(rig.head, |t| {
+            t.rotation = Quat::from_rotation_y(look.head_yaw - twist + pose.shake) * Quat::from_rotation_x(look.head_pitch + pose.lean + nod + pose.nod) * Quat::from_rotation_z(tilt);
+        });
     }
 
     // Eyes.
     for (e, side) in rig.pupils.into_iter().zip([-1.0, 1.0]) {
-        let p = Vec3::new(f.eye.x * side - look.pupil[0] * PUPIL_X, f.eye.y + look.pupil[1] * PUPIL_Y, f.face - 0.013);
+        let p = Vec3::new(f.eye.x * side - look.pupil[0] * PUPIL_X * f.face_size, f.eye.y + look.pupil[1] * PUPIL_Y * f.face_size, f.face - 0.013);
         set!(e, |t| t.translation = p);
     }
     // Lids: also half-lower when looking down.
@@ -686,9 +740,9 @@ pub fn drive(tf: &mut Transform, rig: &mut Rig, parts: &mut Parts, dt: f32, d: &
     }
     // Brows.
     let target = brows_of(d.mood);
-    let lift = rig.brow[0].step(target[0] + 0.006 * energy * (t * 3.1).sin().max(0.0), 0.15, dt);
+    let lift = rig.brow[0].step(target[0] + 0.006 * energy * (t * 3.1).sin().max(0.0), 0.15, dt) * f.face_size;
     let inner = rig.brow[1].step(target[1], 0.15, dt);
-    let left = rig.brow[2].step(target[2], 0.15, dt);
+    let left = rig.brow[2].step(target[2], 0.15, dt) * f.face_size;
     for (e, side) in rig.brows.into_iter().zip([-1.0f32, 1.0]) {
         let y = f.brow_y + lift + if side < 0.0 { left } else { 0.0 };
         if let Ok((mut t, _)) = parts.get_mut(e) {
@@ -705,18 +759,77 @@ pub fn drive(tf: &mut Transform, rig: &mut Rig, parts: &mut Parts, dt: f32, d: &
     };
     let open = rig.open.step(d.mouth.0.max(rest * (1.0 - d.speaking)), 0.035, dt).clamp(0.0, 1.2);
     let wide = rig.wide.step(if d.speaking > 0.0 { d.mouth.1 } else { 0.85 + rest }, 0.06, dt);
-    let h = MOUTH_SHUT + (MOUTH_OPEN - MOUTH_SHUT) * open;
+    let h = (MOUTH_SHUT + (MOUTH_OPEN - MOUTH_SHUT) * open) * f.face_size;
     set!(rig.mouth, |t| t.scale.x = wide.clamp(0.4, 1.3));
     set!(rig.hole, |t| t.scale.y = h);
     set!(rig.jaw, |t| t.translation.y = -h);
     // Teeth show once the lips part.
-    let shown = if h > MOUTH_SHUT * 1.6 { Visibility::Inherited } else { Visibility::Hidden };
+    let shown = if h > MOUTH_SHUT * f.face_size * 1.6 { Visibility::Inherited } else { Visibility::Hidden };
     for e in rig.teeth {
         if let Ok((_, mut v)) = parts.get_mut(e)
             && *v != shown
         {
             *v = shown;
         }
+    }
+}
+
+/// A small creature's body for a frame: a trot in diagonal pairs (hind left
+/// with front right) driven by the stride, a little bob, a sniffing nose,
+/// and the dialogue animations as an animal does them: `Sit` sits up on the
+/// haunches with the front paws held up, a wave or point lifts a paw, a bow
+/// dips the front, nods and head shakes move the head; talking bobs the head
+/// and lifts the front a touch.
+fn small_body(rig: &Rig, parts: &mut Parts, act: &Pose, look: &motion::Look, t: f32, pace: f32, energy: f32) {
+    macro_rules! set {
+        ($e:expr, |$t:ident| $body:expr) => {
+            if let Ok((mut $t, _)) = parts.get_mut($e) {
+                $body;
+            }
+        };
+    }
+    let f = rig.frame;
+    let a = pace.min(1.6);
+    let p = rig.phase;
+    // How far into sitting up, and how far each front paw is raised (wave, point, cheer).
+    let sit = (act.hip[0] / 1.9).clamp(0.0, 1.0);
+    let paws = [0, 1].map(|i| (act.arm_out[i].max(act.shoulder[i] - 0.55 * sit) / 1.6).clamp(0.0, 1.0));
+    let swing = 0.5 * a;
+    let fold = |c: f32| ((1.0 + c) * 0.5).powi(2);
+    let breath = 0.004 * (t * 2.1).sin();
+    let bob = 0.012 * a * (2.0 * p).sin().abs() + breath;
+    set!(rig.hips, |tf| {
+        tf.translation.y = f.hip_y * (1.0 - 0.5 * sit) + bob;
+        tf.translation.x = 0.0;
+        tf.rotation = Quat::IDENTITY;
+    });
+    // The trunk: up on the haunches when sitting, dips for a bow, rises a touch
+    // while talking or lifting a paw.
+    let pitch = 0.95 * sit + 0.12 * energy + 0.12 * paws[0].max(paws[1]) - 0.45 * act.lean + 0.02 * (2.0 * p).sin() * a;
+    set!(rig.torso, |tf| tf.rotation = Quat::from_rotation_x(pitch));
+    for (i, lift) in paws.into_iter().enumerate() {
+        let side = if i == 0 { 0.0 } else { std::f32::consts::PI };
+        let hind = p + side;
+        let front = p + std::f32::consts::PI - side;
+        // Sitting: hind legs fold under, front paws come up to the chest.
+        let (h_hip, h_knee) = (swing * hind.sin() + 1.1 * sit, a * 0.7 * fold(hind.cos()) + 2.0 * sit);
+        set!(rig.legs[i], |tf| tf.rotation = Quat::from_rotation_x(h_hip));
+        set!(rig.knees[i], |tf| tf.rotation = Quat::from_rotation_x(-h_knee));
+        let f_sh = swing * front.sin() - pitch * (1.0 - sit) + 0.4 * sit + 1.2 * lift;
+        let f_el = a * 0.6 * fold(front.cos()) + 1.4 * sit + 0.9 * lift * (1.0 + 0.3 * (t * 9.0).sin());
+        set!(rig.shoulders[i], |tf| tf.rotation = Quat::from_rotation_x(f_sh));
+        set!(rig.elbows[i], |tf| tf.rotation = Quat::from_rotation_x(-f_el));
+    }
+    // Head: where the gaze says, level whatever the trunk does; it sniffs now and then.
+    let sniff = if (t * 0.53).sin() > 0.55 { 0.04 * (t * 14.0).sin() } else { 0.0 };
+    let nod = act.nod + sniff + 0.07 * energy * (t * 6.0).sin();
+    set!(rig.head, |tf| {
+        tf.rotation = Quat::from_rotation_y(look.head_yaw + act.shake) * Quat::from_rotation_x(look.head_pitch + nod - pitch) * Quat::from_rotation_z(0.02 * (t * 0.7).sin());
+    });
+    // The tail sways lazily, and more as it trots.
+    if let Some(tail) = rig.tail {
+        let swish = (0.25 + 0.2 * a) * (t * (1.4 + a)).sin();
+        set!(tail, |tf| tf.rotation = Quat::from_rotation_y(swish) * Quat::from_rotation_x(0.1 - 0.12 * a));
     }
 }
 
