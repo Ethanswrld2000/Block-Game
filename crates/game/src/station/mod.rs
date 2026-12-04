@@ -128,6 +128,7 @@ impl Plugin for StationPlugin {
                         board::board_models,
                         forge::forge,
                         board::board_ui,
+                        board::slot_marks,
                         book::board_book,
                     )
                         .chain(),

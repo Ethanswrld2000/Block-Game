@@ -394,6 +394,64 @@ impl BenchData {
     pub fn knows(&self, r: &Recipe) -> bool {
         r.unlock.as_ref().is_none_or(|u| u.split('+').all(|p| self.learned.contains(p)))
     }
+
+    /// Known recipes that still fit what lies in the bench's plain slots: every
+    /// filled plain slot holds what the recipe names there.
+    fn still_open<'a>(&'a self, station: &'a str, board: &'a Board) -> impl Iterator<Item = &'a Recipe> + 'a {
+        self.for_station(station)
+            .filter(move |r| board.slots.iter().all(|(s, have)| kind_of(station, s) != SlotKind::Plain || r.slots.get(s).is_some_and(|w| w.item == have.item)))
+    }
+
+    /// What goes where on a bench now, for the marks over its slots: each
+    /// plain slot with the things the recipes still open take there (fewest
+    /// needed, and whether some recipe needs more), and the fire with every
+    /// fuel. Pot slots take anything a recipe mixes, in any order, so they
+    /// aren't listed.
+    pub fn wanted(&self, station: &str, board: &Board) -> Vec<(&'static str, Vec<Want>)> {
+        let mut out = Vec::new();
+        for d in slots_of(station) {
+            let mut wants: Vec<Want> = Vec::new();
+            match d.kind {
+                SlotKind::Mix => continue,
+                SlotKind::Fire => {
+                    let mut fuel: Vec<(&ItemId, &u32)> = self.fuel.iter().collect();
+                    fuel.sort_by_key(|(_, heat)| std::cmp::Reverse(**heat));
+                    wants.extend(fuel.into_iter().map(|(i, _)| Want { item: *i, count: 1, more: false }));
+                }
+                SlotKind::Plain => {
+                    for r in self.still_open(station, board) {
+                        let Some(s) = r.slots.get(d.name) else { continue };
+                        match wants.iter_mut().find(|w| w.item == s.item) {
+                            Some(w) => {
+                                w.more |= s.count != w.count;
+                                w.count = w.count.min(s.count);
+                            }
+                            None => wants.push(Want { item: s.item, count: s.count, more: false }),
+                        }
+                    }
+                }
+            }
+            if !wants.is_empty() {
+                out.push((d.name, wants));
+            }
+        }
+        out
+    }
+
+    /// The slot a thing goes in on this bench now: the first plain slot a
+    /// recipe still open takes it in, else the fire if it burns. None for
+    /// things that go in the pot or that nothing here uses.
+    pub fn slot_for(&self, station: &str, board: &Board, item: ItemId) -> Option<&'static str> {
+        self.wanted(station, board).into_iter().find(|(_, w)| w.iter().any(|w| w.item == item)).map(|(s, _)| s)
+    }
+}
+
+/// A thing a slot takes: at least `count`, `more` if some recipe wants more.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Want {
+    pub item: ItemId,
+    pub count: u16,
+    pub more: bool,
 }
 
 /// What working the bench's tool did.
@@ -868,5 +926,28 @@ mod tests {
         b.put(handle, Stack::new(id("stick"), 1));
         b.put(material, Stack::new(id("small_rock"), 2));
         assert_eq!(data.matching("tool_bench", &b).unwrap().makes.item, id("stone_shovel"));
+    }
+
+    #[test]
+    fn each_thing_is_shown_its_slot() {
+        let (items, data) = data();
+        let id = |n| items.id(n).unwrap();
+        let [base, _] = CAMP_MAT_SLOTS;
+        let mut b = Board::default();
+        // On an empty mat, rocks go on the mat and sticks go by the cord.
+        assert_eq!(data.slot_for("camp_mat", &b, id("small_rock")), Some("base"));
+        assert_eq!(data.slot_for("camp_mat", &b, id("stick")), Some("tie"));
+        let tie = data.wanted("camp_mat", &b).into_iter().find(|(s, _)| *s == "tie").unwrap().1;
+        assert!(tie.iter().any(|w| w.item == id("stick") && w.count == 1 && w.more));
+        // Spirit embers on the mat leave only the ember herb: the fiber binds it.
+        b.put(base, Stack::new(id("spirit_ember"), 3));
+        assert_eq!(data.slot_for("camp_mat", &b, id("plant_fiber")), Some("tie"));
+        assert_eq!(data.slot_for("camp_mat", &b, id("stick")), None);
+        // The fire takes fuel, hottest first; the pot's slots aren't marked.
+        let pot = data.wanted("cooking_pot", &Board::default());
+        assert_eq!(pot.len(), 1);
+        assert_eq!(pot[0].0, "fire");
+        assert_eq!(pot[0].1[0].item, id("coal"));
+        assert_eq!(data.slot_for("smoking_rack", &Board::default(), id("coal")), Some("fire"));
     }
 }
