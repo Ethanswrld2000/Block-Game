@@ -452,7 +452,7 @@ pub(crate) fn sight<'a>(player: &Player, book: &NpcBook, npcs: impl Iterator<Ite
     npcs.filter(|(tf, _)| tf.translation.distance(player.pos) < 48.0)
         .filter_map(|(tf, n)| {
             let k = key_of(book, n)?;
-            let head = tf.translation + Vec3::Y * (EYES - 0.1);
+            let head = tf.translation + Vec3::Y * (EYES - 0.1) * tf.scale.y;
             Some((k.to_string(), tf.translation, script::clear_line(eye, head, solid)))
         })
         .collect()
@@ -901,7 +901,8 @@ fn camera(
     book: Res<CutsceneBook>,
     mut playing: ResMut<Playing>,
     player: Res<Player>,
-    npcs: Query<&Transform, (With<Npc>, Without<FlyCamera>)>,
+    npcs: Query<(&Transform, Option<&crate::npc::body::Rig>), (With<Npc>, Without<FlyCamera>)>,
+    globals: Query<&GlobalTransform>,
     cam: Single<(&mut Transform, &mut FlyCamera, &mut Projection)>,
     places: Res<Places>,
     settings: Option<Res<crate::settings::Settings>>,
@@ -934,11 +935,12 @@ fn camera(
         return;
     }
     let dt = time.delta_secs().min(0.05);
-    let at = |key: &str| scene.actors.get(key).and_then(|e| npcs.get(*e).ok()).map(|t| t.translation);
+    let at = |key: &str| scene.actors.get(key).and_then(|e| npcs.get(*e).ok()).map(|(t, _)| t.translation);
+    let face = |key: &str| scene.actors.get(key).and_then(|e| npcs.get(*e).ok()).map(|(t, rig)| crate::npc::focus(t, rig, &globals));
     let place_at = &places.0;
     let aim = |t: &Target| match t {
         Target::Player => Some(player.pos + Vec3::Y * 1.4),
-        Target::Actor(a) => at(a).map(|p| p + Vec3::Y * (EYES - 0.08)),
+        Target::Actor(a) => face(a),
         Target::Mark(m) => script::resolve(m, scene.origin, scene.forward, |a| at(a), |p| place_at.get(p).copied()),
         Target::Ship(n) => place_at.get(&script::ship_key(n)).copied(),
     };

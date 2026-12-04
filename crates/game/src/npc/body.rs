@@ -97,6 +97,12 @@ pub struct Rig {
 }
 
 impl Rig {
+    /// Where its eyes are in the world, from the head joint as last drawn
+    /// (so size, species, sitting and nodding all count).
+    pub fn eyes(&self, globals: &Query<&GlobalTransform>) -> Option<Vec3> {
+        globals.get(self.head).ok().map(|g| g.transform_point(Vec3::new(0.0, self.frame.eye.y, self.frame.face)))
+    }
+
     /// Where the body faces now (it turns on a spring).
     pub fn facing(&self) -> f32 {
         self.yaw.x

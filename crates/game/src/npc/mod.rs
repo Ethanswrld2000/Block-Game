@@ -84,6 +84,13 @@ pub const HALF: f32 = 0.25;
 pub const HEIGHT: f32 = 1.82;
 /// Eye height above the feet.
 pub const EYES: f32 = 1.63;
+
+/// The point a camera frames on an NPC: just under its eyes. Uses the body's
+/// real head when it has one, else eye height scaled by its size.
+pub fn focus(tf: &Transform, rig: Option<&body::Rig>, globals: &Query<&GlobalTransform>) -> Vec3 {
+    let drop = Vec3::Y * 0.08 * tf.scale.y;
+    rig.and_then(|r| r.eyes(globals)).unwrap_or(tf.translation + Vec3::Y * EYES * tf.scale.y) - drop
+}
 const GRAVITY: f32 = 25.0;
 const HOP: f32 = 7.6;
 
