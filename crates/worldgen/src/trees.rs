@@ -11,8 +11,8 @@ use crate::{TreeKind, WorldGen};
 const REACH: i32 = 7;
 /// Radius of a swamp tree's canopy (vines hang one block outside it, hence `REACH`).
 const SWAMP_CANOPY: i32 = 3;
-/// Tallest a tree reaches above its ground block (redwood: trunk up to 43, tip 3 more).
-pub(crate) const TALLEST: i32 = 48;
+/// Tallest a tree reaches above its ground block (redwood: trunk up to 49, tip 3 more).
+pub(crate) const TALLEST: i32 = 54;
 /// Highest chance any biome uses, for a cheap first filter.
 const MAX_CHANCE: f32 = 0.05;
 /// Highest bush chance any biome uses.
@@ -95,7 +95,7 @@ pub(crate) fn draw(wg: &WorldGen, c: &mut Canvas, kind: TreeKind, x: i32, ground
     match kind {
         TreeKind::None => {}
         TreeKind::Swamp => {
-            let top = ground + 9 + var % 5;
+            let top = ground + 14 + var % 7;
             for y in ground + 1..=top {
                 c.put(x, y, z, ids.swamp_log);
             }
@@ -125,7 +125,7 @@ pub(crate) fn draw(wg: &WorldGen, c: &mut Canvas, kind: TreeKind, x: i32, ground
             trunk_vines(wg, c, x, top - 2, ground + 1, z, h, 0.5);
         }
         TreeKind::Oak => {
-            let top = ground + 7 + var % 4;
+            let top = ground + 11 + var % 6;
             for y in ground + 1..=top {
                 c.put(x, y, z, ids.log);
             }
@@ -146,7 +146,7 @@ pub(crate) fn draw(wg: &WorldGen, c: &mut Canvas, kind: TreeKind, x: i32, ground
             trunk_vines(wg, c, x, top - 4, ground + 1, z, h, 0.15);
         }
         TreeKind::Pine => {
-            let top = ground + 11 + var % 6;
+            let top = ground + 16 + var % 8;
             for y in ground + 1..=top {
                 c.put(x, y, z, ids.log);
             }
@@ -164,7 +164,7 @@ pub(crate) fn draw(wg: &WorldGen, c: &mut Canvas, kind: TreeKind, x: i32, ground
         TreeKind::Redwood => {
             // A 2x2 trunk (x..x+1, z..z+1), rooted a little into the ground,
             // bare for over half its height, then a deep cone of thick tiers.
-            let top = ground + 30 + var % 14;
+            let top = ground + 36 + var % 14;
             for (dx, dz) in [(0, 0), (1, 0), (0, 1), (1, 1)] {
                 for y in ground - 2..=top - 3 {
                     c.put(x + dx, y, z + dz, ids.redwood_log);

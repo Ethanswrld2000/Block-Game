@@ -194,6 +194,8 @@ pub fn turn(o: [i32; 3], dir: [i32; 3]) -> [i32; 3] {
 /// axis swaps with the fall's axis (`log` <-> `log_x` / `log_z`). Blocks
 /// without lying versions stay as they are.
 pub fn turned_block(reg: &BlockRegistry, b: BlockId, dir: [i32; 3]) -> BlockId {
+    // A log with a wedge chopped in it lies down as the plain log.
+    let b = reg.base(b);
     let def = reg.get(b);
     let along = if dir[0] != 0 { Axis::X } else { Axis::Z };
     let to = match def.axis {

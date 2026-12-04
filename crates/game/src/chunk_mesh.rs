@@ -165,7 +165,9 @@ fn push_plants(chunk: &PaddedChunk, light: &Light, registry: &BlockRegistry, b: 
                             !n.is_air() && registry.get(n).is_wall()
                         };
                         let walls = Walls { east: solid(1, 0), west: solid(-1, 0), south: solid(0, 1), north: solid(0, -1) };
-                        if let Some(m) = def.model {
+                        if let Some(voxel::Model::Notch { side, depth }) = def.model {
+                            push_notch(def, cell, side, depth, b);
+                        } else if let Some(m) = def.model {
                             for (lo, hi) in model_boxes(m, walls) {
                                 push_box(b, cell, lo, hi, def.textures[voxel::Face::PosX as usize] as f32, 0.0);
                             }
@@ -353,12 +355,65 @@ pub fn model_boxes(m: voxel::Model, walls: Walls) -> Vec<([f32; 3], [f32; 3])> {
             v
         }
         // Links turned alternately, a little apart.
+        Model::Notch { side, depth } => notch_boxes(side, depth),
         Model::Chain => (0..4)
             .map(|k| {
                 let y = k as f32 * 0.25;
                 if k % 2 == 0 { ([0.47, y, 0.42], [0.53, y + 0.25, 0.58]) } else { ([0.42, y, 0.47], [0.58, y + 0.25, 0.53]) }
             })
             .collect(),
+    }
+}
+
+/// A standing log with a stepped wedge chopped into `side`, `depth` eighths
+/// deep: slabs one eighth thick from that face inward, each missing a band
+/// around the middle that narrows (two eighths a step) to nothing at the
+/// bottom of the cut, so it reads as a voxel triangle.
+pub fn notch_boxes(side: voxel::Side, depth: u8) -> Vec<([f32; 3], [f32; 3])> {
+    let depth = depth.min(7) as i32;
+    let off = side.offset();
+    let axis = if off[0] != 0 { 0 } else { 2 };
+    let positive = off[axis] > 0;
+    // Half the height of the cut (in eighths) at `k` eighths in from the face.
+    let half = |k: i32| if k < depth { ((depth - k + 1) / 2).min(3) } else { 0 };
+    let mut boxes = Vec::new();
+    let mut k0 = 0;
+    while k0 < 8 {
+        let h = half(k0);
+        let mut k1 = k0 + 1;
+        while k1 < 8 && half(k1) == h {
+            k1 += 1;
+        }
+        let (a0, a1) = if positive { (1.0 - k1 as f32 / 8.0, 1.0 - k0 as f32 / 8.0) } else { (k0 as f32 / 8.0, k1 as f32 / 8.0) };
+        let mut piece = |y0: i32, y1: i32| {
+            let (mut lo, mut hi) = ([0.0, y0 as f32 / 8.0, 0.0], [1.0, y1 as f32 / 8.0, 1.0]);
+            lo[axis] = a0;
+            hi[axis] = a1;
+            boxes.push((lo, hi));
+        };
+        if h == 0 {
+            piece(0, 8);
+        } else {
+            piece(0, 4 - h);
+            piece(4 + h, 8);
+        }
+        k0 = k1;
+    }
+    boxes
+}
+
+/// A notched log: bark on the outside of the cell, fresh wood (the end-grain
+/// tile) on every face the cut opened up.
+fn push_notch(def: &voxel::BlockDef, cell: [f32; 3], side: voxel::Side, depth: u8, b: &mut Buffers) {
+    let bark = def.textures[voxel::Face::PosX as usize] as f32;
+    let wood = def.textures[voxel::Face::PosY as usize] as f32;
+    for (lo, hi) in notch_boxes(side, depth) {
+        push_box_with(b, cell, lo, hi, 0.0, |face| {
+            let axis = face.axis();
+            let at = if face.is_positive() { hi[axis] } else { lo[axis] };
+            let outside = at <= 0.0 || at >= 1.0;
+            if outside && axis != 1 { bark } else { wood }
+        });
     }
 }
 
@@ -423,7 +478,13 @@ fn push_layer(def: &voxel::BlockDef, cell: [f32; 3], hidden: impl Fn(i32, i32, i
 /// A small box inside a cell (`lo`/`hi` from 0 to 1), textured with the part of
 /// the tile under each face so it looks carved from the block.
 fn push_box(b: &mut Buffers, cell: [f32; 3], lo: [f32; 3], hi: [f32; 3], tex: f32, tint: f32) {
+    push_box_with(b, cell, lo, hi, tint, |_| tex);
+}
+
+/// [`push_box`] with a texture layer picked per face.
+fn push_box_with(b: &mut Buffers, cell: [f32; 3], lo: [f32; 3], hi: [f32; 3], tint: f32, tex_of: impl Fn(voxel::Face) -> f32) {
     for face in voxel::Face::ALL {
+        let tex = tex_of(face);
         let axis = face.axis();
         let (ua, va) = face.plane_axes();
         let at = if face.is_positive() { hi[axis] } else { lo[axis] };
@@ -536,6 +597,32 @@ fn push_quad(q: &Quad, registry: &BlockRegistry, b: &mut Buffers) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_wedge_grows_into_the_side_it_was_cut_from() {
+        let filled = |boxes: &[([f32; 3], [f32; 3])], p: [f32; 3]| boxes.iter().any(|(lo, hi)| (0..3).all(|k| lo[k] < p[k] && p[k] < hi[k]));
+        let volume = |boxes: &[([f32; 3], [f32; 3])]| boxes.iter().map(|(lo, hi)| (0..3).map(|k| hi[k] - lo[k]).product::<f32>()).sum::<f32>();
+        let mut last = 1.0 + 1e-4;
+        for depth in 1..=voxel::NOTCH_STAGES {
+            let boxes = notch_boxes(voxel::Side::East, depth);
+            assert!(boxes.iter().all(|(lo, hi)| (0..3).all(|k| 0.0 <= lo[k] && lo[k] < hi[k] && hi[k] <= 1.0)));
+            let v = volume(&boxes);
+            assert!(v < last, "deeper takes more out ({depth})");
+            last = v;
+            // Open at the middle of the east face, solid at the back and at the face's top and bottom.
+            assert!(!filled(&boxes, [0.99, 0.5, 0.5]));
+            assert!(filled(&boxes, [0.01, 0.5, 0.5]));
+            assert!(filled(&boxes, [0.99, 0.05, 0.5]) && filled(&boxes, [0.99, 0.95, 0.5]));
+            // The cut reaches `depth` eighths in, and no further.
+            let d = depth as f32 / 8.0;
+            assert!(!filled(&boxes, [1.0 - d + 0.01, 0.5, 0.5]));
+            assert!(filled(&boxes, [1.0 - d - 0.01, 0.5, 0.5]));
+        }
+        // On the west side it opens at x = 0; north (-z) at z = 0.
+        assert!(!filled(&notch_boxes(voxel::Side::West, 4), [0.01, 0.5, 0.5]));
+        assert!(!filled(&notch_boxes(voxel::Side::North, 4), [0.5, 0.5, 0.01]));
+        assert!(filled(&notch_boxes(voxel::Side::North, 4), [0.5, 0.5, 0.99]));
+    }
 
     #[test]
     fn doors_span_the_gap_between_walls_and_swing_against_the_hinge() {
