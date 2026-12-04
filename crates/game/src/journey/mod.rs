@@ -161,7 +161,7 @@ fn point(
         let Some(region) = goals.0.regions.iter().find(|r| r.name == name) else { return };
         match found {
             Some(at) => {
-                waypoints.list.push(Waypoint { name: region.title.clone(), pos: at.to_array() });
+                waypoints.list.push(Waypoint { name: region.title.clone(), pos: at.to_array(), icon: crate::map::Icon::Region });
                 toast.write(Toast(format!("Waypoint set: {}", region.title)));
             }
             None => info!("journey: no {} within {SEARCH_REACH} blocks", region.title),

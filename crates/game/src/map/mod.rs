@@ -8,8 +8,11 @@
 //! red mark; waypoints are the gold ones.
 //!
 //! On the map: click to put a waypoint there, Space marks where you stand,
-//! right click a waypoint to take it away. Out in the world, waypoints in front
-//! of you show along the top of the screen with their distance.
+//! right click a waypoint to take it away. On Bram's map, clicking a dungeon's X
+//! marks that dungeon. Out in the world a compass bar along the top of the screen
+//! (`compass`) shows the way you face (N, NE, E...) and an icon for every marker in
+//! front of you with its distance: your waypoints (gold pins), dungeons (red X) and
+//! the guide's marks (cyan).
 //! Waypoints are saved to `waypoints.ron`. `BLOCKGAME_MAP=1` opens the map for screenshots.
 //!
 //! Down a dungeon the map shows the floor you're on instead, only as far as
@@ -44,8 +47,13 @@ pub const STEP: i32 = 8;
 pub const SPAN: f32 = (PIXELS as i32 * STEP) as f32;
 /// How big the map is drawn on screen, % of the window's height.
 const SHOWN: f32 = 72.0;
-/// Waypoints show along the top of the screen within this angle of where you look (degrees).
-const STRIP_ANGLE: f32 = 60.0;
+/// The compass bar shows this far either side of where you look (degrees).
+pub const COMPASS_ANGLE: f32 = 90.0;
+/// The compass bar's width (% of the window) and height (px).
+const COMPASS_WIDTH: f32 = 50.0;
+const COMPASS_HEIGHT: f32 = 30.0;
+/// A click on Bram's map within this many map pixels of a dungeon's X marks the dungeon.
+const CROSS_PICK: f32 = 6.0;
 const FILE: &str = "waypoints.ron";
 const EXPLORED_FILE: &str = "explored.ron";
 /// How often the explored map fills in round you (seconds).
@@ -61,7 +69,7 @@ impl Plugin for MapPlugin {
             .add_message::<OpenIslandMap>()
             .add_systems(crate::menu::GameStartup, spawn_ui)
             .add_systems(crate::menu::GamePostStartup, load)
-            .add_systems(crate::menu::GameUpdate, (open_close, paint_map, place_marks, click_map, strip).chain().after(crate::player::PlayerSet))
+            .add_systems(crate::menu::GameUpdate, (open_close, paint_map, place_marks, click_map, compass).chain().after(crate::player::PlayerSet))
             .add_systems(crate::menu::GameUpdate, (save_now_and_then, explore))
             .add_systems(Last, save_on_exit.run_if(crate::menu::in_game));
     }
@@ -79,6 +87,33 @@ pub struct ExploredMap(pub island::Explored);
 pub struct Waypoint {
     pub name: String,
     pub pos: [f32; 3],
+    #[serde(default)]
+    pub icon: Icon,
+}
+
+/// What a marker looks like on the map and the compass bar.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub enum Icon {
+    /// One you put down (gold).
+    #[default]
+    Pin,
+    /// A dungeon entrance (red X).
+    Dungeon,
+    /// Where the getting-started guide points (cyan).
+    Guide,
+    /// A region goal's destination (green).
+    Region,
+}
+
+impl Icon {
+    pub fn color(self) -> Color {
+        match self {
+            Icon::Pin => Color::srgb(1.0, 0.82, 0.25),
+            Icon::Dungeon => Color::srgb(0.95, 0.18, 0.12),
+            Icon::Guide => Color::srgb(0.45, 0.9, 1.0),
+            Icon::Region => Color::srgb(0.55, 0.95, 0.5),
+        }
+    }
 }
 
 #[derive(Resource, Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
@@ -94,7 +129,7 @@ pub struct Waypoints {
 impl Waypoints {
     pub fn add(&mut self, pos: Vec3) {
         self.next += 1;
-        self.list.push(Waypoint { name: format!("Waypoint {}", self.next), pos: pos.to_array() });
+        self.list.push(Waypoint { name: format!("Waypoint {}", self.next), pos: pos.to_array(), icon: Icon::Pin });
     }
 
     /// The waypoint nearest `at` (flat), within `reach` blocks.
@@ -149,7 +184,28 @@ pub fn from_map(center: Vec2, span: f32, uv: Vec2) -> Vec2 {
 
 /// Angle (degrees, + to the right) of `to` from where you look, `yaw` as `FlyCamera.yaw`.
 pub fn bearing(from: Vec3, yaw: f32, to: Vec3) -> f32 {
-    let d = Vec2::new(to.x - from.x, to.z - from.z);
+    heading(yaw, Vec2::new(to.x - from.x, to.z - from.z))
+}
+
+/// Where a point of the compass falls on the bar, 0..1 across (`None` = out of view).
+pub fn on_compass(angle: f32) -> Option<f32> {
+    (angle.abs() <= COMPASS_ANGLE).then(|| 0.5 + angle / COMPASS_ANGLE * 0.5)
+}
+
+/// The compass points: name and direction (x, z; north is -z).
+pub const POINTS: [(&str, Vec2); 8] = [
+    ("N", Vec2::new(0.0, -1.0)),
+    ("NE", Vec2::new(1.0, -1.0)),
+    ("E", Vec2::new(1.0, 0.0)),
+    ("SE", Vec2::new(1.0, 1.0)),
+    ("S", Vec2::new(0.0, 1.0)),
+    ("SW", Vec2::new(-1.0, 1.0)),
+    ("W", Vec2::new(-1.0, 0.0)),
+    ("NW", Vec2::new(-1.0, -1.0)),
+];
+
+/// Angle (degrees, + to the right) of direction `d` (x, z) from where you look.
+pub fn heading(yaw: f32, d: Vec2) -> f32 {
     let fwd = Vec2::new(-yaw.sin(), -yaw.cos());
     let right = Vec2::new(-fwd.y, fwd.x);
     right.dot(d).atan2(fwd.dot(d)).to_degrees()
@@ -221,7 +277,17 @@ fn spawn_ui(mut commands: Commands, theme: Res<Theme>) {
                 });
         });
     commands.spawn((
-        Node { position_type: PositionType::Absolute, top: Val::Px(crate::weather_dial::DIAL_SPACE), left: Val::Percent(20.0), width: Val::Percent(60.0), height: Val::Px(40.0), ..default() },
+        Node {
+            position_type: PositionType::Absolute,
+            top: Val::Px(crate::weather_dial::DIAL_SPACE),
+            left: Val::Percent((100.0 - COMPASS_WIDTH) / 2.0),
+            width: Val::Percent(COMPASS_WIDTH),
+            height: Val::Px(COMPASS_HEIGHT),
+            border: UiRect::all(Val::Px(2.0)),
+            ..default()
+        },
+        BackgroundColor(Color::srgba(0.05, 0.05, 0.06, 0.55)),
+        BorderColor::all(Color::srgba(0.85, 0.75, 0.5, 0.6)),
         Strip,
     ));
 }
@@ -438,7 +504,7 @@ fn place_marks(
             if uv.cmplt(Vec2::ZERO).any() || uv.cmpgt(Vec2::ONE).any() {
                 continue;
             }
-            m.spawn(mark(uv, Color::srgb(1.0, 0.82, 0.25), 12.0));
+            m.spawn(mark(uv, w.icon.color(), 12.0));
             m.spawn((
                 Node {
                     position_type: PositionType::Absolute,
@@ -479,7 +545,16 @@ fn click_map(
     let span = view.span();
     let at = from_map(center, span, (cursor - rect.min) / rect.size());
     if mouse.just_pressed(MouseButton::Left) {
-        let y = generator.map_or(player.pos.y, |g| g.0.column(at.x as i32, at.y as i32).height as f32 + 1.0);
+        let y = generator.as_ref().map_or(player.pos.y, |g| g.0.column(at.x as i32, at.y as i32).height as f32 + 1.0);
+        // On Bram's map, a click on an X marks that dungeon (once).
+        let reach = span / island::PIXELS as f32 * CROSS_PICK;
+        if let Some(c) = view.crosses.iter().filter(|_| view.island).filter(|c| c.at.distance(at) <= reach).min_by(|a, b| a.at.distance(at).total_cmp(&b.at.distance(at))) {
+            if !waypoints.list.iter().any(|w| w.icon == Icon::Dungeon && Vec2::new(w.pos[0], w.pos[2]).distance(c.at) < 2.0) {
+                let y = generator.as_ref().map_or(y, |g| g.0.column(c.at.x as i32, c.at.y as i32).height as f32 + 1.0);
+                waypoints.list.push(Waypoint { name: c.name.clone(), pos: [c.at.x, y, c.at.y], icon: Icon::Dungeon });
+            }
+            return;
+        }
         waypoints.add(Vec3::new(at.x, y, at.y));
     } else if mouse.just_pressed(MouseButton::Right)
         && let Some(i) = waypoints.nearest(at, span / PIXELS as f32 * 8.0)
@@ -488,9 +563,22 @@ fn click_map(
     }
 }
 
-/// Waypoints in front of you, along the top of the screen.
+/// An icon on the compass bar or the map.
+fn icon_node(icon: Icon, size: f32) -> impl Bundle {
+    let round = if icon == Icon::Guide { BorderRadius::MAX } else { BorderRadius::ZERO };
+    let turn = if icon == Icon::Pin { UiTransform::from_rotation(Rot2::degrees(45.0)) } else { UiTransform::default() };
+    (
+        Node { width: Val::Px(size), height: Val::Px(size), border: UiRect::all(Val::Px(2.0)), border_radius: round, ..default() },
+        BackgroundColor(icon.color()),
+        BorderColor::all(Color::BLACK),
+        turn,
+    )
+}
+
+/// The compass bar along the top of the screen: the points of the compass, and every
+/// marker in front of you (waypoints, dungeons, the guide's marks) with its distance.
 #[allow(clippy::too_many_arguments)]
-fn strip(
+fn compass(
     mut commands: Commands,
     time: Res<Time<Real>>,
     mut wait: Local<f32>,
@@ -502,7 +590,7 @@ fn strip(
     root: Single<(Entity, &mut Visibility), With<Strip>>,
 ) {
     let (root, mut vis) = root.into_inner();
-    let want = if menus.open || view.open || (waypoints.list.is_empty() && waypoints.guide.is_empty()) { Visibility::Hidden } else { Visibility::Inherited };
+    let want = if menus.open || view.open || !player.ready { Visibility::Hidden } else { Visibility::Inherited };
     if *vis != want {
         *vis = want;
     }
@@ -510,33 +598,45 @@ fn strip(
     if want == Visibility::Hidden || *wait > 0.0 {
         return;
     }
-    // Ten times a second is smooth enough and keeps text layout cheap.
-    *wait = 0.1;
+    // Twenty times a second is smooth enough and keeps text layout cheap.
+    *wait = 0.05;
     commands.entity(root).despawn_related::<Children>();
+    let at = |x: f32, w: f32| Node { position_type: PositionType::Absolute, left: Val::Percent(x * 100.0), width: Val::Px(w), margin: UiRect::left(Val::Px(-w / 2.0)), flex_direction: FlexDirection::Column, align_items: AlignItems::Center, ..default() };
     commands.entity(root).with_children(|s| {
-        let gold = Color::srgb(1.0, 0.82, 0.25);
-        let guide = Color::srgb(0.45, 0.9, 1.0);
-        for (w, color) in waypoints.list.iter().map(|w| (w, gold)).chain(waypoints.guide.iter().map(|w| (w, guide))) {
+        // Ticks every 15 degrees, the compass points over them.
+        for i in 0..24 {
+            let a = i as f32 * 15.0f32.to_radians();
+            let Some(x) = on_compass(heading(cam.yaw, Vec2::new(a.sin(), -a.cos()))) else { continue };
+            let mut n = at(x, 2.0);
+            n.top = Val::Px(if i % 3 == 0 { 18.0 } else { 20.0 });
+            n.height = Val::Px(if i % 3 == 0 { 8.0 } else { 6.0 });
+            s.spawn((n, BackgroundColor(Color::srgba(0.85, 0.8, 0.65, 0.6))));
+        }
+        for (name, d) in POINTS {
+            let Some(x) = on_compass(heading(cam.yaw, d)) else { continue };
+            let (size, color) = if name.len() == 1 { (sizes::BODY, if name == "N" { colors::BAD } else { colors::TEXT }) } else { (sizes::TINY, colors::MUTED) };
+            let mut n = at(x, 40.0);
+            n.top = Val::Px(-2.0);
+            s.spawn((n, children![text(name, size, color)]));
+        }
+        // Markers: yours, then the guide's.
+        for w in waypoints.list.iter().chain(&waypoints.guide) {
             let to = Vec3::from_array(w.pos);
-            let a = bearing(player.pos, cam.yaw, to);
-            if a.abs() > STRIP_ANGLE {
-                continue;
-            }
-            let x = 50.0 + a / STRIP_ANGLE * 50.0;
+            let Some(x) = on_compass(bearing(player.pos, cam.yaw, to)) else { continue };
             let d = Vec2::new(to.x - player.pos.x, to.z - player.pos.z).length();
-            s.spawn(Node {
-                position_type: PositionType::Absolute,
-                left: Val::Percent(x),
-                width: Val::Px(200.0),
-                margin: UiRect::left(Val::Px(-100.0)),
-                flex_direction: FlexDirection::Column, align_items: AlignItems::Center,
-                ..default()
-            })
-            .with_children(|m| {
-                m.spawn((Node { width: Val::Px(8.0), height: Val::Px(8.0), border: UiRect::all(Val::Px(1.0)), ..default() }, BackgroundColor(color), BorderColor::all(Color::BLACK)));
-                m.spawn(text(format!("{} {:.0}m", w.name, d), sizes::SMALL, colors::TEXT));
+            let mut n = at(x, 160.0);
+            n.top = Val::Px(6.0);
+            n.row_gap = Val::Px(8.0);
+            s.spawn(n).with_children(|m| {
+                m.spawn(icon_node(w.icon, 12.0));
+                m.spawn(text(format!("{} {:.0}m", w.name, d), sizes::TINY, colors::TEXT));
             });
         }
+        // Where you look.
+        let mut n = at(0.5, 2.0);
+        n.top = Val::Px(-6.0);
+        n.height = Val::Px(8.0);
+        s.spawn((n, BackgroundColor(colors::GOLD)));
     });
 }
 
@@ -608,6 +708,23 @@ mod tests {
         assert!(bearing(Vec3::ZERO, 0.0, Vec3::new(0.0, 0.0, -10.0)).abs() < 0.01);
         assert!(bearing(Vec3::ZERO, 0.0, Vec3::new(10.0, 0.0, -10.0)) > 0.0);
         assert!(bearing(Vec3::ZERO, 0.0, Vec3::new(-10.0, 0.0, -10.0)) < 0.0);
+    }
+
+    #[test]
+    fn the_compass_bar_shows_what_is_ahead() {
+        // Looking north (yaw 0): N in the middle, E to the right, W to the left, S out of view.
+        let at = |d: Vec2| on_compass(heading(0.0, d));
+        assert_eq!(at(POINTS[0].1), Some(0.5));
+        assert!(at(Vec2::new(1.0, -1.0)).unwrap() > 0.7);
+        assert!(at(Vec2::new(-1.0, -1.0)).unwrap() < 0.3);
+        assert_eq!(at(Vec2::new(0.0, 1.0)), None, "behind you");
+        assert_eq!(at(Vec2::new(1.0, 0.0)), Some(1.0), "east at the right edge");
+    }
+
+    #[test]
+    fn old_waypoints_load_as_pins() {
+        let w: Waypoints = ron::from_str("(list: [(name: \"Camp\", pos: (1.0, 2.0, 3.0))], next: 1)").unwrap();
+        assert_eq!(w.list[0].icon, Icon::Pin);
     }
 
     #[test]

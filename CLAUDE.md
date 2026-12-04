@@ -548,7 +548,9 @@ This is not a Minecraft clone: original names, art, creatures and systems only.
 - Map and waypoints: `game::map`. M opens a top-down map 2048 blocks across (`map::paint`, pure, on the
   `AsyncComputeTaskPool`; biome colour shaded by height, blue water, dark void), repainted when opened over 512 blocks
   from where it was painted. Red mark = you, gold = waypoints. On the map: click adds a waypoint, Space marks where you
-  stand, right click removes one. Waypoints within 60° of where you look show along the top of the screen with distance.
+  stand, right click removes one (on Bram's map a click on a dungeon's X marks it). A compass bar (`map::compass`, under the
+  weather dial) shows N/NE/E... and ticks for 90° either side of where you look, plus an icon and distance for every marker
+  ahead: `map::Icon` Pin (gold, yours), Dungeon (red), Guide (cyan, the guide's marks), Region (green, journey).
   Saved to `waypoints.ron`. `BLOCKGAME_MAP=1` opens it for screenshots.
 - Farming: `game::farming` + `assets/data/crops.ron` (stages = plant blocks, `days` per stage, `wet` speed-up with water
   within 4 blocks). Seeds are block items for stage 0 (`barley_seeds` from tall grass, `tuber_eye` from ferns); `interact`

@@ -178,7 +178,7 @@ fn guide(
     st.look = LOOK_EVERY;
     let mut marks = Vec::new();
     if let Some(p) = step.place.as_ref().and_then(|name| places.0.get(name)) {
-        marks.push(Waypoint { name: step.title.clone(), pos: p.to_array() });
+        marks.push(Waypoint { name: step.title.clone(), pos: p.to_array(), icon: crate::map::Icon::Guide });
     }
     for m in &step.marks {
         if rules::have(&m.until.0, count) >= m.until.1 {
@@ -190,7 +190,7 @@ fn guide(
             nearest(player.pos, ids.iter().flat_map(|id| world.find_blocks(lo, hi, *id)))
         });
         if let Some(p) = found {
-            marks.push(Waypoint { name: m.name.clone(), pos: [p.x as f32 + 0.5, p.y as f32, p.z as f32 + 0.5] });
+            marks.push(Waypoint { name: m.name.clone(), pos: [p.x as f32 + 0.5, p.y as f32, p.z as f32 + 0.5], icon: crate::map::Icon::Guide });
         }
     }
     if waypoints.guide != marks {
