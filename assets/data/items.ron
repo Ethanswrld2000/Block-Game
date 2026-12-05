@@ -79,6 +79,7 @@
         (name: "wooden_door", title: "Wooden Door", kind: Block("wooden_door"), mass: 3.0),
         (name: "glass", title: "Glass", kind: Block("glass"), mass: 1.0),
         (name: "window", title: "Window", kind: Block("window"), mass: 1.2),
+        (name: "waystone", title: "Waystone", kind: Block("waystone"), mass: 8.0, stack: 8),
         (name: "mushroom_stem", title: "Mushroom Stem", kind: Block("mushroom_stem"), mass: 0.8),
         (name: "mushroom_cap", title: "Mushroom Cap", kind: Block("mushroom_cap"), mass: 0.6),
         // Machines, built at the machination table and set down in the world (machines.ron).
