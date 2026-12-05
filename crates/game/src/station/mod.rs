@@ -474,7 +474,7 @@ pub struct StationAim(pub Option<(StationKind, f32)>, pub Option<Station>);
 
 /// Everything spawned for the stations, rebuilt when they change.
 #[derive(Component)]
-struct StationModels;
+pub(crate) struct StationModels;
 
 #[derive(Component)]
 struct StationLabel;
@@ -1062,7 +1062,7 @@ fn show_label(
                 k if board::board_name(k).is_some() => (k.title().to_string(), "Right click to work it with your hands".into()),
                 StationKind::PersonalStorage | StationKind::StoneFridge => (st.kind.title().to_string(), "Right click to open".into()),
                 StationKind::Telescope => (st.kind.title().to_string(), "Right click to look through it on a clear night".into()),
-                StationKind::MapTable => (st.kind.title().to_string(), "Right click to read Bram's map of the island".into()),
+                StationKind::MapTable => (st.kind.title().to_string(), "Right click to look over Bram's map of the island".into()),
                 StationKind::Golem => {
                     let what = if urns.has("golem_hands") { "Right click: follow / stay · crouch + right click: its pack" } else { "Right click: follow / stay" };
                     (st.kind.title().to_string(), what.into())

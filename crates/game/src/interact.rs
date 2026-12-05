@@ -21,7 +21,7 @@
 use bevy::input::mouse::AccumulatedMouseScroll;
 use bevy::prelude::*;
 use bevy::window::{CursorGrabMode, CursorOptions, PrimaryWindow};
-use voxel::raycast::raycast;
+use voxel::raycast::raycast_boxes;
 use voxel::{fell, BlockId, BlockPos, ChunkPos, Side};
 
 use crate::blocks::Blocks;
@@ -453,11 +453,12 @@ fn find_target(
     let dir = cam.forward().as_vec3().to_array();
     let reach = if *mode == MoveMode::Fly { FLY_REACH } else { REACH };
     // Aim through air, water and puddles; stop at anything solid, or a torch.
-    target.hit = raycast(origin, dir, reach, |p| {
-        world.block(p).is_some_and(|b| {
-            let d = blocks.registry.get(b);
-            d.solid || (d.shape != voxel::Shape::Cube && !d.translucent)
-        })
+    // Twigs, pebbles and low layers are only hit where they're drawn.
+    target.hit = raycast_boxes(origin, dir, reach, |p| {
+        let b = world.block(p)?;
+        let d = blocks.registry.get(b);
+        (d.solid || (d.shape != voxel::Shape::Cube && !d.translucent))
+            .then(|| crate::chunk_mesh::hit_box(&blocks.registry, d, p).unwrap_or(voxel::raycast::FULL))
     });
 }
 
@@ -1046,23 +1047,51 @@ pub fn sword(anim: &mut HandAnim, input: SwordInput, wield: Wield, health: &mut 
     }
 }
 
-fn draw_target(target: Res<Target>, mining: Res<Mining>, menus: Res<crate::camera::Menus>, mut gizmos: Gizmos) {
-    if let Some(hit) = target.hit.filter(|_| !menus.open) {
-        let p = hit.block;
-        let center = Vec3::new(p.x as f32 + 0.5, p.y as f32 + 0.5, p.z as f32 + 0.5);
-        gizmos.cube(Transform::from_translation(center).with_scale(Vec3::splat(1.003)), Color::srgba(0.05, 0.05, 0.05, 0.9));
-        // Cracks close in as the block is mined: a shrinking square on each face,
-        // drawn just outside the surface so it shows over the block.
-        if mining.block == Some(p) && mining.progress > 0.0 {
-            let s = 1.0 - mining.progress.min(1.0) * 0.9;
-            let color = Color::srgba(0.9, 0.85, 0.7, 0.8);
-            for normal in [Dir3::X, Dir3::NEG_X, Dir3::Y, Dir3::NEG_Y, Dir3::Z, Dir3::NEG_Z] {
-                let at = center + *normal * 0.505;
-                let turn = Quat::from_rotation_arc(Vec3::Z, *normal);
-                gizmos.rect(Isometry3d::new(at, turn), Vec2::splat(s), color);
-            }
+fn draw_target(
+    target: Res<Target>,
+    mining: Res<Mining>,
+    menus: Res<crate::camera::Menus>,
+    world: Res<World>,
+    blocks: Res<Blocks>,
+    mut gizmos: Gizmos,
+) {
+    let Some(hit) = target.hit.filter(|_| !menus.open) else { return };
+    let p = hit.block;
+    let Some(b) = world.block(p) else { return };
+    let def = blocks.registry.get(b);
+    // The outline follows what you aim at: a twig, a pebble, a dug-down layer.
+    let [lo, hi] = crate::chunk_mesh::hit_box(&blocks.registry, def, p).unwrap_or(voxel::raycast::FULL);
+    let corner = Vec3::new(p.x as f32, p.y as f32, p.z as f32);
+    let (lo, hi) = (corner + Vec3::from(lo), corner + Vec3::from(hi));
+    let center = (lo + hi) / 2.0;
+    gizmos.cube(Transform::from_translation(center).with_scale(hi - lo + Vec3::splat(0.006)), Color::srgba(0.05, 0.05, 0.05, 0.9));
+    // Cracks close in as the block is mined: a shrinking square on each face,
+    // drawn just outside the surface so it shows over the block. Not on blocks
+    // whose mining shows by itself (chipped stone and ore, a wedge cut in a
+    // trunk, soil dug down a layer at a time).
+    if mining.block == Some(p) && mining.progress > 0.0 && !shows_mining(&blocks.registry, b) {
+        let s = 1.0 - mining.progress.min(1.0) * 0.9;
+        let color = Color::srgba(0.9, 0.85, 0.7, 0.8);
+        for normal in [Dir3::X, Dir3::NEG_X, Dir3::Y, Dir3::NEG_Y, Dir3::Z, Dir3::NEG_Z] {
+            let at = center + *normal * 0.505;
+            let turn = Quat::from_rotation_arc(Vec3::Z, *normal);
+            gizmos.rect(Isometry3d::new(at, turn), Vec2::splat(s), color);
         }
     }
+}
+
+/// Whether mining `b` shows on the block itself: stone and ore chip, trunks
+/// take a wedge, soil (dirt, sand, mud...) goes down in layers. Leaves and
+/// lying logs keep the cracks.
+fn shows_mining(reg: &voxel::BlockRegistry, b: BlockId) -> bool {
+    let d = reg.get(b);
+    let base = reg.base(b);
+    d.chip.is_some()
+        || d.notch.is_some()
+        || d.material == "soil"
+        || d.dig_to.is_some()
+        || reg.chipped(base, voxel::Face::PosY, 1).is_some()
+        || reg.notched(base, Side::North, 1).is_some()
 }
 
 #[cfg(test)]

@@ -131,6 +131,53 @@ pub fn crosses(g: &WorldGen, center: Vec2) -> Vec<Cross> {
     out
 }
 
+/// Ink for the marks drawn on the map.
+pub const RED: [u8; 4] = [196, 28, 22, 255];
+pub const INK: [u8; 4] = [24, 18, 12, 255];
+
+/// Where world point `at` (x, z) falls on the picture, in pixels.
+pub fn to_pixel(center: Vec2, at: Vec2) -> Vec2 {
+    (at - center + Vec2::splat(SPAN / 2.0)) / STEP as f32
+}
+
+fn put(data: &mut [u8], x: i32, y: i32, c: [u8; 4]) {
+    if x < 0 || y < 0 || x >= PIXELS as i32 || y >= PIXELS as i32 {
+        return;
+    }
+    let i = ((y as u32 * PIXELS + x as u32) * 4) as usize;
+    data[i..i + 4].copy_from_slice(&c);
+}
+
+/// A red X (arms `r` pixels) with a dark edge, centred on pixel `p`.
+pub fn stamp_cross(data: &mut [u8], p: Vec2, r: i32) {
+    let (cx, cy) = (p.x.floor() as i32, p.y.floor() as i32);
+    for (edge, c) in [(1, INK), (0, RED)] {
+        for d in -r..=r {
+            for o in -edge..=edge {
+                for (dx, dy) in [(d + o, d), (d, d + o), (d + o, -d), (d, -d + o)] {
+                    put(data, cx + dx, cy + dy, c);
+                }
+            }
+        }
+    }
+}
+
+/// A round dot of `r` pixels with a dark edge.
+pub fn stamp_dot(data: &mut [u8], p: Vec2, r: f32, c: [u8; 4]) {
+    let (cx, cy) = (p.x.floor() as i32, p.y.floor() as i32);
+    let n = r.ceil() as i32 + 1;
+    for dy in -n..=n {
+        for dx in -n..=n {
+            let d = ((dx * dx + dy * dy) as f32).sqrt();
+            if d <= r {
+                put(data, cx + dx, cy + dy, c);
+            } else if d <= r + 1.0 {
+                put(data, cx + dx, cy + dy, INK);
+            }
+        }
+    }
+}
+
 /// Story flag that puts story dungeon n on Bram's map (`map_reveal:2`, set by Messler's map cutscene).
 pub const REVEAL_FLAG: &str = "map_reveal:";
 
@@ -150,6 +197,20 @@ pub fn shows(c: &Cross, revealed: &[u8]) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn marks_are_drawn_where_they_belong() {
+        let center = Vec2::new(40.0, -20.0);
+        let mut data = vec![0u8; (PIXELS * PIXELS * 4) as usize];
+        let at = to_pixel(center, center);
+        assert_eq!(at, Vec2::splat(PIXELS as f32 / 2.0));
+        stamp_cross(&mut data, at, 4);
+        let i = ((at.y as u32 * PIXELS + at.x as u32) * 4) as usize;
+        assert_eq!(&data[i..i + 4], &RED);
+        // Off the edge does nothing (and doesn't panic).
+        stamp_cross(&mut data, Vec2::new(-3.0, 1.0), 4);
+        stamp_dot(&mut data, Vec2::new(PIXELS as f32 + 1.0, 5.0), 3.0, RED);
+    }
 
     #[test]
     fn only_the_gate_until_messler_shows_the_next() {

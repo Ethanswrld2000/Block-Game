@@ -268,6 +268,17 @@ impl Floor {
         self.rooms.iter().position(|r| r.inner.contains(b[0], b[1], b[2]) || r.inner.contains(b[0], b[1] + 1, b[2]))
     }
 
+    /// A point (feet) is in `room` at least one step in from its walls (a
+    /// step past the doorway). Only x and z shrink: `inner` starts at the
+    /// floor the feet stand on, so shrinking y too would leave out anyone
+    /// standing (only a jump counted).
+    pub fn well_inside(&self, room: usize, p: [f32; 3]) -> bool {
+        let Some(r) = self.rooms.get(room) else { return false };
+        let b = p.map(|v| v.floor() as i32);
+        let i = &r.inner;
+        (i.min[0] + 1..=i.max[0] - 1).contains(&b[0]) && (i.min[2] + 1..=i.max[2] - 1).contains(&b[2]) && (i.min[1]..=i.max[1]).contains(&b[1])
+    }
+
     /// A point (feet) is somewhere inside the floor's open space.
     pub fn inside(&self, p: [f32; 3]) -> bool {
         let b = p.map(|v| v.floor() as i32);
@@ -1292,6 +1303,19 @@ mod tests {
         }
         for w in 0..3 {
             assert!(rooms[w + 1] > rooms[w] && foes[w + 1] > foes[w], "{rooms:?} {foes:?}");
+        }
+    }
+
+    #[test]
+    fn standing_in_a_room_counts_as_well_inside() {
+        let d = test_delves();
+        let f = floor(&d, &plan(1, 1, 2));
+        for (i, r) in f.rooms.iter().enumerate() {
+            let mid = r.middle();
+            // Standing on the floor in the middle (this used to need a jump).
+            assert!(f.well_inside(i, [mid[0] as f32 + 0.5, f.floor_y as f32, mid[2] as f32 + 0.5]), "room {i}");
+            // In the doorway's step by the wall: not yet.
+            assert!(!f.well_inside(i, [r.inner.min[0] as f32 + 0.5, f.floor_y as f32, mid[2] as f32 + 0.5]), "room {i}");
         }
     }
 

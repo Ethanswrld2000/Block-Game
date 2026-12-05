@@ -9,9 +9,20 @@ pub struct RayHit {
     pub before: BlockPos,
 }
 
+/// A whole cell, as a box within it.
+pub const FULL: [[f32; 3]; 2] = [[0.0; 3], [1.0; 3]];
+
 /// Step through blocks from `origin` along `dir` up to `max_dist`, returning the
 /// first block for which `is_solid` is true.
 pub fn raycast(origin: [f32; 3], dir: [f32; 3], max_dist: f32, mut is_solid: impl FnMut(BlockPos) -> bool) -> Option<RayHit> {
+    raycast_boxes(origin, dir, max_dist, |p| is_solid(p).then_some(FULL))
+}
+
+/// Like `raycast`, but each block gives the box (`lo`, `hi` within its cell,
+/// 0..1) the ray has to pass through to hit it: a pebble, a twig or a low
+/// layer is only hit where it is drawn. `before` is the cell beyond the face
+/// the ray came in through.
+pub fn raycast_boxes(origin: [f32; 3], dir: [f32; 3], max_dist: f32, mut shape: impl FnMut(BlockPos) -> Option<[[f32; 3]; 2]>) -> Option<RayHit> {
     let len = (dir[0] * dir[0] + dir[1] * dir[1] + dir[2] * dir[2]).sqrt();
     if len == 0.0 {
         return None;
@@ -36,8 +47,22 @@ pub fn raycast(origin: [f32; 3], dir: [f32; 3], max_dist: f32, mut is_solid: imp
     let mut t = 0.0;
     while t <= max_dist {
         let pos = BlockPos::new(cell[0], cell[1], cell[2]);
-        if is_solid(pos) {
-            return Some(RayHit { block: pos, before: BlockPos::new(prev[0], prev[1], prev[2]) });
+        if let Some(b) = shape(pos) {
+            if b == FULL {
+                return Some(RayHit { block: pos, before: BlockPos::new(prev[0], prev[1], prev[2]) });
+            }
+            if let Some(normal) = enter_box(origin, d, max_dist, cell, b) {
+                let before = match normal {
+                    Some((i, s)) => {
+                        let mut c = cell;
+                        c[i] += s;
+                        c
+                    }
+                    // Starting inside the box: the cell the ray came from.
+                    None => prev,
+                };
+                return Some(RayHit { block: pos, before: BlockPos::new(before[0], before[1], before[2]) });
+            }
         }
         prev = cell;
         let i = if t_max[0] < t_max[1] {
@@ -52,6 +77,35 @@ pub fn raycast(origin: [f32; 3], dir: [f32; 3], max_dist: f32, mut is_solid: imp
         t_max[i] += t_delta[i];
     }
     None
+}
+
+/// Where the ray (unit `d`) meets box `b` in `cell`: `Some(None)` if it starts
+/// inside, `Some(Some((axis, sign)))` for the face it comes in through, `None` if
+/// it misses or the box is further than `max_dist`.
+fn enter_box(origin: [f32; 3], d: [f32; 3], max_dist: f32, cell: [i32; 3], b: [[f32; 3]; 2]) -> Option<Option<(usize, i32)>> {
+    let (mut near, mut far) = (f32::NEG_INFINITY, f32::INFINITY);
+    let mut face = None;
+    for i in 0..3 {
+        let lo = cell[i] as f32 + b[0][i];
+        let hi = cell[i] as f32 + b[1][i];
+        if d[i] == 0.0 {
+            if origin[i] < lo || origin[i] > hi {
+                return None;
+            }
+            continue;
+        }
+        let (t0, t1) = ((lo - origin[i]) / d[i], (hi - origin[i]) / d[i]);
+        let (t0, t1) = if t0 < t1 { (t0, t1) } else { (t1, t0) };
+        if t0 > near {
+            near = t0;
+            face = Some((i, if d[i] > 0.0 { -1 } else { 1 }));
+        }
+        far = far.min(t1);
+    }
+    if near > far || far < 0.0 || near > max_dist {
+        return None;
+    }
+    Some(if near < 0.0 { None } else { face })
 }
 
 #[cfg(test)]
@@ -72,5 +126,26 @@ mod tests {
         assert_eq!(hit.block.x, 3);
         assert_eq!(hit.before.x, 2);
         assert!(raycast([0.5, 0.5, 0.5], [1.0, 0.0, 0.0], 2.0, wall).is_none());
+    }
+
+    #[test]
+    fn low_box_is_hit_on_its_top_and_missed_above_it() {
+        let layer = |p: BlockPos| (p == BlockPos::new(2, 0, 0)).then_some([[0.0; 3], [1.0, 0.25, 1.0]]);
+        // Level, through the empty upper part of the cell: missed.
+        assert!(raycast_boxes([0.5, 0.5, 0.5], [1.0, 0.0, 0.0], 10.0, layer).is_none());
+        // Down onto it: hit on the top, placing goes in the cell above.
+        let hit = raycast_boxes([2.5, 3.0, 0.5], [0.0, -1.0, 0.0], 10.0, layer).unwrap();
+        assert_eq!(hit.block, BlockPos::new(2, 0, 0));
+        assert_eq!(hit.before, BlockPos::new(2, 1, 0));
+        // Low from the side: hit on the side face.
+        let hit = raycast_boxes([0.5, 0.1, 0.5], [1.0, 0.0, 0.0], 10.0, layer).unwrap();
+        assert_eq!(hit.before, BlockPos::new(1, 0, 0));
+    }
+
+    #[test]
+    fn small_box_only_where_it_is() {
+        let pebble = |p: BlockPos| (p == BlockPos::new(0, 0, 3)).then_some([[0.4, 0.0, 0.4], [0.6, 0.1, 0.6]]);
+        assert!(raycast_boxes([0.1, 0.05, 0.5], [0.0, 0.0, 1.0], 10.0, pebble).is_none());
+        assert!(raycast_boxes([0.5, 0.05, 0.5], [0.0, 0.0, 1.0], 10.0, pebble).is_some());
     }
 }

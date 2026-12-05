@@ -9,6 +9,7 @@
 //! noise (scaled down), the same climate and biomes, and the same underside.
 
 use crate::util::{hash2, smoothstep, unit};
+use crate::delve::{POCKET, POCKET_HALF};
 use crate::{WorldGen, SEA_LEVEL};
 
 /// Radius of the main island in blocks (before the coastline wobble).
@@ -130,6 +131,11 @@ fn outer_in_cell(wg: &WorldGen, cx: i32, cz: i32) -> Option<Outer> {
     // Keep clear of the main island.
     let (dx, dz) = ((x - wg.center.0) as f32, (z - wg.center.1) as f32);
     if (dx * dx + dz * dz).sqrt() < MAIN_RADIUS * (1.0 + COAST_WOBBLE) + radius * 1.3 + OUTER_GAP {
+        return None;
+    }
+    // None in the dungeon pocket's columns, which are built from its floors.
+    let reach = POCKET_HALF + (radius * 1.3) as i32;
+    if (x - POCKET[0]).abs() <= reach && (z - POCKET[2]).abs() <= reach {
         return None;
     }
     Some(Outer { x, z, y: -140 + (j(37) * 380.0) as i32, radius, salt: j(47) * 9000.0 })
