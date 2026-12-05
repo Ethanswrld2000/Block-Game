@@ -778,6 +778,11 @@ This is not a Minecraft clone: original names, art, creatures and systems only.
   gale is rough, not fast, and a turning wind never sweeps the pattern. Wakes: `game::wakes` (`Wakes`, pure) drops a ring every
   0.35 blocks you move in water (a splash going in, a small one treading), the last 24 go to the translucent material's
   `wakes` uniform (108) and `wake_slope` draws them as spreading rings. Reflections/glints unchanged.
+- Waystones: `game::waystone`. Block/item `waystone` (glowing stone, tiles `waystone`, `waystone_top`), made in pairs at the
+  iron anvil (2 raw iron + 1 deepstone shard). Each one set down is remembered with the island it stands on
+  (`waystone::island_name`: Main / Outer / Sky / Aunt's island), saved to `waystones.ron`; breaking it removes it. Right click
+  one (`UseWaystone` from `interact`): a list of the other stones, nearest first, with island, distance and direction;
+  click one and you come out on top of it (waits for the ground to load). Esc or Close shuts the list.
 - Next: see `docs/GAMEPLAY_LOOP.md`.
 
 ## Testing without a screen
