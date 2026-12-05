@@ -158,6 +158,11 @@ impl Spirit {
         self.form == Form::Spirit
     }
 
+    /// The cast is under way (or held for the warp): your usual arms are put away.
+    pub fn hides_hands(&self) -> bool {
+        self.form == Form::Casting || self.hold
+    }
+
     /// How far the cast is from body (0) to spirit (1).
     fn change(&self) -> f32 {
         match self.form {
@@ -416,7 +421,7 @@ fn hide_for_cast(
     mut roots: Query<(Entity, &mut Visibility), (With<Node>, Without<ChildOf>, Without<CastUi>)>,
     mut hands: Query<&mut Visibility, (With<crate::hands::HandRoot>, Without<Node>)>,
 ) {
-    let on = spirit.form == Form::Casting || spirit.hold;
+    let on = spirit.hides_hands();
     if on && spirit.hidden.is_empty() {
         for (e, mut v) in &mut roots {
             if *v != Visibility::Hidden {

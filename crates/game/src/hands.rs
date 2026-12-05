@@ -225,10 +225,14 @@ pub(crate) fn pose_hands(
     guard: Res<crate::combat::Guard>,
     grab: Res<crate::station::grab::Grab>,
     chest: Res<crate::chest_lid::ChestOpen>,
+    (playing, talk, spirit, warp): (Res<crate::cutscene::Playing>, Res<crate::npc::talk::Talk>, Res<crate::dungeon::spirit::Spirit>, Res<crate::delve::warp::Warp>),
     mut frozen: Local<Option<Option<f32>>>,
     mut roots: Query<(&HandRoot, &mut Transform, &mut Visibility)>,
 ) {
     let walking = *mode == MoveMode::Walk;
+    // Cutscenes, talks, the spirit cast and the dungeon warp put your arms
+    // away (the cast shows its own two hands).
+    let away = playing.active() || talk.active() || talk.scene.is_some() || spirit.hides_hands() || warp.busy();
     let frozen = *frozen.get_or_insert_with(frozen_swing);
     for (root, mut tf, mut vis) in &mut roots {
         let hand = root.0;
@@ -236,7 +240,7 @@ pub(crate) fn pose_hands(
         // comes up while it holds something.
         // Both come up to hold an urn (`station::grab`).
         let held = grab.blend();
-        let shown = !view.pulled && (hand == Hand::Right || off.0.is_some() || held > 0.001);
+        let shown = !away && !view.pulled && (hand == Hand::Right || off.0.is_some() || held > 0.001);
         let want = if shown { Visibility::Inherited } else { Visibility::Hidden };
         if *vis != want {
             *vis = want;
