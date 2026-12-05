@@ -1,4 +1,5 @@
-//! Water that flows (pure rules; `game::cover` runs them on the world).
+//! Water that flows (pure rules). Off for now: nothing runs `pass` (it could
+//! spread without end); kept, with its tests, for when it comes back.
 //!
 //! Every cell holds 0..=8 eighths of water: air (and a plant or pebble, which
 //! water washes away) is 0, `puddle_<n>` is n, a `water` block is 8 (a full
@@ -20,6 +21,8 @@
 //! Only cells near a change are looked at (`Flow::next`): a lake only starts
 //! to leak when a block next to it changes. Water that falls out of the loaded
 //! world (or below the world floor) is gone.
+
+#![allow(dead_code)]
 
 use std::collections::{HashMap, HashSet};
 use voxel::{BlockId, BlockPos, BlockRegistry, Shape};
