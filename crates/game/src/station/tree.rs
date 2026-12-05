@@ -192,10 +192,10 @@ pub(super) fn tree_keys(
     if tree.open.is_none() {
         return;
     }
-    if keys.just_pressed(KeyCode::Escape) || keys.just_pressed(KeyCode::Tab) {
+    if keys.just_pressed(KeyCode::Escape) || keys.just_pressed(crate::controls::key(crate::controls::Action::Inventory)) {
         // Used up here, so the pause menu or the inventory don't open too.
         keys.clear_just_pressed(KeyCode::Escape);
-        keys.clear_just_pressed(KeyCode::Tab);
+        keys.clear_just_pressed(crate::controls::key(crate::controls::Action::Inventory));
         tree.open = None;
         tree.at = None;
         tree.dirty = true;

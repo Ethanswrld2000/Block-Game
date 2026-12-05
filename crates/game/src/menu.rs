@@ -175,6 +175,7 @@ enum MenuButton {
     Continue,
     New,
     Load,
+    Settings,
     Quit,
     Create,
     Back,
@@ -221,7 +222,7 @@ fn spawn_title(mut commands: Commands, mut menu: ResMut<Menu>) {
         ))
         .with_children(|root| {
             root.spawn((Node { flex_direction: FlexDirection::Column, align_items: AlignItems::Center, ..default() },)).with_children(|t| {
-                t.spawn(crate::theme::text("BLOCK GAME", sizes::HUGE * 1.5, colors::HEADING));
+                t.spawn(crate::theme::text("LEGACY", sizes::HUGE * 1.5, colors::HEADING));
                 t.spawn(crate::theme::text("The Great Swamp", sizes::LABEL, colors::MUTED));
             });
             root.spawn((
@@ -289,6 +290,7 @@ fn refresh(mut commands: Commands, theme: Res<Theme>, mut menu: ResMut<Menu>, ro
             if !menu.worlds.is_empty() {
                 p.spawn(button(theme, MenuButton::Load, "Load world", 300.0));
             }
+            p.spawn(button(theme, MenuButton::Settings, "Settings", 300.0));
             p.spawn(button(theme, MenuButton::Quit, "Quit", 300.0));
         }
         Page::New => {
@@ -408,7 +410,12 @@ fn hover_and_click(
     mut commands: Commands,
     mut next: ResMut<NextState<Screen>>,
     mut exit: MessageWriter<AppExit>,
+    mut settings: ResMut<crate::settings::PauseMenu>,
 ) {
+    // The settings panel is over the menu.
+    if settings.open {
+        return;
+    }
     let p = window.physical_cursor_position();
     let mut clicked = None;
     for (b, node, tf, vis, mut img) in &mut buttons {
@@ -449,6 +456,7 @@ fn hover_and_click(
         Some(MenuButton::Back) => menu.go(Page::Main),
         Some(MenuButton::Create) => create(&mut menu, &mut commands, &mut next),
         Some(MenuButton::Field(f)) => menu.focus = f,
+        Some(MenuButton::Settings) => settings.open_from_title(),
         Some(MenuButton::Quit) => {
             exit.write(AppExit::Success);
         }
