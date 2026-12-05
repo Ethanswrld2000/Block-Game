@@ -653,7 +653,12 @@ This is not a Minecraft clone: original names, art, creatures and systems only.
   step `Stand(mark, target)` puts you on the ground at a mark; while the camera is away from your eyes your body shows
   facing the target and the first-person arms hide (`cutscene::Playing::staged`). `G_maptable` stands you across the
   table from Bram, films over your shoulder, then orbits the two of you once.
-  A proper home = a closed room with a door in its walls and a torch (any light) inside
+  Main quest after day one (same guide.ron; Bram stops walking with you once the `gate` step is done,
+  `guide::rules::day_one`): free Messler in the Rotting Gate, back to camp where `M_maptable` has Messler tell you
+  to build a house (at least 5 by 5 inside and 3 high, a door, a torch; materials "for later"), the carpentry bench,
+  a wooden door, a torch, then `house` (`Goal::Home`). The journal shows only the step under way ("Main quest: ...",
+  step n of N), then the clues; finished steps aren't listed.
+  A proper home = a closed room at least `guide::rules::HOME_MIN` (5 x 3 high x 5) inside, with a door in its walls and a torch (any light) inside
   (`guide::home_missing`; C01b, Bram explaining it, is unused for now). Doors come from the carpentry bench (6 planks +
   2 sticks) and door frame.
 - Early game (Ethan's flow): no house before the Carpentry Urn (Rotting Gate depth 1). Logs, standing or felled, drop
