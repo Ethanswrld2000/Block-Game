@@ -100,9 +100,16 @@ pub struct Rig {
     act_t: f32,
     queued: bool,
     act_w: Spring,
+    /// Lying asleep, 0..1 (eased): laid on its back, eyes shut (`npc::routine`).
+    sleep: Spring,
 }
 
 impl Rig {
+    /// Lie down asleep (or get up), eased like a sleeping NPC (your body in the sleep cinematic).
+    pub fn lie(&mut self, asleep: bool, dt: f32) {
+        self.sleep.step(if asleep { 1.0 } else { 0.0 }, 0.5, dt);
+    }
+
     /// Where its eyes are in the world, from the head joint as last drawn
     /// (so size, species, sitting and nodding all count).
     pub fn eyes(&self, globals: &Query<&GlobalTransform>) -> Option<Vec3> {
@@ -411,6 +418,7 @@ pub fn build(c: &mut Commands, meshes: &mut Assets<Mesh>, materials: &mut Assets
         act_t: 0.0,
         queued: false,
         act_w: Spring::new(1.0),
+        sleep: Spring::new(0.0),
     };
     (root, rig)
 }
@@ -606,10 +614,16 @@ fn animate(real: Res<Time<Real>>, game: Res<Time>, book: Res<NpcBook>, cam: Sing
         let d = eye - head_at;
         let near = npc.talking || d.length() < 10.0;
         let yaw = rig.yaw.x;
-        let focus = near.then(|| {
-            let flat = Vec2::new(d.x, d.z).length();
-            [motion::wrap(super::yaw_of(d) - yaw), d.y.atan2(flat)]
-        });
+        rig.sleep.step(if npc.asleep { 1.0 } else { 0.0 }, 0.5, dt);
+        let focus = if npc.asleep {
+            // Head resting straight.
+            Some([0.0, 0.0])
+        } else {
+            near.then(|| {
+                let flat = Vec2::new(d.x, d.z).length();
+                [motion::wrap(super::yaw_of(d) - yaw), d.y.atan2(flat)]
+            })
+        };
         let blank = book.kinds.get(npc.kind).is_some_and(|k| k.looks.blank);
         let drive_with = Drive {
             yaw: npc.yaw,
@@ -631,6 +645,9 @@ fn animate(real: Res<Time<Real>>, game: Res<Time>, book: Res<NpcBook>, cam: Sing
     }
 }
 
+/// How far a sleeping body is lifted (body depth plus the bedroll), blocks.
+const LIE_LIFT: f32 = 0.26;
+
 /// Move one body for a frame (real-time `dt`): turn, walk, stance, gaze,
 /// arms, face.
 pub fn drive(tf: &mut Transform, rig: &mut Rig, parts: &mut Parts, dt: f32, d: &Drive) {
@@ -639,6 +656,11 @@ pub fn drive(tf: &mut Transform, rig: &mut Rig, parts: &mut Parts, dt: f32, d: &
     // Turn the whole body towards where it faces.
     let yaw = rig.yaw.step_angle(d.yaw, d.turn, dt);
     tf.rotation = Quat::from_rotation_y(yaw);
+    // Asleep: laid back about the feet, head along +z, face up (four-legged bodies stay on their feet).
+    let lie = if rig.frame.quad { 0.0 } else { rig.sleep.x.clamp(0.0, 1.0) };
+    if lie > 0.001 {
+        tf.rotation *= Quat::from_rotation_x(lie * std::f32::consts::FRAC_PI_2);
+    }
 
     // Walking: pace eases in and out; the stride advances with the distance
     // covered, one stride per `motion::stride`, so the feet don't slide.
@@ -703,6 +725,8 @@ pub fn drive(tf: &mut Transform, rig: &mut Rig, parts: &mut Parts, dt: f32, d: &
         set!(rig.hips, |t| {
             t.translation.y = f.hip_y + pose.bob;
             t.translation.x = pose.shift;
+            // Lying down: lifted off the ground by the body's depth (and the bedroll).
+            t.translation.z = -LIE_LIFT * lie;
             t.rotation = Quat::from_rotation_z(pose.roll);
         });
         for i in 0..2 {
@@ -734,7 +758,7 @@ pub fn drive(tf: &mut Transform, rig: &mut Rig, parts: &mut Parts, dt: f32, d: &
         set!(e, |t| t.translation = p);
     }
     // Lids: also half-lower when looking down.
-    let lid = (look.blink + (-look.pupil[1]).max(0.0) * 0.25).clamp(0.0, 1.0);
+    let lid = (look.blink + (-look.pupil[1]).max(0.0) * 0.25).clamp(0.0, 1.0).max(rig.sleep.x.clamp(0.0, 1.0));
     for e in rig.lids {
         if let Ok((mut t, mut v)) = parts.get_mut(e) {
             t.scale.y = lid.max(0.02);

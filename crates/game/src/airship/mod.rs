@@ -217,9 +217,9 @@ fn steer(
     let mut c = Controls::default();
     if !menus.open && !menus.still && !body.frozen {
         let axis = |plus: bool, minus: bool| (plus as i32 - minus as i32) as f32;
-        c.ahead = axis(keys.pressed(KeyCode::KeyW), keys.pressed(KeyCode::KeyS));
-        c.turn = axis(keys.pressed(KeyCode::KeyA), keys.pressed(KeyCode::KeyD));
-        c.lift = axis(keys.pressed(KeyCode::Space), keys.pressed(KeyCode::ControlLeft) || keys.pressed(KeyCode::KeyC));
+        c.ahead = axis(keys.pressed(crate::controls::key(crate::controls::Action::Forward)), keys.pressed(crate::controls::key(crate::controls::Action::Back)));
+        c.turn = axis(keys.pressed(crate::controls::key(crate::controls::Action::Left)), keys.pressed(crate::controls::key(crate::controls::Action::Right)));
+        c.lift = axis(keys.pressed(crate::controls::key(crate::controls::Action::Jump)), keys.pressed(crate::controls::key(crate::controls::Action::Crouch)));
     }
     let dt = time.delta_secs().min(0.1);
     let ship = &mut ships.ships[i];
@@ -257,8 +257,8 @@ fn walk_deck(
     };
     if !menus.open && !menus.still && !body.frozen {
         let axis = |plus: bool, minus: bool| (plus as i32 - minus as i32) as f32;
-        let fwd = axis(keys.pressed(KeyCode::KeyW), keys.pressed(KeyCode::KeyS));
-        let side = axis(keys.pressed(KeyCode::KeyD), keys.pressed(KeyCode::KeyA));
+        let fwd = axis(keys.pressed(crate::controls::key(crate::controls::Action::Forward)), keys.pressed(crate::controls::key(crate::controls::Action::Back)));
+        let side = axis(keys.pressed(crate::controls::key(crate::controls::Action::Right)), keys.pressed(crate::controls::key(crate::controls::Action::Left)));
         // Where you look, in the ship's frame.
         let yaw = cam.yaw - ship.yaw;
         let (f, r) = (Vec3::new(-yaw.sin(), 0.0, -yaw.cos()), Vec3::new(yaw.cos(), 0.0, -yaw.sin()));
@@ -316,7 +316,7 @@ fn board(
     }
     // At the helm: E lets go and you stand on deck behind it.
     if let Some(i) = ships.aboard {
-        if keys.just_pressed(KeyCode::KeyE) {
+        if keys.just_pressed(crate::controls::key(crate::controls::Action::Use)) {
             ships.aboard = None;
             flight::moor(&mut ships.ships[i]);
             ships.deck = Some((i, on_deck(HELM)));
@@ -330,7 +330,7 @@ fn board(
             ships.deck = None;
             ships.aboard = Some(i);
             toast.write(Toast("At the helm: W / S ahead and astern, A / D turn, Space rise, Ctrl sink. E lets go".into()));
-        } else if keys.just_pressed(KeyCode::KeyE) {
+        } else if keys.just_pressed(crate::controls::key(crate::controls::Action::Use)) {
             ships.deck = None;
             player.pos = ships.ships[i].to_world(over_rail(local));
             player.vel = Vec3::ZERO;
@@ -352,7 +352,7 @@ fn board(
     if player.crouching && wielded.0.is_none() {
         return;
     }
-    if mouse.just_pressed(MouseButton::Right) || keys.just_pressed(KeyCode::KeyE) {
+    if mouse.just_pressed(MouseButton::Right) || keys.just_pressed(crate::controls::key(crate::controls::Action::Use)) {
         *mode = MoveMode::Walk;
         // Onto the deck where you climb aboard.
         let ship = ships.ships[i];

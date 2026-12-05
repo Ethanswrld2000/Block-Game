@@ -150,9 +150,10 @@ fn prisoners(
         }
     }
     let (Some(floor), Some(run)) = (floor, run) else { return };
-    for (who, chain, at_floor, found, boss_room) in [("liora", 2, 2, "liora_found", false), ("messler", 1, 2, "messler_found", true)] {
+    // Messler waits on the Rotting Gate's last floor (its only one), in the boss room.
+    for (who, chain, at_floor, found, boss_room) in [("liora", 2, Some(2), "liora_found", false), ("messler", 1, None, "messler_found", true)] {
         let Some(kind) = npc_book.kinds.iter().position(|k| k.dialogue == who) else { continue };
-        if run.chain != Some(chain) || run.floor != at_floor || (boss_room && !run.boss_down) {
+        if run.chain != Some(chain) || run.floor != at_floor.unwrap_or(run.floors) || (boss_room && !run.boss_down) {
             continue;
         }
         if story.flags.contains(found) || npcs.iter().any(|(_, n)| n.kind == kind && n.post != Some(PRISON_POST)) {
@@ -179,23 +180,16 @@ pub fn prison_spot(floor: &worldgen::Floor, boss_room: bool) -> Option<[f32; 3]>
 
 // ---- The journal ----
 
-/// The guide's journal entries (title, text): each step done ("(done)", no text), then
-/// the one under way. Empty until the guide starts.
-pub fn guide_entries(data: &crate::guide::rules::GuideData, flags: &BTreeSet<String>) -> Vec<(String, String)> {
+/// The main quest's journal entry (title, text): only the step under way, with how far
+/// along the quest it is. Finished steps aren't listed. None before the opening and once
+/// every step is done.
+pub fn quest_entry(data: &crate::guide::rules::GuideData, flags: &BTreeSet<String>) -> Option<(String, String)> {
     use crate::guide::rules;
-    if !flags.contains(rules::ON) {
-        return Vec::new();
+    if !flags.contains(rules::ON) || flags.contains(rules::DONE) {
+        return None;
     }
-    let mut out = Vec::new();
-    for s in &data.steps {
-        if flags.contains(&rules::flag(&s.id)) {
-            out.push((format!("{} (done)", s.title), String::new()));
-        } else {
-            out.push((s.title.clone(), s.text.clone()));
-            break;
-        }
-    }
-    out
+    let (i, s) = rules::current(data, flags)?;
+    Some((format!("Main quest: {}", s.title), format!("{}\n\nStep {} of {}", s.text, i + 1, data.steps.len())))
 }
 
 /// J opens the journal: the clues found so far, in a `crate::book` you page through.
@@ -254,7 +248,7 @@ fn journal(
     let combo = keys.any_pressed([KeyCode::ControlLeft, KeyCode::ControlRight, KeyCode::SuperLeft, KeyCode::SuperRight]);
     let auto = !*forced && std::env::var_os("BLOCKGAME_JOURNAL").is_some();
     *forced = true;
-    let toggle = auto || (keys.just_pressed(KeyCode::KeyJ) && !combo);
+    let toggle = auto || (keys.just_pressed(crate::controls::key(crate::controls::Action::Journal)) && !combo);
     if j.open && (toggle || keys.just_pressed(KeyCode::Escape)) {
         j.open = false;
         menus.open = false;
@@ -279,14 +273,16 @@ fn journal(
     // `BLOCKGAME_JOURNAL=all` shows every clue (screenshots).
     let all: Vec<String> = if std::env::var("BLOCKGAME_JOURNAL").is_ok_and(|v| v == "all") { data.0.clues.keys().cloned().collect() } else { story.clues.clone() };
     let mut clues: Vec<(String, String)> = all.iter().map(|id| data.0.clues.get(id).map_or((id.clone(), String::new()), |c| (c.title.clone(), c.text.clone()))).collect();
-    // The guide's steps come first: the ones done, ticked off, then the one under way.
-    let guide_steps = guide_entries(&guide.0, &story.flags);
-    let progress = guide_steps.len();
-    clues.splice(0..0, guide_steps);
+    // The main quest's step under way comes first, then the clues.
+    let quest = quest_entry(&guide.0, &story.flags);
+    let progress = crate::guide::rules::current(&guide.0, &story.flags).map_or(usize::MAX, |(i, _)| i);
+    if let Some(q) = quest {
+        clues.insert(0, q);
+    }
     let costs: Vec<usize> = clues.iter().map(|(t, b)| 80 + t.len() + b.len()).collect();
     let pages = crate::book::paginate(&costs, JOURNAL_PAGE);
     book.set_pages(pages.len().max(1));
-    let written = all.len() + progress * 1000;
+    let written = all.len() + progress.wrapping_mul(1000);
     if j.shown != written {
         // Newly opened, a clue found or a step done: open at the last page written.
         j.shown = written;
@@ -382,18 +378,19 @@ mod tests {
     }
 
     #[test]
-    fn the_journal_walks_through_the_guide_one_step_at_a_time() {
+    fn the_journal_shows_only_the_main_quest_step_under_way() {
         let data = crate::guide::rules::load(include_str!("../../../../assets/data/guide.ron")).unwrap();
         let mut flags = BTreeSet::new();
-        assert!(guide_entries(&data, &flags).is_empty(), "nothing before the opening");
+        assert!(quest_entry(&data, &flags).is_none(), "nothing before the opening");
         flags.insert("guide_on".to_string());
-        let e = guide_entries(&data, &flags);
-        assert_eq!(e.len(), 1);
-        assert_eq!(e[0].0, data.steps[0].title);
+        let (title, body) = quest_entry(&data, &flags).unwrap();
+        assert_eq!(title, format!("Main quest: {}", data.steps[0].title));
+        assert!(body.ends_with(&format!("Step 1 of {}", data.steps.len())));
         flags.insert(crate::guide::rules::flag(&data.steps[0].id));
-        let e = guide_entries(&data, &flags);
-        assert_eq!(e.len(), 2);
-        assert!(e[0].0.ends_with("(done)") && e[1].0 == data.steps[1].title && !e[1].1.is_empty());
+        let (title, _) = quest_entry(&data, &flags).unwrap();
+        assert_eq!(title, format!("Main quest: {}", data.steps[1].title), "done steps aren't listed");
+        flags.insert("guide_done".to_string());
+        assert!(quest_entry(&data, &flags).is_none());
     }
 
     #[test]
@@ -409,6 +406,11 @@ mod tests {
             assert!(matches!(f.rooms[r].kind, worldgen::RoomType::Fight | worldgen::RoomType::Ambush));
             let boss = prison_spot(&f, true).unwrap();
             assert_eq!(f.room_at(boss), Some(f.boss_room));
+            // The Rotting Gate: one floor, Messler in its boss room.
+            let gate = worldgen::delve::floor(&d, &worldgen::FloorPlan { seed: 7, dungeon: 1, theme: 0, run, floor: 1, floors: d.chain[0].floors, chain: true, done: false });
+            assert!(gate.plan.last() && gate.stair.is_none());
+            let cell = prison_spot(&gate, true).expect("a spot in the boss room");
+            assert_eq!(gate.room_at(cell), Some(gate.boss_room));
         }
     }
 

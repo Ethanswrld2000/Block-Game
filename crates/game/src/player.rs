@@ -209,7 +209,7 @@ impl Player {
 }
 
 fn toggle_mode(keys: Res<ButtonInput<KeyCode>>, mut mode: ResMut<MoveMode>, mut player: ResMut<Player>) {
-    if keys.just_pressed(KeyCode::KeyF) {
+    if keys.just_pressed(crate::controls::key(crate::controls::Action::Fly)) {
         *mode = match *mode {
             MoveMode::Walk => MoveMode::Fly,
             MoveMode::Fly => MoveMode::Walk,
@@ -327,7 +327,9 @@ fn walk(
     };
 
     // Crouch (and stand back up only if there's room).
-    let want_crouch = keys.pressed(KeyCode::ControlLeft) || keys.pressed(KeyCode::KeyC);
+    let crouch = crate::controls::key(crate::controls::Action::Crouch);
+    // C crouches too while Ctrl is the crouch key.
+    let want_crouch = keys.pressed(crouch) || (crouch == KeyCode::ControlLeft && keys.pressed(KeyCode::KeyC));
     if want_crouch {
         p.crouching = true;
     } else if p.crouching && !hits(&world, &blocks, p.pos, HEIGHT, water) {
@@ -341,12 +343,12 @@ fn walk(
     let forward = Vec3::new(-sy, 0.0, -cy);
     let right = Vec3::new(cy, 0.0, -sy);
     let mut wish = Vec3::ZERO;
-    if keys.pressed(KeyCode::KeyW) { wish += forward; }
-    if keys.pressed(KeyCode::KeyS) { wish -= forward; }
-    if keys.pressed(KeyCode::KeyD) { wish += right; }
-    if keys.pressed(KeyCode::KeyA) { wish -= right; }
+    if keys.pressed(crate::controls::key(crate::controls::Action::Forward)) { wish += forward; }
+    if keys.pressed(crate::controls::key(crate::controls::Action::Back)) { wish -= forward; }
+    if keys.pressed(crate::controls::key(crate::controls::Action::Right)) { wish += right; }
+    if keys.pressed(crate::controls::key(crate::controls::Action::Left)) { wish -= right; }
     let wish = wish.normalize_or_zero();
-    p.sprinting = keys.pressed(KeyCode::ShiftLeft) && keys.pressed(KeyCode::KeyW) && !p.crouching;
+    p.sprinting = keys.pressed(crate::controls::key(crate::controls::Action::Sprint)) && keys.pressed(crate::controls::key(crate::controls::Action::Forward)) && !p.crouching;
     let speed = if p.in_water {
         SWIM
     } else if p.crouching {
@@ -374,7 +376,7 @@ fn walk(
     p.vel.z = new.y;
 
     // Vertical.
-    let jump = keys.pressed(KeyCode::Space);
+    let jump = keys.pressed(crate::controls::key(crate::controls::Action::Jump));
     if p.in_water {
         // Float, sink slowly, swim up with Space.
         p.vel.y -= GRAVITY * 0.25 * dt;

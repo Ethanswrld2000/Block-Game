@@ -10,7 +10,6 @@ use super::health::{Layer, MAX, MORTAL_AT};
 use super::exposure::{Exposure, Scale};
 use super::vitals::{self, CAPACITY, HEAVY_ABOVE, LIGHT_BELOW};
 use super::{Survival, Toast};
-use crate::player::Player;
 use crate::theme::{self, colors, sizes, Theme};
 
 pub struct SurvivalHudPlugin;
@@ -115,9 +114,6 @@ const TEMP_LINES: usize = 14;
 
 #[derive(Component)]
 struct ToastText;
-
-#[derive(Component)]
-struct CampText;
 
 #[derive(Component)]
 struct Dizzy;
@@ -326,10 +322,6 @@ fn spawn(mut commands: Commands, theme: Res<Theme>, rules: Res<Exposure>, top_ri
         })
         .insert(hud_panel(theme))
         .with_children(|col| {
-            col.spawn(Node { column_gap: Val::Px(8.0), align_items: AlignItems::Center, width: Val::Percent(100.0), ..default() }).with_children(|row| {
-                row.spawn(theme.icon("icon_camp"));
-                row.spawn((CampText, text("", sizes::SMALL, colors::MUTED)));
-            });
             col.spawn(Node { column_gap: Val::Px(8.0), align_items: AlignItems::Center, ..default() }).with_children(|row| {
                 row.spawn(theme.icon("icon_food"));
                 row.spawn(bar_back(theme, METER_W)).with_children(|b| {
@@ -419,7 +411,7 @@ fn spawn(mut commands: Commands, theme: Res<Theme>, rules: Res<Exposure>, top_ri
             });
         });
 
-    commands.spawn((SleepFade, full_screen(Color::srgba(0.0, 0.0, 0.0, 0.0)), GlobalZIndex(5)));
+    commands.spawn((SleepFade, full_screen(Color::srgba(0.0, 0.0, 0.0, 0.0)), GlobalZIndex(5), crate::npc::talk::KeepShown));
     commands
         .spawn((
             DeathScreen,
@@ -567,12 +559,9 @@ fn temp_icon(theme: Res<Theme>, s: Res<Survival>, rules: Res<Exposure>, mut show
 fn update_meters(
     s: Res<Survival>,
     rules: Res<Exposure>,
-    camp: Res<Camp>,
-    player: Res<Player>,
     mut fills: Query<&mut Node, (With<FoodFill>, Without<Marker>)>,
     mut markers: Query<(&Marker, &mut Node, &mut BackgroundColor), Without<FoodFill>>,
-    mut texts: Query<(&GaugeText, &mut Text, &mut TextColor), Without<CampText>>,
-    mut camp_text: Query<&mut Text, (With<CampText>, Without<GaugeText>)>,
+    mut texts: Query<(&GaugeText, &mut Text, &mut TextColor)>,
 ) {
     let v = &s.vitals;
     for mut node in &mut fills {
@@ -622,22 +611,6 @@ fn update_meters(
         }
         if color.0 != c {
             color.0 = c;
-        }
-    }
-    if let Ok(mut t) = camp_text.single_mut() {
-        let s2 = match camp.bedroll {
-            None => "B: make camp".to_string(),
-            Some(b) => {
-                let d = b.center().distance(player.pos);
-                if camp.near(player.pos) {
-                    "At camp: Z sleep, B pack up".to_string()
-                } else {
-                    format!("Camp {d:.0} blocks away")
-                }
-            }
-        };
-        if t.0 != s2 {
-            t.0 = s2;
         }
     }
 }

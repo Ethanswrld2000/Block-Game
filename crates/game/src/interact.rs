@@ -271,9 +271,6 @@ impl Hands {
     }
 }
 
-/// Key that draws the weapon and puts it away.
-pub const DRAW_KEY: KeyCode = KeyCode::KeyR;
-
 #[derive(Resource, Default)]
 pub struct Target {
     pub hit: Option<voxel::raycast::RayHit>,
@@ -397,7 +394,7 @@ fn choose_items(
         return;
     }
     // R draws the weapon from the weapon slot, and puts it away again.
-    if keys.just_pressed(DRAW_KEY) && (hands.drawn || inv.weapon.is_some()) {
+    if keys.just_pressed(crate::controls::key(crate::controls::Action::DrawWeapon)) && (hands.drawn || inv.weapon.is_some()) {
         hands.drawn = !hands.drawn;
         sound.write(crate::sound::PlaySound::new(if hands.drawn { "ui_draw" } else { "ui_sheathe" }));
     }
@@ -632,7 +629,7 @@ fn use_hands(
     (wielded, off): (Res<Wielded>, Res<OffHand>),
     items: Res<Items>,
     mut inv: ResMut<Inventory>,
-    (mut mined, mut blows, mut chops, mut open_chest, mut placed, mut strikes, mut toast, mut shrine_use): (
+    (mut mined, mut blows, mut chops, mut open_chest, mut placed, mut strikes, mut toast, mut shrine_use, mut waystone_use): (
         MessageWriter<Mined>,
         MessageWriter<Blow>,
         MessageWriter<crate::chop::Chop>,
@@ -641,6 +638,7 @@ fn use_hands(
         MessageWriter<Strike>,
         MessageWriter<crate::survival::Toast>,
         MessageWriter<crate::shrine::UseShrine>,
+        MessageWriter<crate::waystone::UseWaystone>,
     ),
     (aimed, cam, perks, station, edges, ship, guard, mut swung, generator, mut survival): (
         Res<Aimed>,
@@ -654,7 +652,7 @@ fn use_hands(
         Option<Res<crate::world::Generator>>,
         ResMut<crate::survival::Survival>,
     ),
-    (blocks, boons, mut ore_chunks): (Res<Blocks>, Res<crate::delve::boons::Boons>, MessageWriter<OreChunk>),
+    (blocks, boons, mut ore_chunks, bed): (Res<Blocks>, Res<crate::delve::boons::Boons>, MessageWriter<OreChunk>, Res<crate::survival::camp::BedAim>),
     mode: Res<MoveMode>,
     player: Res<Player>,
     body: Res<crate::player::Body>,
@@ -735,7 +733,10 @@ fn use_hands(
 
     // A station nearer than the block you aim at takes right clicks (`station`).
     // So does an airship (`airship` boards it).
-    let at_station = station.0.is_some_and(|(_, d)| block_dist.is_none_or(|b| d < b)) || ship.0.is_some_and(|(_, d)| block_dist.is_none_or(|b| d < b));
+    // So does a laid-out bedroll or tent (`camp`: sleep, pack up).
+    let at_station = station.0.is_some_and(|(_, d)| block_dist.is_none_or(|b| d < b))
+        || ship.0.is_some_and(|(_, d)| block_dist.is_none_or(|b| d < b))
+        || bed.0.is_some_and(|(_, d)| block_dist.is_none_or(|b| d < b));
 
     // Right click on a chest: your hand pushes the lid up and it opens (`chest_lid`), whatever you hold.
     let chest = blocks.registry.id("chest");
@@ -758,6 +759,17 @@ fn use_hands(
         && blocks.registry.id("sky_shrine") == Some(b)
     {
         shrine_use.write(crate::shrine::UseShrine(hit.block));
+        return;
+    }
+
+    // Right click on a waystone: the list of the others opens (`waystone`).
+    if mouse.just_pressed(MouseButton::Right)
+        && !at_station
+        && let Some(hit) = target.hit
+        && let Some(b) = world.block(hit.block)
+        && blocks.registry.id(crate::waystone::BLOCK) == Some(blocks.registry.base(b))
+    {
+        waystone_use.write(crate::waystone::UseWaystone(hit.block));
         return;
     }
 

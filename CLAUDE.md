@@ -1,4 +1,4 @@
-# Block Game
+# Legacy (repo: block-game)
 
 An original voxel survival game in Rust on Bevy 0.20. Starting area: the Great Swamp.
 The full research and phase plan lives in the Claude Doc "Block Game: Research and Build Plan".
@@ -71,7 +71,7 @@ This is not a Minecraft clone: original names, art, creatures and systems only.
 - Phase 6 (survival): done. `game::survival`: pure rules in `health` (four layers, entry layers,
   mortal rule, healing cap, bleeding), `vitals` (food, air, warmth, weight; `Vitals::tick(Env)`),
   `food` (`assets/data/food_tiers.ron`; foods are `Food(tier, satiety)` in items.ron, items have
-  `mass`), `camp` (bedroll B, sleep Z, respawn), `hud`. `player::Body` carries speed/fall/dizzy/frozen
+  `mass`), `camp` (bedroll, sleep, respawn; see "Sleeping" below), `hud`. `player::Body` carries speed/fall/dizzy/frozen
   from survival into movement; `player::DamageCause` picks the entry layer. Weather kinds have
   `chill` and `air`. Player state saves to `player.ron` (not in screenshot runs).
   `BLOCKGAME_VITALS=damage,fatigue,blood,injuries[,food,air,warmth]` sets bars for screenshots.
@@ -102,8 +102,10 @@ This is not a Minecraft clone: original names, art, creatures and systems only.
   kills, crafting, `places` finds and the first sky island; K opens the tree on the inventory's Abilities tab (`progress::ui`);
   saved to `progress.ron`), `player::Body.levitate/feather`, `game::sound` (placeholder oggs from
   `tools/gen_placeholder_sounds.py`, material sounds in `assets/data/sounds.ron`, loops follow
-  weather/levitation; no night loop, Ethan asked for it removed), `game::settings` (Esc pause menu, `saves/settings.ron` shared by all
-  worlds: view distance, mouse, FOV, volume, ambience, clouds on/off, debug overlay),
+  weather/levitation; no night loop, Ethan asked for it removed), `game::settings` (Esc pause menu or the title screen's Settings, `saves/settings.ron` shared by all
+  worlds; tabs Graphics (preset Low/Medium/High/Ultra, view distance, FOV, anti-aliasing off/FXAA/MSAA 4x/SMAA, shadows,
+  bloom, clouds), Sound, Controls (mouse speed, rebindable keys: gameplay code asks `controls::key(Action::..)`, never a
+  fixed `KeyCode`, for those actions), Game (°F/°C, debug overlay)),
   `game::bench` (`BLOCKGAME_BENCH=60` flies a fixed route with vsync off and logs frame times;
   `BLOCKGAME_NO_CLOUDS=1`, `BLOCKGAME_VSYNC=1`).
 - Creature skins: `creatures.ron` kinds name `skin: "x"` (or `skins: [...]`, one picked per
@@ -127,7 +129,7 @@ This is not a Minecraft clone: original names, art, creatures and systems only.
   framed window (the 20x10 grid, plus a side panel with Crafting / Clothes / Chest tabs), item tooltips by the cursor, crafting list sorted makeable-first and scrolled with
   the wheel; hotbar shows block pictures. Clouds went back to blocky meshes, now three layers
   (`clouds::LAYERS`: low rain deck y 200, middle y 236, high wisps y 300) whose cover follows
-  `Conditions.clouds`. `BLOCKGAME_PAUSE=1` (or `=settings`) opens the pause menu for screenshots.
+  `Conditions.clouds`. `BLOCKGAME_PAUSE=1` (or `=settings[:graphics|sound|controls|game]`) opens the pause menu for screenshots; `BLOCKGAME_MENU=settings[:tab]` opens it over the title screen.
 - Item sprites: done. `game::item_art` (`ItemArt`: every item's sprite from the three sheets in
   `assets/textures/icons/`, picked by kind: Tool -> weapons, Block -> blocks, else items; 20 px per
   cell; `image(id)` for UI, `model(id)` extrudes opaque pixels into a mesh once the PNGs load).
@@ -228,12 +230,12 @@ This is not a Minecraft clone: original names, art, creatures and systems only.
   those laid out (`-` skips a slot; the bench must stand, see above).
 - Chopping: an axe blow (`swing: Chop`) that lands on a log sends `chop::Chop`, which shakes the
   tree through the voxel material's `shake` uniform (`shake_offset` in voxel_vertex.wesl and voxel_prepass.wesl).
-  New characters start with only their clothes (`start_kit.ron`); the bedroll is an item woven by hand (Tab: 6 plant fiber + 2 sticks), B lays it out (and rolls it back into your pockets).
+  New characters start with only their clothes (`start_kit.ron`); the bedroll is an item woven by hand (Tab: 6 plant fiber + 2 sticks), hold it and right click the ground to lay it out (crouch + empty hand right click rolls it back into your pockets).
 - Tool swings: `game::swing` (pure): items have `swing: Jab|Chop|Overhead` in items.ron (axe chops diagonally
   from the upper right, pick comes straight down). A swing is keyframed poses (wind up, strike, bounce, rest);
   mining lands one blow per swing at `Swing::contact` (`interact::Blow`, which plays the dig knock), each worth
   `period / break seconds`, so cracks and sound line up with the moment the tool meets the block.
-- Title screen: `game::menu` (Continue the last-played world, New world with a name and a seed
+- Title screen: `game::menu` (the game is called Legacy: window title and menu; Settings opens the settings panel; Continue the last-played world, New world with a name and a seed
   (numbers as is, words hashed, blank = random), Load world, Quit). Each world is `saves/<folder>/` with
   `world.ron` (name, seed, created, last_played; `save::list_worlds`/`create_world`); `world::WorldSeed`
   replaces the fixed `SEED` (kept for folders without a seed). Nothing of the game runs before a world
@@ -340,7 +342,7 @@ This is not a Minecraft clone: original names, art, creatures and systems only.
 - Dungeons (combat plan steps 4-6, Claude Doc "Block Game: Combat and Dungeon Plan"): one system. Entrances on the island
   are `worldgen::dungeons` (pure): one per 1024-block cell (chance 0.7, 700+ blocks from spawn; theme by hash, 1-4 floors,
   more the further out) plus the five story dungeons placed once per world in order (`search_chain`): 1 the Rotting Gate
-  (arch, rotting bog, 2 floors), 2-4 gatehouses spaced along the way from the Gate to the castle (flooded crypt 3,
+  (arch, rotting bog, 1 floor: kept simple, Messler is freed in its boss room), 2-4 gatehouses spaced along the way from the Gate to the castle (flooded crypt 3,
   root-choked hall 3, collapsed mine 4), 5 the vault in the castle court (frozen vault, 4). `Dungeon` has `id`, `name`,
   `theme`, `floors`, `chain`, `look` (Gatehouse/Arch/Vault), `door` (`inside(p)`), `outside`, `guide`, `veil`, `bounds`;
   `WorldGen::{dungeons_in, dungeon(id), chain_dungeon(n), rotting_gate()}`. Spirit ward: `WorldGen::warded` covers
@@ -585,7 +587,7 @@ This is not a Minecraft clone: original names, art, creatures and systems only.
   `wooden_door` <-> `wooden_door_open` (`interact::door_swap`), with the doors stacked above and below it; it won't shut
   on you.
 - Away camps and twigs: hold a `portable_bedroll` or `portable_tent` and right click the ground to lay it out on a clear
-  2x2 patch (`camp::Away`, `Camp.away`, one at a time, saved in player.ron); Z by it sleeps there (no home-bed extras; a
+  2x2 patch (`camp::Away`, `Camp.away`, one at a time, saved in player.ron); right click it to sleep there (no home-bed extras; a
   tent wakes you warm); inside a pitched tent `find_cover` gives `Cover::Room`; crouch + empty hand right click packs it
   up. Home camp and respawn don't move. Snapped twigs grow back after `farming::regrow::REGROW_DAYS` (2) game days if the
   cell is empty and the trunk still stands (`twigs.ron`).
@@ -634,12 +636,11 @@ This is not a Minecraft clone: original names, art, creatures and systems only.
   `Unship`; your ship is `airship::build_model` with your body at the helm, the court ship `cast::wren::build_ship`);
   marks and targets can follow them (`Ship("ours")`, kept in `Places` as `ship:<name>`). `game::guide`
   (`assets/data/guide.ron`, pure rules in `guide::rules`): day one with Bram, one step at a time (sticks and stones,
-  plant fiber, set up camp (weave the bedroll, B), the camp mat (step id `bed`), rough axe, campfire, raw wood, block
+  plant fiber, set up camp (weave the bedroll, lay it out), the camp mat (step id `bed`), rough axe, campfire, raw wood, block
   crafter, wood slats, sleep the first night (`Goal::Slept`), the Rotting Gate (`place: "gate"` waypoint, goal
   `Flag("met_brindlespheimer")`)), done = story flag `guide:<id>`; C01 ends with Bram handing you the Ancestral Urn and
   leaving until camp is up (then he waits by the urn; `npc::homes`), and some steps open with Bram walking over and
-  saying it (cutscenes `G_fiber`, `G_camp`, `G_bed`, `G_sleep`; simple lines, no choices). While the guide runs, Z won't
-  sleep until the camp mat is done (`rules::bed_missing`). The journal (J) lists the steps first; guide waypoints
+  saying it (cutscenes `G_fiber`, `G_camp`, `G_bed`, `G_sleep`; simple lines, no choices). The journal (J) lists the steps first; guide waypoints
   (`map::Waypoints::guide`, not saved, cyan) point at the nearest matching blocks in the loaded world.
   Bram stays after the opening (no C02 any more): `npc::homes::guiding` keeps him following you while the guide runs
   (`guide_on` and not `guide_done`), then he heads for the ancestral urn. Every guide step after the first has a Bram
@@ -647,7 +648,12 @@ This is not a Minecraft clone: original names, art, creatures and systems only.
   step `Stand(mark, target)` puts you on the ground at a mark; while the camera is away from your eyes your body shows
   facing the target and the first-person arms hide (`cutscene::Playing::staged`). `G_maptable` stands you across the
   table from Bram, films over your shoulder, then orbits the two of you once.
-  A proper home = a closed room with a door in its walls and a torch (any light) inside
+  Main quest after day one (same guide.ron; Bram stops walking with you once the `gate` step is done,
+  `guide::rules::day_one`): free Messler in the Rotting Gate, back to camp where `M_maptable` has Messler tell you
+  to build a house (at least 5 by 5 inside and 3 high, a door, a torch; materials "for later"), the carpentry bench,
+  a wooden door, a torch, then `house` (`Goal::Home`). The journal shows only the step under way ("Main quest: ...",
+  step n of N), then the clues; finished steps aren't listed.
+  A proper home = a closed room at least `guide::rules::HOME_MIN` (5 x 3 high x 5) inside, with a door in its walls and a torch (any light) inside
   (`guide::home_missing`; C01b, Bram explaining it, is unused for now). Doors come from the carpentry bench (6 planks +
   2 sticks) and door frame.
 - Early game (Ethan's flow): no house before the Carpentry Urn (Rotting Gate depth 1). Logs, standing or felled, drop
@@ -769,6 +775,11 @@ This is not a Minecraft clone: original names, art, creatures and systems only.
   turns up 30-45 blocks away and walks over (put there after 60 s if stuck); within `homes::LINK` (10) blocks, and once its
   npcs.ron `home_after` step is done (Bram: `map_table`), it says `join_urn` and moves in (flag `recruited`): its own bedroll by
   the urn, never more than `homes::LEASH` (15) blocks away. The urn's tree says who lives there (`homes::Residents`).
+- Camp routines: `npc::routine`. Residents sleep from 21:30 to 6:00 (staggered a quarter hour per kind, `routine::asleep_at`):
+  they walk to their bedroll and lie on their back, eyes shut (`Npc.asleep`, `body::Rig.sleep`; four-legged bodies just shut
+  their eyes). By day each picks a chore every 20-45 s (`Npc.chore`): tend a station near its urn (stands at it, `Think`), sit by
+  a campfire (`Sit`) or stroll. Barks in lines.ron: `camp_chat` (now and then when you're within 6 blocks, at most one per 90 s)
+  and `goodnight` (turning in near you). Bram while guiding isn't a resident, so it doesn't touch him.
 - Bram's map: guide steps after the rough axe: bring Bram 6 raw wood, then 6 plant fiber (`Goal::Give`: stand by him with it),
   then the ancestral urn's `map_table` step (`StationKind::MapTable`). The map is a real sheet on the table (`map::table`: the
   island picture is its texture, with the X's, waypoints and you drawn in). Right click the table (`map::OpenIslandMap`) and the
@@ -784,6 +795,19 @@ This is not a Minecraft clone: original names, art, creatures and systems only.
   gale is rough, not fast, and a turning wind never sweeps the pattern. Wakes: `game::wakes` (`Wakes`, pure) drops a ring every
   0.35 blocks you move in water (a splash going in, a small one treading), the last 24 go to the translucent material's
   `wakes` uniform (108) and `wake_slope` draws them as spreading rings. Reflections/glints unchanged.
+- Waystones: `game::waystone`. Block/item `waystone` (glowing stone, tiles `waystone`, `waystone_top`), made in pairs at the
+  iron anvil (2 raw iron + 1 deepstone shard). Each one set down is remembered with the island it stands on
+  (`waystone::island_name`: Main / Outer / Sky / Aunt's island), saved to `waystones.ron`; breaking it removes it. Right click
+  one (`UseWaystone` from `interact`): a list of the other stones, nearest first, with island, distance and direction;
+  click one and you come out on top of it (waits for the ground to load). Esc or Close shuts the list.
+- Sleeping: no keys. Hold the bedroll (or portable bedroll / tent) and right click the top of the ground to lay it out;
+  right click a laid-out bed (`camp::BedAim`, which `interact` treats like a station) to sleep once the sun is down
+  (`camp::is_night`) with a campfire within `FIRE_REACH` (or in a closed room); crouch + empty hand right click packs it up.
+  No HUD camp line any more. Sleeping plays `survival::sleep_scene`: your body lies down on the bed (`Rig::lie`, the
+  NPC sleep pose; `avatar` reads `Sleep::body`), then up to 4 timelapse shots while the clock runs to 6:00 (the camp,
+  then places `AROUND` 60 blocks out), each from a spot with a 50-block cube of clear air round the camera
+  (`pick_shots`, pure, from loaded chunks), drifting slowly round what it films, black between shots; then you get up
+  and the camera returns to your eyes. HUD and arms hidden through the talk's bars (`Talk.scene`), `Menus.still` set.
 - Next: see `docs/GAMEPLAY_LOOP.md`.
 
 ## Testing without a screen

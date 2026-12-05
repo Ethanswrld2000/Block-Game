@@ -16,6 +16,7 @@ pub mod health;
 mod hud;
 pub mod shelter;
 pub mod shiver;
+pub mod sleep_scene;
 pub mod vitals;
 
 use bevy::prelude::*;

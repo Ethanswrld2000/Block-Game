@@ -55,11 +55,15 @@ impl Plugin for CutscenePlugin {
             .add_message::<PropCmd>()
             .add_systems(crate::menu::GameStartup, spawn_fade)
             .add_systems(crate::menu::GamePostStartup, load)
-            .add_systems(crate::menu::GameUpdate, (refresh_places, record, begin, direct, props::run, camera, show, apply_edits).chain().after(crate::npc::talk::TalkSet))
+            .add_systems(crate::menu::GameUpdate, (refresh_places, record, begin, direct, props::run, camera, show, apply_edits).chain().in_set(CutsceneSet).after(crate::npc::talk::TalkSet))
             .add_systems(crate::menu::GameUpdate, save_now_and_then)
             .add_systems(Last, save_on_exit.run_if(crate::menu::in_game));
     }
 }
+
+/// The cutscene systems (camera, bars); things that place the camera or the bars themselves run after.
+#[derive(SystemSet, Debug, Clone, PartialEq, Eq, Hash)]
+pub struct CutsceneSet;
 
 const FILE: &str = "story.ron";
 /// Actors further than this from you are placed on their mark; nearer ones walk there.
