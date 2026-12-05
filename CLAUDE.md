@@ -769,6 +769,11 @@ This is not a Minecraft clone: original names, art, creatures and systems only.
   turns up 30-45 blocks away and walks over (put there after 60 s if stuck); within `homes::LINK` (10) blocks, and once its
   npcs.ron `home_after` step is done (Bram: `map_table`), it says `join_urn` and moves in (flag `recruited`): its own bedroll by
   the urn, never more than `homes::LEASH` (15) blocks away. The urn's tree says who lives there (`homes::Residents`).
+- Camp routines: `npc::routine`. Residents sleep from 21:30 to 6:00 (staggered a quarter hour per kind, `routine::asleep_at`):
+  they walk to their bedroll and lie on their back, eyes shut (`Npc.asleep`, `body::Rig.sleep`; four-legged bodies just shut
+  their eyes). By day each picks a chore every 20-45 s (`Npc.chore`): tend a station near its urn (stands at it, `Think`), sit by
+  a campfire (`Sit`) or stroll. Barks in lines.ron: `camp_chat` (now and then when you're within 6 blocks, at most one per 90 s)
+  and `goodnight` (turning in near you). Bram while guiding isn't a resident, so it doesn't touch him.
 - Bram's map: guide steps after the rough axe: bring Bram 6 raw wood, then 6 plant fiber (`Goal::Give`: stand by him with it),
   then the ancestral urn's `map_table` step (`StationKind::MapTable`). The map is a real sheet on the table (`map::table`: the
   island picture is its texture, with the X's, waypoints and you drawn in). Right click the table (`map::OpenIslandMap`) and the
