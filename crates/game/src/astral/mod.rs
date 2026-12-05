@@ -215,7 +215,7 @@ fn start_here(mut trip: Trip, below: Res<Below>, mut spirit: ResMut<Spirit>, mut
             {
                 let b = v.area.isle(v.area.sure_boss.0, v.area.sure_boss.1).expect("the sure boss island");
                 let at = Vec3::from_array(b.spot(0.3, 1.0));
-                let edge = Vec3::from_array(b.spot(std::f32::consts::PI, 1.05));
+                let edge = Vec3::from_array(b.spot(std::f32::consts::PI, 0.7));
                 put_at(&mut trip.player, &mut trip.cam, edge, Some(at));
             }
             return;
