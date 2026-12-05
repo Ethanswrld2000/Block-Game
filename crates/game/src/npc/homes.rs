@@ -34,7 +34,9 @@ impl Plugin for HomesPlugin {
             .add_systems(crate::menu::GamePostStartup, load)
             .add_systems(
                 crate::menu::GameUpdate,
-                (join, leave, arrive, move_in, keep_home, residents, bedrolls).chain().before(super::NpcSet).after(super::talk::TalkSet),
+                // After talks (which run after NpcSet), so not before NpcSet: that made a cycle and
+                // the game panicked on start. NPCs pick up what changed here next frame.
+                (join, leave, arrive, move_in, keep_home, residents, bedrolls).chain().after(super::talk::TalkSet),
             )
             .add_systems(crate::menu::GameUpdate, save_now_and_then)
             .add_systems(Last, save_on_exit.run_if(crate::menu::in_game));
