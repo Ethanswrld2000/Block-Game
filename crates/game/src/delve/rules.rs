@@ -122,6 +122,16 @@ impl Delve {
         first
     }
 
+    /// Mark a dungeon cleared for good (its astral islands' boss fell).
+    /// True the first time.
+    pub fn clear(&mut self, dungeon: u64, floors: u8) -> bool {
+        let r = self.dungeons.entry(dungeon).or_default();
+        let first = !r.done;
+        r.done = true;
+        r.cleared = r.cleared.max(floors);
+        first
+    }
+
     /// The urn a story dungeon's boss drops, the first time only.
     pub fn claim_urn(&mut self, chain: u8) -> Option<&'static str> {
         let urn = urn_for(chain)?;
@@ -209,6 +219,16 @@ pub fn locks(kind: worldgen::RoomType, has_foes: bool, cleared: bool) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn an_astral_boss_clears_its_story_place_once() {
+        let mut d = Delve::default();
+        assert!(d.clear(42, 3));
+        assert!(d.done(42));
+        assert_eq!(d.of(42).cleared, 3);
+        assert!(!d.clear(42, 3), "only the first time counts");
+        assert_eq!(d.chain_cleared(&[(1, 7), (2, 42)]), 2);
+    }
     use worldgen::RoomType;
 
     #[test]

@@ -364,9 +364,9 @@
     ),
     (
         id: "C03",
-        title: "The Rotting Gate",
+        title: "The mossy stones",
         actors: {
-            "brindlespheimer": (from: Place("gate"), offset: (2.0, 0.0, 2.0)),
+            "brindlespheimer": (from: Place("stones"), offset: (0.0, 0.0, 0.0)),
         },
         steps: [
             Face("brindlespheimer", Player),

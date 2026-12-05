@@ -31,7 +31,7 @@ pub mod golem;
 pub mod models;
 pub mod skin;
 pub mod telescope;
-mod tree;
+pub mod tree;
 pub mod urns;
 
 use std::collections::BTreeMap;

@@ -104,7 +104,9 @@ fn fall(
     let Ok(cam) = cam.single() else { return };
     let c = cam.translation;
     let dt = time.delta_secs().min(0.25);
-    let active = if weather.precipitation > 0.02 { (weather.precipitation * DROPS as f32) as usize } else { 0 };
+    // No rain or snow on the astral plane (or down a dungeon).
+    let away = crate::astral::in_astral(c) || crate::delve::in_dungeon(c);
+    let active = if weather.precipitation > 0.02 && !away { (weather.precipitation * DROPS as f32) as usize } else { 0 };
     let w = wind.velocity();
     let wind = Vec3::new(w.x, 0.0, w.y);
     let t = time.elapsed_secs();

@@ -71,7 +71,8 @@ pub(crate) fn place(wg: &WorldGen, pos: ChunkPos, dense: &mut [BlockId]) {
             }
             let col = wg.column(tx, tz);
             let biome = wg.biomes.get(col.biome);
-            if col.land == crate::Land::Void || col.climate.overhang > 0.02 || crate::structures::in_village(&villages, tx, tz) || gates.iter().any(|g| (g[0] - tx).abs() <= 11 && (g[2] - tz).abs() <= 11) {
+            let stones = wg.brindle_stones().is_some_and(|s| (s.center[0] - tx).pow(2) + (s.center[2] - tz).pow(2) <= (crate::STONES_RADIUS + 4).pow(2));
+            if col.land == crate::Land::Void || col.climate.overhang > 0.02 || stones || crate::structures::in_village(&villages, tx, tz) || gates.iter().any(|g| (g[0] - tx).abs() <= 11 && (g[2] - tz).abs() <= 11) {
                 continue;
             }
             let ground = col.height;

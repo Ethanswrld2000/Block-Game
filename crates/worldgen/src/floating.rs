@@ -138,6 +138,11 @@ fn outer_in_cell(wg: &WorldGen, cx: i32, cz: i32) -> Option<Outer> {
     if (x - POCKET[0]).abs() <= reach && (z - POCKET[2]).abs() <= reach {
         return None;
     }
+    // Nor in the astral region (`astral`), built from the area being visited.
+    let reach = crate::astral::ASTRAL_HALF + (radius * 1.3) as i32;
+    if (x - crate::astral::ASTRAL[0]).abs() <= reach && (z - crate::astral::ASTRAL[2]).abs() <= reach {
+        return None;
+    }
     Some(Outer { x, z, y: -140 + (j(37) * 380.0) as i32, radius, salt: j(47) * 9000.0 })
 }
 

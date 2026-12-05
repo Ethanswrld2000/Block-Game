@@ -225,6 +225,10 @@ fn luma(c: Vec3) -> f32 {
 #[allow(clippy::too_many_arguments)]
 /// Ambient light down a dungeon (lux): low, so halls without a sconce need a torch.
 pub const DUNGEON_AMBIENT: f32 = 22.0;
+/// The astral plane's sky (linear): deep violet above, a magenta glow at the horizon, and its haze (start, end).
+pub const ASTRAL_ZENITH: Vec3 = Vec3::new(0.012, 0.004, 0.05);
+pub const ASTRAL_HORIZON: Vec3 = Vec3::new(0.2, 0.05, 0.3);
+pub const ASTRAL_FOG: (f32, f32) = (60.0, 340.0);
 /// Fog down a dungeon: where it starts and where nothing shows through (blocks), and its colour.
 pub const DUNGEON_FOG: (f32, f32) = (5.0, 30.0);
 pub const DUNGEON_FOG_COLOR: Vec3 = Vec3::new(0.012, 0.013, 0.016);
@@ -364,6 +368,38 @@ pub fn update_sky(
         atmos.night = 0.0;
         atmos.dawn = 0.0;
     }
+
+    // Out on the astral plane (`astral`): a realm of its own. No hour or weather,
+    // a deep violet sky full of stars and a glowing magenta horizon, soft
+    // violet light from high above, and a far violet haze.
+    let (zenith, horizon, mid, sun) = match eye.single() {
+        Ok(e) if crate::astral::in_astral(e.translation) => {
+            let (z, h, m) = (ASTRAL_ZENITH, ASTRAL_HORIZON, ASTRAL_HORIZON.lerp(ASTRAL_ZENITH, 0.6));
+            if let Ok((mut light, mut tf)) = sun_q.single_mut() {
+                light.illuminance = 2_800.0;
+                light.color = Color::linear_rgb(0.8, 0.68, 1.0);
+                *tf = Transform::default().looking_to(-Vec3::new(0.25, 1.0, 0.35).normalize(), Vec3::Y);
+            }
+            ambient.color = Color::linear_rgb(0.72, 0.56, 1.0);
+            ambient.brightness = 480.0;
+            clear.0 = Color::linear_rgb(h.x, h.y, h.z);
+            for mut fog in &mut fog_q {
+                fog.color = Color::linear_rgb(h.x, h.y, h.z);
+                fog.directional_light_color = Color::NONE;
+                fog.falloff = FogFalloff::Linear { start: ASTRAL_FOG.0, end: ASTRAL_FOG.1 };
+            }
+            atmos.params.horizon = h.extend(ASTRAL_FOG.0);
+            atmos.params.glow = h.extend(ASTRAL_FOG.1);
+            // The sun is put out of sight, so the stars stay up.
+            let gone = Vec3::new(0.2, -0.95, 0.1).normalize();
+            atmos.params.sun = gone.extend(0.0);
+            atmos.params.mist.w = 0.0;
+            atmos.night = 0.0;
+            atmos.dawn = 0.0;
+            (z, h, m, gone)
+        }
+        _ => (zenith, horizon, mid, sun),
+    };
 
     if let Ok(handle) = dome.single()
         && let Some(mut mat) = materials.get_mut(&handle.0)

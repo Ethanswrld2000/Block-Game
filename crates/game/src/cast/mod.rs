@@ -1,6 +1,6 @@
 //! The cast in the world: who stands where, and what they do for you.
 //!
-//! - Brindlespheimer stands at the Rotting Gate (respawned there, not saved).
+//! - Brindlespheimer stands among his mossy stones (respawned there, not saved).
 //! - Gilm turns up at his hut outside Sporrow, Orrin on the castle tower and the aunt
 //!   outside her cottage on her island above the clouds, once per world (`cast.ron` remembers it; from then on `npc::people` saves them).
 //! - The Star Urn is set on the castle tower once per world.
@@ -35,11 +35,11 @@ impl Plugin for CastPlugin {
 }
 
 const FILE: &str = "cast.ron";
-/// `Npc.post` of Brindlespheimer at the gate (so he isn't saved and is put back there).
+/// `Npc.post` of Brindlespheimer at his stones (so he isn't saved and is put back there).
 pub const GATE_POST: u64 = u64::MAX - 1;
 /// People are put in place when you come this close.
 const NEAR: f32 = 96.0;
-/// Brindlespheimer goes when you are this far from the gate.
+/// Brindlespheimer goes when you are this far from his stones.
 const GONE: f32 = 160.0;
 
 /// Who and what has been put in the world already (once per world). Saved to `cast.ron`.
@@ -69,6 +69,9 @@ fn load(mut commands: Commands, dir: Res<SaveDir>, generator: Option<Res<Generat
     }
     if let Some(k) = g.0.castle() {
         info!("castle at {:?}, tower roof at {:?}", k.center, [k.tower.0, k.roof, k.tower.1]);
+    }
+    if let Some(s) = g.0.brindle_stones() {
+        info!("Brindlespheimer's stones at {:?}", s.center);
     }
     if let Some(a) = g.0.aunt_island() {
         info!("the aunt's island at {:?}, her cottage at {:?}", a.center, a.cottage);
@@ -139,39 +142,34 @@ fn place_cast(
     }
 }
 
-/// Brindlespheimer stands beside whichever dungeon entrance you are nearest.
+/// Brindlespheimer stands among his mossy stones (`worldgen::Stones`), the only
+/// one on the island: put there when you come near, gone when you're far off.
 #[allow(clippy::too_many_arguments)]
 fn keep_brindlespheimer(
     mut commands: Commands,
-    nearby: Res<crate::dungeon::Nearby>,
+    generator: Option<Res<Generator>>,
     book: Res<NpcBook>,
     player: Res<Player>,
     world: Res<World>,
     blocks: Res<crate::blocks::Blocks>,
     npcs: Query<(Entity, &Npc)>,
     mut spawn: MessageWriter<SpawnNpc>,
-    (mut asked, mut at_door): (Local<f32>, Local<Option<u64>>),
+    mut asked: Local<f32>,
     time: Res<Time>,
 ) {
-    // Down on a floor: he waits up top.
-    if worldgen::in_pocket(player.pos.x as i32, player.pos.z as i32) {
+    // Down on a floor or out on the plane: he waits by his stones.
+    let (x, z) = (player.pos.x as i32, player.pos.z as i32);
+    if worldgen::in_pocket(x, z) || worldgen::in_astral(x, z) {
         return;
     }
     let here: Vec<Entity> = npcs.iter().filter(|(_, n)| n.post == Some(GATE_POST)).map(|(e, _)| e).collect();
-    let Some(g) = nearby.nearest(player.pos) else {
+    let Some(stones) = generator.as_ref().and_then(|g| g.0.brindle_stones()) else { return };
+    let stand = Vec3::from_array(stones.stand);
+    let dist = Vec2::new(stand.x - player.pos.x, stand.z - player.pos.z).length();
+    if dist > GONE {
         for e in here {
             commands.entity(e).despawn();
         }
-        return;
-    };
-    let outside = Vec3::from_array(g.outside);
-    let dist = Vec2::new(outside.x - player.pos.x, outside.z - player.pos.z).length();
-    // Too far, or a nearer entrance now: he goes (and turns up at the new one).
-    if dist > GONE || (*at_door != Some(g.id) && !here.is_empty()) {
-        for e in here {
-            commands.entity(e).despawn();
-        }
-        *at_door = None;
         return;
     }
     *asked -= time.delta_secs();
@@ -179,15 +177,12 @@ fn keep_brindlespheimer(
         return;
     }
     let Some(kind) = book.kinds.iter().position(|k| k.dialogue == "brindlespheimer") else { return };
-    // Beside the path, a little off to one side of the door.
-    let out = Vec3::new(g.veil.out.0 as f32, 0.0, g.veil.out.1 as f32);
-    let want = Vec3::from_array(g.guide);
-    let Some(at) = ground_near(&world, &blocks, want + Vec3::Y * 2.0) else { return };
-    let mut npc = Npc::new(kind, yaw_of(out));
+    let Some(at) = ground_near(&world, &blocks, stand + Vec3::Y * 2.0) else { return };
+    // Facing the way you come in.
+    let mut npc = Npc::new(kind, yaw_of(player.pos - at));
     npc.order = Order::Stay;
     npc.post = Some(GATE_POST);
     spawn.write(SpawnNpc { npc, at });
-    *at_door = Some(g.id);
     *asked = 3.0;
 }
 
