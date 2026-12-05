@@ -291,7 +291,7 @@ fn open_close(
     // `BLOCKGAME_MAP=1` opens the map (screenshots; `=island` is Bram's map, see `table`).
     let auto = if *forced { None } else { std::env::var("BLOCKGAME_MAP").ok().filter(|v| v != "island") };
     *forced = true;
-    let toggle = auto.is_some() || keys.just_pressed(KeyCode::KeyM);
+    let toggle = auto.is_some() || keys.just_pressed(crate::controls::key(crate::controls::Action::Map));
     if view.open && (toggle || keys.just_pressed(KeyCode::Escape)) {
         view.open = false;
         menus.open = false;

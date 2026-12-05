@@ -196,7 +196,7 @@ fn bedroll_key(
     mut camp: ResMut<Camp>,
     mut toast: MessageWriter<Toast>,
 ) {
-    if !keys.just_pressed(KeyCode::KeyB) || *mode != MoveMode::Walk || sleep.active() || s.vitals.health.is_dead() {
+    if !keys.just_pressed(crate::controls::key(crate::controls::Action::Bedroll)) || *mode != MoveMode::Walk || sleep.active() || s.vitals.health.is_dead() {
         return;
     }
     let Some(bedroll) = items.id(BEDROLL) else { return };
@@ -256,7 +256,7 @@ fn sleep_key(
     mut sleep: ResMut<Sleep>,
     mut toast: MessageWriter<Toast>,
 ) {
-    if !keys.just_pressed(KeyCode::KeyZ) || *mode != MoveMode::Walk || sleep.active() || s.vitals.health.is_dead() {
+    if !keys.just_pressed(crate::controls::key(crate::controls::Action::Sleep)) || *mode != MoveMode::Walk || sleep.active() || s.vitals.health.is_dead() {
         return;
     }
     let away = camp.near_away(player.pos) && !camp.near(player.pos);
