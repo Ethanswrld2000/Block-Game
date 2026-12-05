@@ -36,7 +36,9 @@ impl Plugin for HomesPlugin {
             .add_systems(crate::menu::GamePostStartup, load)
             .add_systems(
                 crate::menu::GameUpdate,
-                (join, leave, arrive, move_in, keep_home, residents, bedrolls).chain().after(super::talk::TalkSet),
+                (join, leave, arrive, move_in, keep_home, super::routine::plan, super::routine::chat, residents, bedrolls)
+                    .chain()
+                    .after(super::talk::TalkSet),
             )
             .add_systems(crate::menu::GameUpdate, save_now_and_then)
             .add_systems(Last, save_on_exit.run_if(crate::menu::in_game));
@@ -93,7 +95,7 @@ pub enum Join {
     Leave { urn_down: bool },
 }
 
-fn flat(a: Vec3, b: Vec3) -> f32 {
+pub(super) fn flat(a: Vec3, b: Vec3) -> f32 {
     Vec2::new(a.x - b.x, a.z - b.z).length()
 }
 
@@ -146,7 +148,7 @@ pub fn bedroll_spot(urn: Vec3, kind: usize) -> (Vec3, f32) {
 }
 
 /// The urns set down in the world: name -> where.
-fn urns_down(book: &Option<Res<UrnBook>>, stations: &Query<&Station>) -> HashMap<String, Vec3> {
+pub(super) fn urns_down(book: &Option<Res<UrnBook>>, stations: &Query<&Station>) -> HashMap<String, Vec3> {
     let Some(book) = book else { return HashMap::new() };
     stations.iter().filter(|s| s.kind == StationKind::Urn).filter_map(|s| Some((book.0.urns.get(s.urn)?.name.clone(), s.pos))).collect()
 }
