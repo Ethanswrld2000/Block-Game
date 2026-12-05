@@ -239,9 +239,73 @@ fn push_plant(def: &voxel::BlockDef, [x, y, z]: [u32; 3], b: &mut Buffers) {
 
 /// A vine panel, a twig or a pebble in the cell whose low corner is `cell`.
 /// `key` varies the placement a little from block to block.
-fn push_detail(def: &voxel::BlockDef, cell: [f32; 3], key: [u32; 3], b: &mut Buffers) {
+/// A small random number (-0.5..0.5) per cell, picked by `shift` bits of its hash.
+fn jitter(key: [u32; 3]) -> impl Fn(u32) -> f32 {
     let h = key[0].wrapping_mul(73_856_093) ^ key[1].wrapping_mul(19_349_663) ^ key[2].wrapping_mul(83_492_791);
-    let jit = |shift: u32| ((h >> shift) & 0xFF) as f32 / 255.0 - 0.5;
+    move |shift: u32| ((h >> shift) & 0xFF) as f32 / 255.0 - 0.5
+}
+
+/// A twig's stick (`lo`, `hi` within the cell): from the wall it's attached to
+/// towards the middle of the cell, a little above or below half height.
+fn twig_box(def: &voxel::BlockDef, key: [u32; 3]) -> [[f32; 3]; 2] {
+    let jit = jitter(key);
+    let off = def.attach.map_or([0, 0, 0], |a| a.offset());
+    let t = 0.13;
+    let len = 0.5 + jit(0) * 0.1;
+    let y = 0.45 + jit(8) * 0.3;
+    let along = 0.5 + jit(16) * 0.4;
+    let (mut lo, mut hi) = ([0.0; 3], [0.0; 3]);
+    lo[1] = y;
+    hi[1] = y + t;
+    for axis in [0, 2] {
+        if off[axis] != 0 {
+            // From the attached wall inwards.
+            let (a, z) = if off[axis] > 0 { (1.0 - len, 1.0) } else { (0.0, len) };
+            lo[axis] = a;
+            hi[axis] = z;
+        } else {
+            lo[axis] = along - t / 2.0;
+            hi[axis] = along + t / 2.0;
+        }
+    }
+    [lo, hi]
+}
+
+/// A pebble's stone (`lo`, `hi` within the cell), lying on the block below.
+fn pebble_box(key: [u32; 3]) -> [[f32; 3]; 2] {
+    let jit = jitter(key);
+    let (w, d, hgt) = (0.26 + jit(0) * 0.08, 0.2 + jit(8) * 0.08, 0.1 + jit(24) * 0.04);
+    let (cx, cz) = (0.5 + jit(16) * 0.4, 0.5 + jit(20) * 0.4);
+    [[cx - w / 2.0, 0.0, cz - d / 2.0], [cx + w / 2.0, hgt, cz + d / 2.0]]
+}
+
+/// The part of block `def` at `pos` you can aim at and that the outline
+/// follows (`lo`, `hi` within the cell): a twig or pebble as drawn, a layer
+/// as high as it is (with anything poking out of it). `None` = the whole cell.
+pub fn hit_box(registry: &BlockRegistry, def: &voxel::BlockDef, pos: voxel::BlockPos) -> Option<[[f32; 3]; 2]> {
+    let n = voxel::CHUNK_SIZE as i32;
+    // The same key the mesher uses: the cell in its padded chunk.
+    let key = [pos.x.rem_euclid(n) as u32 + 1, pos.y.rem_euclid(n) as u32 + 1, pos.z.rem_euclid(n) as u32 + 1];
+    match def.shape {
+        voxel::Shape::Twig => Some(twig_box(def, key)),
+        voxel::Shape::Pebble => Some(pebble_box(key)),
+        voxel::Shape::Layer if def.level < 8 => {
+            let mut b = [[0.0; 3], [1.0, def.level as f32 / 8.0, 1.0]];
+            if let Some(inner) = def.inside.map(|d| registry.get(d)).filter(|d| d.shape != voxel::Shape::Plant)
+                && let Some([lo, hi]) = hit_box(registry, inner, pos)
+            {
+                for i in 0..3 {
+                    b[0][i] = b[0][i].min(lo[i]);
+                    b[1][i] = b[1][i].max(hi[i]);
+                }
+            }
+            Some(b)
+        }
+        _ => None,
+    }
+}
+
+fn push_detail(def: &voxel::BlockDef, cell: [f32; 3], key: [u32; 3], b: &mut Buffers) {
     let tint = if def.foliage { 1.0 } else { 0.0 };
     let side_tex = def.textures[voxel::Face::PosX as usize] as f32;
     let top_tex = def.textures[voxel::Face::PosY as usize] as f32;
@@ -277,32 +341,12 @@ fn push_detail(def: &voxel::BlockDef, cell: [f32; 3], key: [u32; 3], b: &mut Buf
             b.idx.extend_from_slice(&[start, start + 2, start + 1, start, start + 3, start + 2]);
         }
         voxel::Shape::Twig => {
-            // A stick from the wall towards the middle of the cell, a little
-            // above or below half height.
-            let t = 0.13;
-            let len = 0.5 + jit(0) * 0.1;
-            let y = 0.45 + jit(8) * 0.3;
-            let along = 0.5 + jit(16) * 0.4;
-            let (mut lo, mut hi) = ([0.0; 3], [0.0; 3]);
-            lo[1] = y;
-            hi[1] = y + t;
-            for axis in [0, 2] {
-                if off[axis] != 0 {
-                    // From the attached wall inwards.
-                    let (a, z) = if off[axis] > 0 { (1.0 - len, 1.0) } else { (0.0, len) };
-                    lo[axis] = a;
-                    hi[axis] = z;
-                } else {
-                    lo[axis] = along - t / 2.0;
-                    hi[axis] = along + t / 2.0;
-                }
-            }
+            let [lo, hi] = twig_box(def, key);
             push_box(b, cell, lo, hi, side_tex, tint);
         }
         voxel::Shape::Pebble => {
-            let (w, d, hgt) = (0.26 + jit(0) * 0.08, 0.2 + jit(8) * 0.08, 0.1 + jit(24) * 0.04);
-            let (cx, cz) = (0.5 + jit(16) * 0.4, 0.5 + jit(20) * 0.4);
-            push_box(b, cell, [cx - w / 2.0, 0.0, cz - d / 2.0], [cx + w / 2.0, hgt, cz + d / 2.0], top_tex, tint);
+            let [lo, hi] = pebble_box(key);
+            push_box(b, cell, lo, hi, top_tex, tint);
         }
         _ => {}
     }
