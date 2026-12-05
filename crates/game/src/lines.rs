@@ -190,7 +190,7 @@ mod tests {
     #[test]
     fn lines_load_and_look_up() {
         let lines = load();
-        assert_eq!(lines.get("C02_03").map(|l| l.speaker.as_str()), Some("bram"));
+        assert_eq!(lines.get("C01_07").map(|l| l.speaker.as_str()), Some("bram"));
         assert!(lines.text("C03_07").starts_with("If you"));
         // Not an id: shown as it is.
         assert_eq!(lines.text("Just words."), "Just words.");
@@ -213,10 +213,10 @@ mod tests {
 
     #[test]
     fn a_recording_plays_else_the_babble() {
-        assert_eq!(voice_for("C02_03", |p| p == "voice/C02_03.ogg"), Voice::Recorded("voice/C02_03.ogg".into()));
-        assert_eq!(voice_for("C02_04", |p| p == "voice/C02_03.ogg"), Voice::Babble);
+        assert_eq!(voice_for("C01_07", |p| p == "voice/C01_07.ogg"), Voice::Recorded("voice/C01_07.ogg".into()));
+        assert_eq!(voice_for("C01_08", |p| p == "voice/C01_07.ogg"), Voice::Babble);
         // Nothing is recorded yet.
-        assert_eq!(voice("C02_03"), Voice::Babble);
+        assert_eq!(voice("C01_07"), Voice::Babble);
     }
 
     #[test]

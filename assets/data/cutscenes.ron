@@ -19,7 +19,8 @@
 // CameraMove(mark, target, secs), Walk(actor, mark), Face(actor, target), Wait(secs),
 // Fade(to 0..1, secs), Encounter(id), Flag(name), Clue(name), Give(item, count),
 // Swap(at: mark, radius: n, from: block, to: block), Place(mark, block),
-// Follow(actor) (met: heads for its urn or leaves until you have it, `npc::homes`), Remove(actor) (leaves the world for good).
+// Follow(actor) (met: heads for its urn or leaves until you have it, `npc::homes`; Bram walks with you while the guide runs), Remove(actor) (leaves the world for good),
+// Stand(mark, target) (puts you on the ground there facing the target; your body shows while the camera is away from your eyes).
 [
     (
         id: "C01",
@@ -97,14 +98,16 @@
             Say("bram", "C01_05"),
             Say("player", "C01_06"),
             Say("bram", "C01_07"),
+            Say("player", "C01_07b"),
+            Say("bram", "C01_07c"),
             Say("bram", "C01_08"),
             Say("bram", "C01_09"),
             Say("bram", "C01_09b"),
-            // He leaves until camp is up, then waits by the urn; he moves in once the map table is built (`npc::homes`).
-            Follow("bram"),
             Flag("met_bram"),
             Flag("world_begun"),
             Flag("guide_on"),
+            // He walks with you through the guide, then settles by the urn (`npc::homes::guiding`).
+            Follow("bram"),
         ],
     ),
     (
@@ -213,8 +216,10 @@
         ],
     ),
     (
-        // Story beat `bram_map` (story.ron): the map table is built. Bram takes you to it and shows you the
-        // Rotting Gate's X; the flag `bram_map` makes `map` mark the gate and open his map (`map::show_gate`).
+        // Story beat `bram_map` (story.ron), and the guide's campfire step: the map table is built. Bram takes
+        // you to it (you stand across the table from him) and shows you the Rotting Gate's X; the camera circles
+        // you both once; then he points you to the campfire. Flag `bram_map` makes `map` mark the gate and open
+        // his map (`map::show_gate`).
         id: "G_maptable",
         title: "Bram's map",
         actors: {
@@ -224,15 +229,23 @@
             Camera(Actor("bram"), 0.8),
             Say("bram", "G_maptable_01"),
             Walk("bram", (from: Place("map_table"), offset: (0.0, 0.0, 1.3))),
+            Stand((from: Place("map_table"), offset: (0.0, 0.0, -1.4)), Mark((from: Place("map_table"), offset: (0.0, 0.9, 0.0)))),
             Face("bram", Mark((from: Place("map_table"), offset: (0.0, 0.9, 0.0)))),
-            CameraMove((from: Place("map_table"), offset: (0.0, 2.4, 2.0)), Mark((from: Place("map_table"), offset: (0.0, 0.85, 0.0))), 1.6),
+            // Over your shoulder: the table, and Bram across it.
+            CameraMove((from: Place("map_table"), offset: (0.7, 2.5, -3.2)), Mark((from: Place("map_table"), offset: (0.0, 0.85, 0.3))), 1.6),
             Wait(1.6),
             Say("bram", "G_maptable_02"),
             Say("bram", "G_maptable_03"),
             Say("bram", "G_maptable_04"),
             Face("bram", Player),
+            // Round the two of you, once.
+            Orbit(around: Mark((from: Place("map_table"), offset: (0.0, 1.2, 0.0))), radius: 4.8, height: 1.3, from: 30.0, turn: 160.0, secs: 13.0),
             Say("bram", "G_maptable_05"),
+            Say("player", "G_maptable_06"),
+            Say("bram", "G_maptable_07"),
+            CameraMove((from: Place("map_table"), offset: (0.0, 1.62, -1.4)), Actor("bram"), 1.2),
             Flag("bram_map"),
+            Clue("rotting_gate_east"),
         ],
     ),
     (
@@ -248,16 +261,90 @@
             Camera(Actor("messler"), 0.8),
             Say("messler", "M_maptable_01"),
             Walk("messler", (from: Place("map_table"), offset: (0.0, 0.0, 1.3))),
+            Stand((from: Place("map_table"), offset: (0.0, 0.0, -1.4)), Mark((from: Place("map_table"), offset: (0.0, 0.9, 0.0)))),
             Face("messler", Mark((from: Place("map_table"), offset: (0.0, 0.9, 0.0)))),
-            CameraMove((from: Place("map_table"), offset: (0.0, 2.4, 2.0)), Mark((from: Place("map_table"), offset: (0.0, 0.85, 0.0))), 1.6),
+            CameraMove((from: Place("map_table"), offset: (0.7, 2.5, -3.2)), Mark((from: Place("map_table"), offset: (0.0, 0.85, 0.3))), 1.6),
             Wait(1.6),
             Say("messler", "M_maptable_02"),
             Say("messler", "M_maptable_03"),
             Say("messler", "M_maptable_04"),
             Face("messler", Player),
+            CameraMove((from: Place("map_table"), offset: (0.0, 1.62, -1.4)), Actor("messler"), 1.2),
             Say("messler", "M_maptable_05"),
             Flag("map_reveal:2"),
             Follow("messler"),
+        ],
+    ),
+    (
+        // Played by the guide (guide.ron) when this day-one step comes up.
+        id: "G_axe",
+        title: "A rough axe",
+        actors: {
+            "bram": (from: Player, offset: (3.0, 0.0, 7.0)),
+        },
+        steps: [
+            Camera(Actor("bram"), 0.8),
+            Walk("bram", (from: Player, offset: (0.5, 0.0, 2.6))),
+            Face("bram", Player),
+            Say("bram", "G_axe_01"),
+            Say("bram", "G_axe_02"),
+        ],
+    ),
+    (
+        // Played by the guide (guide.ron) when this day-one step comes up.
+        id: "G_wood",
+        title: "Raw wood",
+        actors: {
+            "bram": (from: Player, offset: (3.0, 0.0, 7.0)),
+        },
+        steps: [
+            Camera(Actor("bram"), 0.8),
+            Walk("bram", (from: Player, offset: (0.5, 0.0, 2.6))),
+            Face("bram", Player),
+            Say("bram", "G_wood_01"),
+        ],
+    ),
+    (
+        // Played by the guide (guide.ron) when this day-one step comes up.
+        id: "G_crafter",
+        title: "The block crafter",
+        actors: {
+            "bram": (from: Player, offset: (3.0, 0.0, 7.0)),
+        },
+        steps: [
+            Camera(Actor("bram"), 0.8),
+            Walk("bram", (from: Player, offset: (0.5, 0.0, 2.6))),
+            Face("bram", Player),
+            Say("bram", "G_crafter_01"),
+        ],
+    ),
+    (
+        // Played by the guide (guide.ron) when this day-one step comes up.
+        id: "G_slats",
+        title: "Wood slats",
+        actors: {
+            "bram": (from: Player, offset: (3.0, 0.0, 7.0)),
+        },
+        steps: [
+            Camera(Actor("bram"), 0.8),
+            Walk("bram", (from: Player, offset: (0.5, 0.0, 2.6))),
+            Face("bram", Player),
+            Say("bram", "G_slats_01"),
+        ],
+    ),
+    (
+        // Played by the guide (guide.ron) when this day-one step comes up.
+        id: "G_gate",
+        title: "The Rotting Gate",
+        actors: {
+            "bram": (from: Player, offset: (3.0, 0.0, 7.0)),
+        },
+        steps: [
+            Camera(Actor("bram"), 0.8),
+            Walk("bram", (from: Player, offset: (0.5, 0.0, 2.6))),
+            Face("bram", Player),
+            Say("bram", "G_gate_01"),
+            Say("bram", "G_gate_02"),
         ],
     ),
     (
@@ -273,28 +360,6 @@
             Face("bram", Player),
             Say("bram", "G_sleep_01"),
             Say("bram", "G_sleep_02"),
-        ],
-    ),
-    (
-        id: "C02",
-        title: "Bram arrives",
-        actors: {
-            "bram": (from: Player, offset: (3.0, 0.0, 9.0)),
-        },
-        steps: [
-            Camera(Actor("bram"), 1.2),
-            Walk("bram", (from: Player, offset: (0.5, 0.0, 2.6))),
-            Face("bram", Player),
-            Say("bram", "C02_01"),
-            Say("player", "C02_02"),
-            Say("bram", "C02_03"),
-            Say("player", "C02_04"),
-            Say("bram", "C02_05"),
-            Say("player", "C02_06"),
-            Say("bram", "C02_07"),
-            Say("bram", "C02_08"),
-            Flag("met_bram"),
-            Clue("rotting_gate_east"),
         ],
     ),
     (

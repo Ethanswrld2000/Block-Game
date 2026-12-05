@@ -7,7 +7,9 @@
 //! blocks (and once their `home_after` step is done: Bram waits for the map table)
 //! they say their moving-in line (bark `join_urn`) and live there: flag `RECRUITED`,
 //! a bedroll of their own by the urn, never more than `LEASH` blocks from it.
-//! `Residents` tells the urn's tree who lives there.
+//! `Residents` tells the urn's tree who lives there. Bram, the guide, is the
+//! exception: after the opening he walks with you until the guide is done
+//! (`guiding`), then heads for the ancestral urn like the rest.
 
 use std::collections::{BTreeMap, HashMap};
 
@@ -34,7 +36,7 @@ impl Plugin for HomesPlugin {
             .add_systems(crate::menu::GamePostStartup, load)
             .add_systems(
                 crate::menu::GameUpdate,
-                (join, leave, arrive, move_in, keep_home, residents, bedrolls).chain().before(super::NpcSet).after(super::talk::TalkSet),
+                (join, leave, arrive, move_in, keep_home, residents, bedrolls).chain().after(super::talk::TalkSet),
             )
             .add_systems(crate::menu::GameUpdate, save_now_and_then)
             .add_systems(Last, save_on_exit.run_if(crate::menu::in_game));
@@ -56,6 +58,15 @@ const GONE_DIST: f32 = 24.0;
 const STUCK: f32 = 60.0;
 /// How far from the urn its residents lay their bedrolls.
 const BED_RING: f32 = 4.5;
+/// The guide NPC (dialogue key): while the getting-started guide runs it stays with
+/// you instead of leaving, and settles by its urn once the guide is done.
+pub const GUIDE: &str = "bram";
+
+/// Whether an NPC keeps following you: only the guide, and only while the guide runs (pure).
+pub fn guiding(dialogue: &str, flags: &std::collections::BTreeSet<String>) -> bool {
+    dialogue == GUIDE && flags.contains(crate::guide::rules::ON) && !flags.contains(crate::guide::rules::DONE)
+}
+
 /// Flag on an NPC on its way to its urn (not moved in yet).
 pub const HOMEWARD: &str = "homeward";
 const FILE: &str = "homes.ron";
@@ -145,10 +156,12 @@ fn ground_round(world: &World, blocks: &Blocks, at: Vec3) -> Option<Vec3> {
     [20.0, 8.0, -4.0, -16.0].into_iter().find_map(|dy| ground_near(world, blocks, at + Vec3::Y * dy))
 }
 
-/// Asked to come along: leave (or head home), never follow.
+/// Asked to come along: leave (or head home), never follow. The exception is the
+/// guide (Bram), who walks with you until the getting-started guide is done.
 #[allow(clippy::too_many_arguments)]
 fn join(
     playing: Res<crate::cutscene::Playing>,
+    story: Res<crate::cutscene::Story>,
     talk: Res<super::talk::Talk>,
     book: Res<NpcBook>,
     urn_book: Option<Res<UrnBook>>,
@@ -165,9 +178,12 @@ fn join(
         if npc.order != Order::Follow || npc.talking || npc.cue.is_some() {
             continue;
         }
+        let Some(kind) = book.kinds.get(npc.kind) else { continue };
+        if guiding(&kind.dialogue, &story.flags) {
+            continue;
+        }
         let down = down.get_or_insert_with(|| urns_down(&urn_book, &stations));
         npc.flags.remove(dialogue::FOLLOWING);
-        let Some(kind) = book.kinds.get(npc.kind) else { continue };
         let urn = kind.urn.as_ref().and_then(|u| down.get(u)).copied();
         let pos = tf.translation;
         if npc.flags.contains(RECRUITED) {
@@ -485,6 +501,16 @@ mod tests {
         assert!(moves_in(Vec3::new(18.0, 66.0, 14.0), urn, true));
         assert!(!moves_in(Vec3::new(25.0, 64.0, 10.0), urn, true), "too far");
         assert!(!moves_in(urn, urn, false), "Bram waits for the map table");
+    }
+
+    #[test]
+    fn bram_walks_with_you_only_while_the_guide_runs() {
+        use crate::guide::rules::{DONE, ON};
+        let flags = |f: &[&str]| f.iter().map(|s| s.to_string()).collect::<std::collections::BTreeSet<_>>();
+        assert!(guiding("bram", &flags(&[ON])));
+        assert!(!guiding("bram", &flags(&[ON, DONE])), "settles once the guide is done");
+        assert!(!guiding("bram", &flags(&[])), "not before the opening");
+        assert!(!guiding("messler", &flags(&[ON])), "only the guide");
     }
 
     #[test]

@@ -1,4 +1,4 @@
-//! Opening an urn by hand: right click an urn with an empty hand and both
+//! Opening an urn by hand: right click an urn and both
 //! hands reach out and take hold of its shoulders while you lean your face in
 //! over its mouth; as you come close the urn's tree opens out of the mouth
 //! (`tree`). The mouth itself is drawn with the same dark as the tree's
