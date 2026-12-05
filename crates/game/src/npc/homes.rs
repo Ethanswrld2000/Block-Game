@@ -8,8 +8,8 @@
 //! they say their moving-in line (bark `join_urn`) and live there: flag `RECRUITED`,
 //! a bedroll of their own by the urn, never more than `LEASH` blocks from it.
 //! `Residents` tells the urn's tree who lives there. Bram, the guide, is the
-//! exception: after the opening he walks with you until the guide is done
-//! (`guiding`), then heads for the ancestral urn like the rest.
+//! exception: after the opening he walks with you through day one, up to the
+//! Rotting Gate step (`guiding`), then heads for the ancestral urn like the rest.
 
 use std::collections::{BTreeMap, HashMap};
 
@@ -64,7 +64,7 @@ pub const GUIDE: &str = "bram";
 
 /// Whether an NPC keeps following you: only the guide, and only while the guide runs (pure).
 pub fn guiding(dialogue: &str, flags: &std::collections::BTreeSet<String>) -> bool {
-    dialogue == GUIDE && flags.contains(crate::guide::rules::ON) && !flags.contains(crate::guide::rules::DONE)
+    dialogue == GUIDE && crate::guide::rules::day_one(flags)
 }
 
 /// Flag on an NPC on its way to its urn (not moved in yet).
@@ -509,6 +509,7 @@ mod tests {
         let flags = |f: &[&str]| f.iter().map(|s| s.to_string()).collect::<std::collections::BTreeSet<_>>();
         assert!(guiding("bram", &flags(&[ON])));
         assert!(!guiding("bram", &flags(&[ON, DONE])), "settles once the guide is done");
+        assert!(!guiding("bram", &flags(&[ON, "guide:gate"])), "settles after day one, while the house steps go on");
         assert!(!guiding("bram", &flags(&[])), "not before the opening");
         assert!(!guiding("messler", &flags(&[ON])), "only the guide");
     }
