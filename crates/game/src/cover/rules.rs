@@ -126,7 +126,7 @@ pub fn surface(get: &impl Fn(BlockPos) -> Option<BlockId>, reg: &BlockRegistry, 
 }
 
 /// What one look at the cover cell `at` changes, given the weather's chances.
-/// Water only gathers and dries here; `super::flow` moves it.
+/// Water only gathers and dries here (flow is off for now).
 pub fn step(
     get: &impl Fn(BlockPos) -> Option<BlockId>,
     reg: &BlockRegistry,
@@ -168,7 +168,7 @@ pub fn step(
         return Vec::new();
     }
 
-    // Rain: water gathers where walls hold it on two sides or more (`flow` runs it from there).
+    // Rain: water gathers where walls hold it on two sides or more (it stays put; flow is off for now).
     let mut level = water;
     if sky.rain > 0.0 && (here.is_air() || water > 0) && reg.get(under).is_wall() && rand(seed) < sky.rain {
         let walls = SIDES.iter().filter(|d| get(add(at, **d)).is_some_and(|b| reg.get(b).is_wall())).count();
