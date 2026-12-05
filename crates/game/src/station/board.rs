@@ -666,18 +666,19 @@ pub(super) fn board_camera(
 
 /// At the bench only the board shows: the HUD (every other top-level UI node)
 /// and your arms are put away, and come back as they were when you leave.
-#[allow(clippy::type_complexity)]
+#[allow(clippy::type_complexity, clippy::too_many_arguments)]
 pub(super) fn board_hides(
     at: Res<AtBench>,
     scope: Res<super::telescope::Scope>,
     arrange: Res<super::arrange::Arrange>,
-    mut roots: Query<&mut Visibility, (With<Node>, Without<ChildOf>, Without<BoardUi>, Without<super::telescope::ScopeUi>, Without<super::arrange::ArrangeUi>)>,
+    table: Res<crate::map::table::TableView>,
+    mut roots: Query<&mut Visibility, (With<Node>, Without<ChildOf>, Without<BoardUi>, Without<super::telescope::ScopeUi>, Without<super::arrange::ArrangeUi>, Without<crate::map::table::TableUi>)>,
     mut hands: Query<&mut Visibility, (With<crate::hands::HandRoot>, Without<Node>)>,
-    all: Query<Entity, (With<Node>, Without<ChildOf>, Without<BoardUi>, Without<super::telescope::ScopeUi>, Without<super::arrange::ArrangeUi>)>,
+    all: Query<Entity, (With<Node>, Without<ChildOf>, Without<BoardUi>, Without<super::telescope::ScopeUi>, Without<super::arrange::ArrangeUi>, Without<crate::map::table::TableUi>)>,
     mut hidden: Local<Vec<(Entity, Visibility)>>,
 ) {
     // Looking through the telescope, or arranging an urn's stations, puts the HUD away too.
-    let away = at.blend > 0.02 || scope.open || arrange.blend > 0.02 || arrange.open.is_some();
+    let away = at.blend > 0.02 || scope.open || arrange.blend > 0.02 || arrange.open.is_some() || table.blend > 0.02;
     if away && hidden.is_empty() {
         for e in &all {
             if let Ok(mut v) = roots.get_mut(e)

@@ -764,8 +764,11 @@ This is not a Minecraft clone: original names, art, creatures and systems only.
   npcs.ron `home_after` step is done (Bram: `map_table`), it says `join_urn` and moves in (flag `recruited`): its own bedroll by
   the urn, never more than `homes::LEASH` (15) blocks away. The urn's tree says who lives there (`homes::Residents`).
 - Bram's map: guide steps after the rough axe: bring Bram 6 raw wood, then 6 plant fiber (`Goal::Give`: stand by him with it),
-  then the ancestral urn's `map_table` step (`StationKind::MapTable`). Right click the table: `map::OpenIslandMap` shows
-  `map::island`, the whole island (384 px, 12 blocks each), blank parchment except where you've been (`ExploredMap`, filled
+  then the ancestral urn's `map_table` step (`StationKind::MapTable`). The map is a real sheet on the table (`map::table`: the
+  island picture is its texture, with the X's, waypoints and you drawn in). Right click the table (`map::OpenIslandMap`) and the
+  camera bends over it: wheel zooms towards the cursor (`table::NEAR`..`FAR` above the sheet), drag moves, click adds a waypoint
+  (on an X: marks that dungeon), right click removes, Space marks where you stand, Esc or M steps back (`BLOCKGAME_MAPZOOM=0.3`
+  for screenshots). `map::island` is the whole island (384 px, 12 blocks each), blank parchment except where you've been (`ExploredMap`, filled
   within 72 blocks of you, saved to `explored.ron`), with a red X only on story dungeons you've been shown (`island::revealed`: the Rotting Gate from the start, story dungeon n once flag `map_reveal:n` is set; others aren't marked).
   `BLOCKGAME_MAP=island` opens it for screenshots. Once the table is built and Bram is within 40 blocks, story beat `bram_map`
   plays `G_maptable`: Bram walks to the table (place `map_table` in `cutscene::Places`), the camera looks down on it and he
