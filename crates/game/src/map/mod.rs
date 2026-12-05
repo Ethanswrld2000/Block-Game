@@ -51,8 +51,8 @@ const SHOWN: f32 = 72.0;
 /// The compass bar shows this far either side of where you look (degrees).
 pub const COMPASS_ANGLE: f32 = 90.0;
 /// The compass bar's width (% of the window) and height (px).
-const COMPASS_WIDTH: f32 = 50.0;
-const COMPASS_HEIGHT: f32 = 30.0;
+const COMPASS_WIDTH: f32 = 30.0;
+const COMPASS_HEIGHT: f32 = 14.0;
 const FILE: &str = "waypoints.ron";
 const EXPLORED_FILE: &str = "explored.ron";
 /// How often the explored map fills in round you (seconds).
@@ -270,11 +270,11 @@ fn spawn_ui(mut commands: Commands, theme: Res<Theme>) {
             left: Val::Percent((100.0 - COMPASS_WIDTH) / 2.0),
             width: Val::Percent(COMPASS_WIDTH),
             height: Val::Px(COMPASS_HEIGHT),
-            border: UiRect::all(Val::Px(2.0)),
+            border: UiRect::bottom(Val::Px(1.0)),
             ..default()
         },
-        BackgroundColor(Color::srgba(0.05, 0.05, 0.06, 0.55)),
-        BorderColor::all(Color::srgba(0.85, 0.75, 0.5, 0.6)),
+        BackgroundColor(Color::srgba(0.03, 0.03, 0.04, 0.3)),
+        BorderColor::all(Color::srgba(0.85, 0.75, 0.5, 0.45)),
         Strip,
     ));
 }
@@ -562,13 +562,18 @@ fn compass(
             let a = i as f32 * 15.0f32.to_radians();
             let Some(x) = on_compass(heading(cam.yaw, Vec2::new(a.sin(), -a.cos()))) else { continue };
             let mut n = at(x, 2.0);
-            n.top = Val::Px(if i % 3 == 0 { 18.0 } else { 20.0 });
-            n.height = Val::Px(if i % 3 == 0 { 8.0 } else { 6.0 });
-            s.spawn((n, BackgroundColor(Color::srgba(0.85, 0.8, 0.65, 0.6))));
+            if i % 3 == 0 {
+                continue;
+            }
+            n.width = Val::Px(1.0);
+            n.top = Val::Px(COMPASS_HEIGHT - 5.0);
+            n.height = Val::Px(4.0);
+            s.spawn((n, BackgroundColor(Color::srgba(0.85, 0.8, 0.65, 0.45))));
         }
         for (name, d) in POINTS {
             let Some(x) = on_compass(heading(cam.yaw, d)) else { continue };
-            let (size, color) = if name.len() == 1 { (sizes::BODY, if name == "N" { colors::BAD } else { colors::TEXT }) } else { (sizes::TINY, colors::MUTED) };
+            let color = if name == "N" { colors::BAD } else if name.len() == 1 { colors::TEXT } else { colors::MUTED };
+            let size = sizes::TINY;
             let mut n = at(x, 40.0);
             n.top = Val::Px(-2.0);
             s.spawn((n, children![text(name, size, color)]));
@@ -579,17 +584,17 @@ fn compass(
             let Some(x) = on_compass(bearing(player.pos, cam.yaw, to)) else { continue };
             let d = Vec2::new(to.x - player.pos.x, to.z - player.pos.z).length();
             let mut n = at(x, 160.0);
-            n.top = Val::Px(6.0);
-            n.row_gap = Val::Px(8.0);
+            n.top = Val::Px(3.0);
+            n.row_gap = Val::Px(4.0);
             s.spawn(n).with_children(|m| {
-                m.spawn(icon_node(w.icon, 12.0));
+                m.spawn(icon_node(w.icon, 8.0));
                 m.spawn(text(format!("{} {:.0}m", w.name, d), sizes::TINY, colors::TEXT));
             });
         }
         // Where you look.
         let mut n = at(0.5, 2.0);
-        n.top = Val::Px(-6.0);
-        n.height = Val::Px(8.0);
+        n.top = Val::Px(-4.0);
+        n.height = Val::Px(5.0);
         s.spawn((n, BackgroundColor(colors::GOLD)));
     });
 }

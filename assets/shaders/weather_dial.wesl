@@ -6,6 +6,9 @@
 // at midnight, blue by day, orange at sunrise and sunset, starry at night.
 // Ring: the weather for the next day, the same way round: each weather has a
 // colour, a moving pattern and a picture. Gold pointer at the top = now.
+// The dial hangs upside down, half off the top of the screen: everything is laid
+// out turned half round, so the pointer shows at the bottom, while the pictures
+// (weather icons, moon, hub) are drawn the right way up.
 //
 // look:  x = time of day (0..1), y = clock (seconds), z = share of the day the sun is up, w = moon phase.
 // state: x = storm warning pulse (0..1), y = lightning flash.
@@ -168,8 +171,11 @@ fn ring(p: vec2<f32>, f: f32, band: f32) -> vec3<f32> {
 
 @fragment
 fn fragment(in: UiVertexOutput) -> @location(0) vec4<f32> {
-    let cell = floor(in.uv * GRID);
+    // The dial's own cell: the screen's turned half round.
+    let cell = GRID - 1.0 - floor(in.uv * GRID);
     let p = (cell + 0.5 - GRID * 0.5) / (GRID * 0.5);
+    // The same point the screen's way up, for pictures that must stay upright.
+    let up = -p;
     let r = length(p);
     let f = fract(atan2(p.x, -p.y) / TAU);
     let tod = dial.look.x;
@@ -182,7 +188,7 @@ fn fragment(in: UiVertexOutput) -> @location(0) vec4<f32> {
     if (p.y < -0.62 && p.y > -1.0 && abs(p.x) < wedge + 0.06) {
         if (abs(p.x) < wedge - 0.01 && p.y > -0.97) {
             let gold = mix(vec3<f32>(1.0, 0.80, 0.32), vec3<f32>(1.0, 0.36, 0.28), warn);
-            return vec4<f32>(lin(gold * select(1.0, 0.8, p.x > 0.0)), 1.0);
+            return vec4<f32>(lin(gold * select(1.0, 0.8, up.x > 0.0)), 1.0);
         }
         return vec4<f32>(lin(outline), 1.0);
     }
@@ -202,7 +208,7 @@ fn fragment(in: UiVertexOutput) -> @location(0) vec4<f32> {
             let mid = dial.seg[i].w;
             if (mid < 0.0) { continue; }
             let centre = floor(at_turn(mid, (RING_IN + RING_OUT) * 0.5) * GRID * 0.5 + GRID * 0.5);
-            let local = vec2<i32>(cell - centre) + vec2<i32>(3, 3);
+            let local = vec2<i32>(3, 3) - vec2<i32>(cell - centre);
             let bits = icon_bits(i32(dial.seg[i].z));
             if (icon_on(bits, local)) {
                 c = select(vec3<f32>(0.98, 0.97, 0.92), vec3<f32>(1.0, 0.88, 0.3), i32(dial.seg[i].z) == 4 || i32(dial.seg[i].z) == 0);
@@ -238,7 +244,7 @@ fn fragment(in: UiVertexOutput) -> @location(0) vec4<f32> {
         if (abs(a - 0.5) < 0.17) { c = vec3<f32>(1.0, 0.8, 0.3); }
     }
     // Moon at midnight, lit by its phase.
-    let moon = (p - at_turn(fract(-tod), 0.36)) / 0.11;
+    let moon = (at_turn(fract(-tod), 0.36) - p) / 0.11;
     if (length(moon) < 1.0) {
         let phase = dial.look.w;
         let k = cos(phase * TAU);
@@ -250,7 +256,7 @@ fn fragment(in: UiVertexOutput) -> @location(0) vec4<f32> {
     // Brass hub.
     if (r < 0.11) {
         c = select(vec3<f32>(0.80, 0.62, 0.30), outline, r > 0.08);
-        if (p.x < -0.02 && p.y < -0.02 && r < 0.07) { c = vec3<f32>(0.95, 0.80, 0.45); }
+        if (up.x < -0.02 && up.y < -0.02 && r < 0.07) { c = vec3<f32>(0.95, 0.80, 0.45); }
     }
     return vec4<f32>(lin(c), 1.0);
 }

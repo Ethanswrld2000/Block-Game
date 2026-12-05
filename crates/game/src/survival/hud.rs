@@ -23,12 +23,16 @@ impl Plugin for SurvivalHudPlugin {
     }
 }
 
-const BAR_W: f32 = 170.0;
-const BAR_H: f32 = 14.0;
-/// The health bars are a little taller, so the blood has room to bubble.
-const HEALTH_H: f32 = 18.0;
+const BAR_W: f32 = 150.0;
+const BAR_H: f32 = 12.0;
+/// The health bars sit stacked with one point between them.
+const HEALTH_H: f32 = 14.0;
 /// Inside a health bar's frame (3 points each side).
 const HEALTH_INNER: f32 = HEALTH_H - 6.0;
+/// Health icons are drawn at the sheet's own size (12 points), to fit the slim bars.
+const HEALTH_ICON: f32 = 12.0;
+/// The faint backing behind the health and meter blocks.
+const BACKING: Color = Color::srgba(0.02, 0.02, 0.03, 0.35);
 /// Bubbles kept ready in the blood bar.
 const BUBBLES: usize = 8;
 /// A lost chunk of a bar stays pale this long before it drains away, s.
@@ -36,8 +40,8 @@ const GHOST_HOLD: f32 = 0.45;
 /// How fast the pale chunk drains, share of the bar per second.
 const GHOST_DRAIN: f32 = 0.6;
 /// Food, air, warmth and load bars, and the width of the value after them.
-const METER_W: f32 = 130.0;
-const VALUE_W: f32 = 150.0;
+const METER_W: f32 = 118.0;
+const VALUE_W: f32 = 118.0;
 /// Load gauge runs from 0 to this share of capacity.
 const LOAD_SCALE: f32 = 1.2;
 /// The temperature gauge's range, °C.
@@ -172,6 +176,11 @@ fn hud_panel(theme: &Theme) -> impl Bundle {
     theme.skin("panel_light")
 }
 
+/// A faint dark backing, in place of a framed panel.
+fn backing() -> impl Bundle {
+    BackgroundColor(BACKING)
+}
+
 /// The toast's frame, hidden while there's nothing to say.
 #[derive(Component)]
 struct ToastBox;
@@ -232,7 +241,7 @@ fn stage_zones(b: &mut ChildSpawnerCommands, rules: &Exposure, scale: Scale, lo:
 fn marker(g: Gauge) -> impl Bundle {
     (
         Marker(g),
-        Node { position_type: PositionType::Absolute, left: Val::Percent(50.0), width: Val::Px(3.0), top: Val::Px(-4.0), height: Val::Px(BAR_H + 2.0), ..default() },
+        Node { position_type: PositionType::Absolute, left: Val::Percent(50.0), width: Val::Px(2.0), top: Val::Px(-5.0), height: Val::Px(BAR_H + 4.0), ..default() },
         BackgroundColor(Color::WHITE),
     )
 }
@@ -255,24 +264,25 @@ fn spawn(mut commands: Commands, theme: Res<Theme>, rules: Res<Exposure>, top_ri
     commands
         .spawn(Node {
             position_type: PositionType::Absolute,
-            left: Val::Px(14.0),
-            bottom: Val::Px(14.0),
+            left: Val::Px(12.0),
+            bottom: Val::Px(12.0),
             flex_direction: FlexDirection::Column,
-            row_gap: Val::Px(6.0),
-            padding: UiRect::axes(Val::Px(12.0), Val::Px(10.0)),
+            row_gap: Val::Px(1.0),
+            padding: UiRect::all(Val::Px(4.0)),
+            border_radius: BorderRadius::all(Val::Px(4.0)),
             ..default()
         })
-        .insert(hud_panel(theme))
+        .insert(backing())
         .with_children(|col| {
             for l in Layer::ALL {
-                col.spawn(Node { column_gap: Val::Px(8.0), align_items: AlignItems::Center, ..default() }).with_children(|row| {
-                    row.spawn(theme.icon(match l {
+                col.spawn(Node { column_gap: Val::Px(4.0), align_items: AlignItems::Center, ..default() }).with_children(|row| {
+                    let icon = match l {
                         Layer::Damage => "icon_damage",
                         Layer::Fatigue => "icon_fatigue",
                         Layer::Blood => "icon_blood",
                         Layer::Injuries => "icon_injuries",
-                    }));
-                    row.spawn((text(l.name(), sizes::SMALL, colors::TEXT), Node { width: Val::Px(70.0), ..default() }));
+                    };
+                    row.spawn((theme.image(icon), Node { width: Val::Px(HEALTH_ICON), height: Val::Px(HEALTH_ICON), flex_shrink: 0.0, ..default() }));
                     row.spawn((
                         Node { width: Val::Px(BAR_W), height: Val::Px(HEALTH_H), padding: UiRect::all(Val::Px(3.0)), ..default() },
                         theme.skin("bar"),
@@ -307,76 +317,86 @@ fn spawn(mut commands: Commands, theme: Res<Theme>, rules: Res<Exposure>, top_ri
                             }
                         });
                     });
-                    row.spawn((BarNote(l), text("", sizes::SMALL, colors::BAD)));
+                    row.spawn((BarNote(l), text("", sizes::TINY, colors::BAD)));
                 });
             }
         });
 
-    // Meters.
+    // Meters: picture, then the reading over a slim bar.
+    let meter_row = || Node { column_gap: Val::Px(6.0), align_items: AlignItems::Center, ..default() };
+    let reading = || Node { flex_direction: FlexDirection::Column, row_gap: Val::Px(1.0), width: Val::Px(VALUE_W), ..default() };
     commands
         .spawn(Node {
             position_type: PositionType::Absolute,
-            right: Val::Px(14.0),
-            bottom: Val::Px(14.0),
+            right: Val::Px(12.0),
+            bottom: Val::Px(12.0),
             flex_direction: FlexDirection::Column,
-            row_gap: Val::Px(6.0),
-            padding: UiRect::axes(Val::Px(12.0), Val::Px(10.0)),
+            row_gap: Val::Px(3.0),
+            padding: UiRect::axes(Val::Px(6.0), Val::Px(4.0)),
+            border_radius: BorderRadius::all(Val::Px(4.0)),
             align_items: AlignItems::Start,
             ..default()
         })
-        .insert(hud_panel(theme))
+        .insert(backing())
         .with_children(|col| {
             col.spawn(Node { column_gap: Val::Px(8.0), align_items: AlignItems::Center, width: Val::Percent(100.0), ..default() }).with_children(|row| {
                 row.spawn(theme.icon("icon_camp"));
                 row.spawn((CampText, text("", sizes::SMALL, colors::MUTED)));
             });
-            col.spawn(Node { column_gap: Val::Px(8.0), align_items: AlignItems::Center, ..default() }).with_children(|row| {
+            col.spawn(meter_row()).with_children(|row| {
                 row.spawn(theme.icon("icon_food"));
-                row.spawn(bar_back(theme, METER_W)).with_children(|b| {
-                    b.spawn(bar_inner()).with_children(|b| {
-                        b.spawn((FoodFill, fill(Color::srgb(0.9, 0.62, 0.3))));
+                row.spawn(reading()).with_children(|r| {
+                    r.spawn(text("Food", sizes::TINY, colors::TEXT));
+                    r.spawn(bar_back(theme, METER_W)).with_children(|b| {
+                        b.spawn(bar_inner()).with_children(|b| {
+                            b.spawn((FoodFill, fill(Color::srgb(0.9, 0.62, 0.3))));
+                        });
                     });
                 });
-                row.spawn((text("Food", sizes::SMALL, colors::TEXT), Node { width: Val::Px(VALUE_W), ..default() }));
             });
             // Air: how much oxygen the air here holds, with its stages.
-            col.spawn((Shake(Gauge::Air), Node { column_gap: Val::Px(8.0), align_items: AlignItems::Center, ..default() })).with_children(|row| {
+            col.spawn((Shake(Gauge::Air), meter_row())).with_children(|row| {
                 row.spawn(theme.icon("icon_air"));
-                row.spawn(bar_back(theme, METER_W)).with_children(|b| {
-                    b.spawn(bar_inner()).with_children(|b| {
-                        stage_zones(b, rules, Scale::Air, 0.0, 100.0, 100.0);
-                        b.spawn(marker(Gauge::Air));
+                row.spawn(reading()).with_children(|r| {
+                    r.spawn((GaugeText(Gauge::Air), text("", sizes::TINY, colors::TEXT)));
+                    r.spawn(bar_back(theme, METER_W)).with_children(|b| {
+                        b.spawn(bar_inner()).with_children(|b| {
+                            stage_zones(b, rules, Scale::Air, 0.0, 100.0, 100.0);
+                            b.spawn(marker(Gauge::Air));
+                        });
                     });
                 });
-                row.spawn((GaugeText(Gauge::Air), text("", sizes::SMALL, colors::TEXT), Node { width: Val::Px(VALUE_W), ..default() }));
             });
             // Felt temperature: cold stages, comfortable, heat stages.
-            col.spawn((Shake(Gauge::Temperature), Node { column_gap: Val::Px(8.0), align_items: AlignItems::Center, ..default() })).with_children(|row| {
+            col.spawn((Shake(Gauge::Temperature), meter_row())).with_children(|row| {
                 row.spawn((TempIcon, theme.icon("icon_temp")));
-                row.spawn(bar_back(theme, METER_W)).with_children(|b| {
-                    b.spawn(bar_inner()).with_children(|b| {
-                        let (cold, hot) = rules.comfort();
-                        stage_zones(b, rules, Scale::Cold, TEMP_LOW, TEMP_HIGH, hot);
-                        stage_zones(b, rules, Scale::Heat, TEMP_LOW, TEMP_HIGH, cold);
-                        b.spawn(marker(Gauge::Temperature));
+                row.spawn(reading()).with_children(|r| {
+                    r.spawn((GaugeText(Gauge::Temperature), text("", sizes::TINY, colors::TEXT)));
+                    r.spawn(bar_back(theme, METER_W)).with_children(|b| {
+                        b.spawn(bar_inner()).with_children(|b| {
+                            let (cold, hot) = rules.comfort();
+                            stage_zones(b, rules, Scale::Cold, TEMP_LOW, TEMP_HIGH, hot);
+                            stage_zones(b, rules, Scale::Heat, TEMP_LOW, TEMP_HIGH, cold);
+                            b.spawn(marker(Gauge::Temperature));
+                        });
                     });
                 });
-                row.spawn((GaugeText(Gauge::Temperature), text("", sizes::SMALL, colors::TEXT), Node { width: Val::Px(VALUE_W), ..default() }));
             });
             // Load: light, the sweet spot, heavy.
-            col.spawn(Node { column_gap: Val::Px(8.0), align_items: AlignItems::Center, ..default() }).with_children(|row| {
+            col.spawn(meter_row()).with_children(|row| {
                 row.spawn(theme.icon("icon_load"));
-                row.spawn(bar_back(theme, METER_W)).with_children(|b| {
-                    let mut b = b.spawn(bar_inner());
-                    b.with_children(|b| {
-                    b.spawn(zone(0.0, LIGHT_BELOW / LOAD_SCALE, Color::srgba(0.5, 0.75, 1.0, 0.45)));
-                    b.spawn(zone(LIGHT_BELOW / LOAD_SCALE, HEAVY_ABOVE / LOAD_SCALE, Color::srgba(0.4, 0.85, 0.4, 0.55)));
-                    b.spawn(zone(HEAVY_ABOVE / LOAD_SCALE, 1.0, Color::srgba(1.0, 0.55, 0.2, 0.55)));
-                    b.spawn(tick(1.0 / LOAD_SCALE));
-                    b.spawn(marker(Gauge::Load));
+                row.spawn(reading()).with_children(|r| {
+                    r.spawn((GaugeText(Gauge::Load), text("", sizes::TINY, colors::TEXT)));
+                    r.spawn(bar_back(theme, METER_W)).with_children(|b| {
+                        b.spawn(bar_inner()).with_children(|b| {
+                            b.spawn(zone(0.0, LIGHT_BELOW / LOAD_SCALE, Color::srgba(0.5, 0.75, 1.0, 0.45)));
+                            b.spawn(zone(LIGHT_BELOW / LOAD_SCALE, HEAVY_ABOVE / LOAD_SCALE, Color::srgba(0.4, 0.85, 0.4, 0.55)));
+                            b.spawn(zone(HEAVY_ABOVE / LOAD_SCALE, 1.0, Color::srgba(1.0, 0.55, 0.2, 0.55)));
+                            b.spawn(tick(1.0 / LOAD_SCALE));
+                            b.spawn(marker(Gauge::Load));
+                        });
                     });
                 });
-                row.spawn((GaugeText(Gauge::Load), text("", sizes::SMALL, colors::TEXT), Node { width: Val::Px(VALUE_W), ..default() }));
             });
         });
 
