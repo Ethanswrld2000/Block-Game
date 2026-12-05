@@ -458,7 +458,9 @@ fn open_stair(
         return;
     }
     let Some(key) = items.id(KEY) else { return };
-    if !inv.take(key, 1) {
+    // The key may be in your pockets or your left hand.
+    let held = inv.left_item() == Some(key);
+    if !inv.take(key, 1) && !(held && inv.use_left(1)) {
         if below.note <= 0.0 {
             below.note = 4.0;
             toast.write(Toast(if run.boss_down { "Sealed. The boss's key opens it".into() } else { "Sealed. The boss of this floor carries its key".to_string() }));
@@ -485,6 +487,9 @@ fn forget_keys(below: Res<Below>, (mut inv, items): (ResMut<Inventory>, Res<Item
         let n = inv.count(key);
         if n > 0 {
             inv.take(key, n);
+        }
+        if inv.left_item() == Some(key) {
+            inv.left = None;
         }
     }
 }

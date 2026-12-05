@@ -193,7 +193,7 @@ fn bring_back(below: &Below, lock: &mut LockIn, rooms: &[usize], player: &Player
             continue;
         }
         let p = tf.translation.to_array().map(|v| v.floor() as i32);
-        let near = rooms.iter().any(|&r| floor.rooms[r].inner.grow(2).contains(p[0], p[1], p[2]));
+        let near = rooms.iter().any(|&r| held_in(&floor.rooms[r].inner, p));
         let out = lock.out.entry(e).or_default();
         *out = if near { 0.0 } else { *out + dt };
         if *out < OUT_FOR {
@@ -208,6 +208,13 @@ fn bring_back(below: &Below, lock: &mut LockIn, rooms: &[usize], player: &Player
         }
     }
     lock.out.retain(|e, _| foes.contains(*e));
+}
+
+/// A foe at cell `p` is in a locked room (`inner`): over its floor, a shallow
+/// pit counts (pure). Not in a doorway: one caught there when the slab dropped
+/// is stuck in it and must be put back.
+pub fn held_in(inner: &worldgen::Aabb, p: [i32; 3]) -> bool {
+    inner.contains(p[0], p[1].clamp(inner.min[1], inner.max[1]), p[2]) && p[1] >= inner.min[1] - 2 && p[1] <= inner.max[1] + 2
 }
 
 /// A faint light on each shut door.
@@ -264,5 +271,21 @@ fn counter(lock: Res<LockIn>, mut ui: Query<(&mut Visibility, &Children), With<C
                 t.0 = line.clone();
             }
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn foes_in_a_doorway_or_deep_pit_are_not_held_in() {
+        let inner = worldgen::Aabb { min: [0, 10, 0], max: [9, 15, 9] };
+        assert!(held_in(&inner, [4, 10, 4]), "on the floor");
+        assert!(held_in(&inner, [0, 10, 9]), "against the wall");
+        assert!(held_in(&inner, [4, 8, 4]), "in a shallow pit");
+        assert!(!held_in(&inner, [4, 0, 4]), "down a deep pit");
+        assert!(!held_in(&inner, [-1, 10, 4]), "in the doorway's slab");
+        assert!(!held_in(&inner, [4, 10, 10]), "out in the corridor");
     }
 }
