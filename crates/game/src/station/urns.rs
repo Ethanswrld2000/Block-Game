@@ -172,6 +172,7 @@ impl Progress {
     }
 
     /// How many more of this item the open steps could take.
+    #[cfg(test)]
     pub fn wants(&self, def: &UrnDef, item: &str) -> u32 {
         def.steps.iter().filter(|s| self.state(s) == State::Open).map(|s| self.missing(s).get(item).copied().unwrap_or(0)).sum()
     }

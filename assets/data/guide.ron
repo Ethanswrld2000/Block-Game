@@ -18,15 +18,16 @@
 //     Give("bram", [("raw_wood", 6)])           stand by that NPC with the items: they take them
 //   marks: waypoints to the nearest of these blocks in the loaded world, until you have enough:
 //     (name: "Sticks", blocks: ["twig_*", "dry_brush"], until: ("stick", 5)); `*` ends a name prefix
-//   cutscene: played when the step comes up (cutscenes.ron): Bram walks over and says what's next
+//   cutscene: played when the step comes up and no menu is open (cutscenes.ron): Bram, who walks with you
+//             until the guide is done, tells you what's next. Every step after the opening has one.
 //   place: a waypoint to a named place while the step is under way ("gate", "sporrow", "castle", ...)
 //
-// Day one: Bram finds you as you wake (C01), hands you the Ancestral Urn and walks you through
+// Day one: Bram finds you as you wake (C01), hands you the Ancestral Urn, stays with you and walks you through
 // making camp: a bedroll you weave, the camp mat, an axe, a campfire, raw wood and the block
 // crafter, then the first night by the fire. Once the axe is made, Bram asks for wood from a felled
 // tree and then plant fiber, and offers to stay at camp for good if you build him a map table. Until the camp mat ("bed" step) is done, Z won't
-// sleep (`survival::camp`), and sleeping always needs a campfire close by. The morning after,
-// Bram points you to the Rotting Gate (C02), the last step.
+// sleep (`survival::camp`), and sleeping always needs a campfire close by. Bram shows you the Rotting
+// Gate at the map table (G_maptable); the morning after the first night he sends you there, the last step.
 (
     steps: [
         (
@@ -59,7 +60,7 @@
         (
             id: "bed",
             title: "The camp mat",
-            text: "Hold sticks or plant fiber and right click the urn to put them in (Shift puts in all it wants). 4 sticks and 4 fiber weave the Camp Mat, where you make your first things by hand.",
+            text: "Right click the urn to open it, point at the Camp Mat and press Put in. 4 sticks and 4 fiber weave the Camp Mat, where you make your first things by hand.",
             goal: Step("camp_mat"),
             cutscene: "G_bed",
         ),
@@ -68,6 +69,7 @@
             title: "A rough axe",
             text: "Right click the camp mat. Lay 2 small rocks on the base and a stick in the tie, then knock the stone until the axe comes together.",
             goal: Made("rough_axe"),
+            cutscene: "G_axe",
         ),
         (
             id: "logs",
@@ -94,7 +96,7 @@
         (
             id: "map_table",
             title: "Bram's map table",
-            text: "Bram will stay at your camp for good if you build him a map table. Feed the urn 4 raw wood and 4 sticks. At the table you can read his map of the island: it fills in as you explore, and every dungeon is marked with an X.",
+            text: "Bram will stay at your camp for good if you build him a map table. Open the urn and put in 4 raw wood and 4 sticks. At the table you can read his map of the island: it fills in as you explore, and every dungeon is marked with an X.",
             goal: Step("map_table"),
             cutscene: "G_map",
         ),
@@ -107,27 +109,31 @@
                 (name: "Stones", blocks: ["pebble"], until: ("small_rock", 4)),
                 (name: "Sticks", blocks: ["twig_*", "dry_brush"], until: ("stick", 4)),
             ],
+            cutscene: "G_maptable",
         ),
         (
             id: "wood",
             title: "Raw wood",
             text: "Bare hands can't cut logs, but the axe can. Chop a tree: each log splits into raw wood. Gather at least 6.",
             goal: Have([("raw_wood", 6)]),
+            cutscene: "G_wood",
         ),
         (
             id: "block_crafter",
             title: "The block crafter",
-            text: "Feed the urn 4 raw wood and 4 sticks for its next step, the Block Crafter.",
+            text: "Open the urn and put in 4 raw wood and 4 sticks for its next step, the Block Crafter.",
             goal: Step("block_crafter"),
             marks: [
                 (name: "Sticks", blocks: ["twig_*", "dry_brush"], until: ("stick", 4)),
             ],
+            cutscene: "G_crafter",
         ),
         (
             id: "slats",
             title: "Wood slats",
             text: "Right click the block crafter. Lay raw wood on the bed and saw it into wood slats, a block you can build with.",
             goal: Made("wood_slats"),
+            cutscene: "G_slats",
         ),
         (
             id: "sleep",
@@ -139,9 +145,10 @@
         (
             id: "gate",
             title: "The Rotting Gate",
-            text: "Bram says there's an old gate east of camp, and things worth having inside. Follow the mark to find it.",
+            text: "Bram showed you the Rotting Gate on his map: old stone, and things worth having inside. Follow the mark to find it.",
             goal: Flag("met_brindlespheimer"),
             place: "gate",
+            cutscene: "G_gate",
         ),
     ],
 )

@@ -1,4 +1,4 @@
-//! An urn's tree: right click an urn with an empty hand and you look down into
+//! An urn's tree: right click an urn and you look down into
 //! its dark. A hole opens from the urn's mouth over the screen (a UI shader,
 //! `assets/shaders/urn_void.wesl`) and the urn's steps rise out of it as a tree
 //! growing upward: each step stands above the steps it comes after, joined by
@@ -555,7 +555,7 @@ pub(super) fn tree_build(
             .with_children(|c| details(c, theme, &items, &art, &benches, &book, &inv, def, p, &selected));
         });
         c.spawn(text(
-            "Point at a step to see what it gives  ·  Put in: everything you carry for that step  ·  Hold an item and right click the urn to put it in  ·  Arrange: move its stations  ·  Esc: close",
+            "Point at a step to see what it gives  ·  Put in: everything you carry for that step  ·  Arrange: move its stations  ·  Esc: close",
             sizes::SMALL,
             colors::FAINT,
         ));

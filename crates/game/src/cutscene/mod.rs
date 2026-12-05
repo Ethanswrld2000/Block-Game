@@ -13,7 +13,7 @@
 //! tip, flash white, or close and open your eyelids; airships that only live in the
 //! cutscene (`props`) fly, fire and burn (the opening, C01).
 //! The step runner and the trigger checks are pure, in `script`.
-//! `BLOCKGAME_CUTSCENE=C02` plays one for screenshots.
+//! `BLOCKGAME_CUTSCENE=C03` plays one for screenshots.
 
 pub mod props;
 pub mod script;
@@ -136,6 +136,12 @@ impl Playing {
     pub fn busy(&self) -> bool {
         self.0.is_some() || !self.1.is_empty()
     }
+
+    /// You were stood somewhere by a `Stand` step and the camera is away from your
+    /// eyes: your body shows, facing this point.
+    pub fn staged(&self) -> Option<Vec3> {
+        self.0.as_ref().filter(|s| s.away).and_then(|s| s.stand)
+    }
 }
 
 struct Scene {
@@ -181,6 +187,10 @@ struct Scene {
     flash: (f32, f32),
     /// Eyelids (1 open): from, to, seconds in, seconds.
     lids: (f32, f32, f32, f32),
+    /// A `Stand` step put you somewhere: the point you face.
+    stand: Option<Vec3>,
+    /// The camera is away from your eyes this frame.
+    away: bool,
 }
 
 #[derive(Clone, Debug)]
@@ -238,6 +248,8 @@ impl Scene {
             roll: (0.0, 0.0, 0.0, 0.0),
             flash: (0.0, 0.0),
             lids: (1.0, 1.0, 0.0, 0.0),
+            stand: None,
+            away: false,
         }
     }
 
@@ -529,7 +541,7 @@ fn direct(
     book: Res<CutsceneBook>,
     npc_book: Res<NpcBook>,
     mut playing: ResMut<Playing>,
-    (player, mut menus, keys, mouse): (Res<Player>, ResMut<Menus>, Res<ButtonInput<KeyCode>>, Res<ButtonInput<MouseButton>>),
+    (mut player, mut menus, keys, mouse): (ResMut<Player>, ResMut<Menus>, Res<ButtonInput<KeyCode>>, Res<ButtonInput<MouseButton>>),
     mut npcs: Query<(Entity, &mut Transform, &mut Npc), Without<FlyCamera>>,
     mut cursor: Single<&mut CursorOptions, With<PrimaryWindow>>,
     (mut spawn, mut sounds, mut cleared, mut ships): (MessageWriter<SpawnNpc>, MessageWriter<PlaySound>, MessageReader<EncounterCleared>, MessageWriter<PropCmd>),
@@ -672,7 +684,8 @@ fn direct(
                 let title = kind.map_or(String::new(), |k| k.title.clone());
                 let (pitch, rate) = kind.map_or((1.0, 6.0), |k| (k.voice.pitch, k.voice.rate));
                 let recorded = matches!(crate::lines::voice(id), crate::lines::Voice::Recorded(_));
-                if actor != PLAYER {
+                // Turn to the speaker (an orbit keeps circling what it looks at).
+                if actor != PLAYER && scene.free.is_none() {
                     scene.look = Some(Target::Actor(actor.clone()));
                     scene.look_time = 0.6;
                 }
@@ -756,6 +769,20 @@ fn direct(
                     npc.face = None;
                 }
                 scene.walker = Some(actor.clone());
+            }
+            Step::Stand(mark, target) => {
+                if let Some(to) = resolve(mark, &where_is) {
+                    let to = ground_near(&fx.world, &fx.blocks, to + Vec3::Y * 2.0).unwrap_or(to);
+                    player.pos = to;
+                    player.vel = Vec3::ZERO;
+                }
+                scene.stand = match target {
+                    Target::Player => None,
+                    Target::Actor(a) => where_is.get(a).copied(),
+                    Target::Mark(m) => resolve(m, &where_is),
+                    Target::Ship(n) => place_at.get(&script::ship_key(n)).copied(),
+                }
+                .or(Some(player.pos + forward));
             }
             Step::Face(actor, target) => {
                 let at = match target {
@@ -969,6 +996,7 @@ fn camera(
         tf.translation = p;
         scene.cam_at = Some(p);
     }
+    scene.away = tf.translation.distance(player.pos + Vec3::Y * player.eye) > 0.6;
     let point = scene.look.as_ref().and_then(aim);
     if let Some(point) = point {
         let d = point - tf.translation;

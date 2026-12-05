@@ -84,8 +84,7 @@ fn animate(
     wielded: Res<Wielded>,
     items: Res<Items>,
     cam: Single<&FlyCamera>,
-    guard: Res<crate::combat::Guard>,
-    kicking: Res<crate::combat::kick::Kicking>,
+    (guard, kicking, playing): (Res<crate::combat::Guard>, Res<crate::combat::kick::Kicking>, Res<crate::cutscene::Playing>),
     mut frozen: Local<Option<Option<f32>>>,
     mut facing: Local<f32>,
     mut weight: Local<(Vec2, [Spring; 2])>,
@@ -93,11 +92,14 @@ fn animate(
     mut parts: Parts,
 ) {
     let Ok((mut tf, mut rig, mut vis)) = body.single_mut() else { return };
-    let want = if view.pulled { Visibility::Inherited } else { Visibility::Hidden };
+    // A cutscene that stood you somewhere shows you while its camera is away.
+    let staged = playing.staged();
+    let shown = view.pulled || staged.is_some();
+    let want = if shown { Visibility::Inherited } else { Visibility::Hidden };
     if *vis != want {
         *vis = want;
     }
-    if !view.pulled {
+    if !shown {
         return;
     }
     tf.translation = player.pos;
@@ -123,7 +125,9 @@ fn animate(
     let walking = *mode == MoveMode::Walk;
     let vel = if walking { Vec2::new(player.vel.x, player.vel.z) } else { Vec2::ZERO };
     let speed = vel.length();
-    if arm.t.is_some() || frozen.is_some() {
+    if let Some(at) = staged {
+        *facing = crate::npc::yaw_of(at - player.pos);
+    } else if arm.t.is_some() || frozen.is_some() {
         *facing = cam.yaw;
     } else if speed > 0.3 {
         *facing = motion::moving_facing(cam.yaw, crate::npc::yaw_of(Vec3::new(vel.x, 0.0, vel.y)));
@@ -150,7 +154,7 @@ fn animate(
         speed,
         walk: WALK,
         game_dt: gdt,
-        focus: Some([wrap(cam.yaw - rig.facing()), cam.pitch]),
+        focus: if staged.is_some() { Some([0.0, 0.0]) } else { Some([wrap(cam.yaw - rig.facing()), cam.pitch]) },
         gesture: 0.0,
         mood: Mood::Neutral,
         mouth: (0.0, 0.85),

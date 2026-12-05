@@ -94,6 +94,9 @@ pub enum Step {
     Follow(String),
     /// An actor leaves the world for good.
     Remove(String),
+    /// Put you on the ground at a mark, facing a target. Your body shows whenever the
+    /// camera is away from your eyes (over your shoulder, circling) until the cutscene ends.
+    Stand(Mark, Target),
 
     // ---- Free cameras and effects ----
     /// Put the camera at a mark at once, looking straight at a target.
@@ -259,6 +262,7 @@ pub fn until(s: &Step) -> Until {
         | Step::Place(..)
         | Step::Follow(_)
         | Step::Remove(_)
+        | Step::Stand(..)
         | Step::Cut(..)
         | Step::Orbit { .. }
         | Step::Dive(..)
@@ -380,7 +384,7 @@ mod tests {
     fn steps() -> Vec<Step> {
         vec![
             Step::Flag("a".into()),
-            Step::Say("bram".into(), "C02_01".into()),
+            Step::Say("bram".into(), "C01_05".into()),
             Step::Wait(1.0),
             Step::Clue("b".into()),
             Step::Encounter("x".into()),

@@ -2,8 +2,8 @@
 //! Bram. After the opening sets `guide_on`, one step at a time is under way: sticks and
 //! stones, plant fiber, a bedroll laid out, the camp mat, a rough axe, a campfire, raw
 //! wood, the block crafter and wood slats, the first night by the fire, and the way to
-//! the Rotting Gate. Bram walks over and says some steps as they come up (their
-//! cutscenes). The journal (J) lists them; finishing one ticks it off (story flag
+//! the Rotting Gate. Bram walks with you the whole time (`npc::homes::guiding`) and,
+//! once no menu is open, tells you each step as it comes up (its cutscene). The journal (J) lists them; finishing one ticks it off (story flag
 //! `guide:<id>`), says the next in a toast, and points waypoints (`map::Waypoints::guide`)
 //! at the nearest blocks the step asks for, found in the loaded world around you, or at
 //! the step's `place`. In a `Home` step (none at the moment), standing in a closed room
