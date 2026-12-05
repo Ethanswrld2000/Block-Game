@@ -225,6 +225,7 @@ pub(crate) fn pose_hands(
     guard: Res<crate::combat::Guard>,
     grab: Res<crate::station::grab::Grab>,
     chest: Res<crate::chest_lid::ChestOpen>,
+    playing: Res<crate::cutscene::Playing>,
     mut frozen: Local<Option<Option<f32>>>,
     mut roots: Query<(&HandRoot, &mut Transform, &mut Visibility)>,
 ) {
@@ -236,7 +237,8 @@ pub(crate) fn pose_hands(
         // comes up while it holds something.
         // Both come up to hold an urn (`station::grab`).
         let held = grab.blend();
-        let shown = !view.pulled && (hand == Hand::Right || off.0.is_some() || held > 0.001);
+        // Your body is shown by a cutscene: no first-person arms floating by the camera.
+        let shown = !view.pulled && playing.staged().is_none() && (hand == Hand::Right || off.0.is_some() || held > 0.001);
         let want = if shown { Visibility::Inherited } else { Visibility::Hidden };
         if *vis != want {
             *vis = want;

@@ -201,8 +201,8 @@ This is not a Minecraft clone: original names, art, creatures and systems only.
   `hearth_urn`, `star_urn`, `golem_urn`).
   `later: true` steps fill and place their model but their use isn't built yet. The ancestral urn (sleeping station)
   stands by the bedroll; carried urns are set down with right click on the ground and picked up by crouching and
-  right clicking with an empty hand. Hold an item + right click an urn to put one in (Shift: all it wants); empty hand
-  opens its tree (`station::tree`: you look into the urn and its dark opens from the mouth over the screen, a
+  right clicking with an empty hand. Right click an urn to open its tree (no look-at label on urns); things go in only from
+  the tree's "Put in". The tree (`station::tree`: you look into the urn and its dark opens from the mouth over the screen, a
   UI shader `assets/shaders/urn_void.wesl` (`UrnVoid` UiMaterial); steps stand as a tree growing upward, each above the
   steps it comes after (`tree_layout`, pure); pointing at a step shows on the right what it gives, what it takes and
   "Put in"; each thing put in flies up from below the screen into its "It takes" picture on the forge's timing and pops with `craft_pop`, `station::fly_in`; `BLOCKGAME_URNOPEN=0.4` holds the opening that far for screenshots). Models are boxes in `station::models` (upgrades change them);
@@ -641,6 +641,12 @@ This is not a Minecraft clone: original names, art, creatures and systems only.
   saying it (cutscenes `G_fiber`, `G_camp`, `G_bed`, `G_sleep`; simple lines, no choices). While the guide runs, Z won't
   sleep until the camp mat is done (`rules::bed_missing`). The journal (J) lists the steps first; guide waypoints
   (`map::Waypoints::guide`, not saved, cyan) point at the nearest matching blocks in the loaded world.
+  Bram stays after the opening (no C02 any more): `npc::homes::guiding` keeps him following you while the guide runs
+  (`guide_on` and not `guide_done`), then he heads for the ancestral urn. Every guide step after the first has a Bram
+  cutscene (`G_*`, played once no menu is open) telling you what's next; the campfire step's is `G_maptable`. Cutscene
+  step `Stand(mark, target)` puts you on the ground at a mark; while the camera is away from your eyes your body shows
+  facing the target and the first-person arms hide (`cutscene::Playing::staged`). `G_maptable` stands you across the
+  table from Bram, films over your shoulder, then orbits the two of you once.
   A proper home = a closed room with a door in its walls and a torch (any light) inside
   (`guide::home_missing`; C01b, Bram explaining it, is unused for now). Doors come from the carpentry bench (6 planks +
   2 sticks) and door frame.

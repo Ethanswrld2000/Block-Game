@@ -4,9 +4,8 @@
 //! up by crouching and right clicking them with an empty hand.
 //!
 //! Each urn has a tree of steps (`assets/data/urns.ron`, rules in `urns`).
-//! Hold an item and right click the urn to put it in (Shift: all you carry
-//! that it wants); right click with an empty hand to see its tree, where you
-//! can also put in what you carry step by step. A finished step places a
+//! Right click the urn to open its tree; things go in only from there ("Put in"
+//! on a step moves what you carry for it). A finished step places a
 //! station by the urn, upgrades one, teaches a bench recipes, or gives you
 //! another urn. Marks around each urn's belly light up as its next step fills.
 //!
@@ -847,7 +846,7 @@ fn place_urn(
     let mut forward = cam.forward().as_vec3();
     forward.y = 0.0;
     urns.placed.insert(def.name.clone(), placed_facing(at, forward));
-    toast.write(Toast(format!("Set down the {}. Right click it with an empty hand to see its tree", def.title)));
+    toast.write(Toast(format!("Set down the {}. Right click it to open it", def.title)));
 }
 
 /// Right click a station: an urn takes what you hold (or shows its tree);
@@ -855,13 +854,12 @@ fn place_urn(
 #[allow(clippy::too_many_arguments, clippy::type_complexity)]
 fn use_station(
     mouse: Res<ButtonInput<MouseButton>>,
-    keys: Res<ButtonInput<KeyCode>>,
     cursor: Single<&CursorOptions, With<PrimaryWindow>>,
     (mut menus, mut at_bench, mode, player): (ResMut<Menus>, ResMut<board::AtBench>, Res<crate::player::MoveMode>, Res<crate::player::Player>),
     (aimed, target, cam): (Res<StationAim>, Res<crate::interact::Target>, Single<&Transform, With<FlyCamera>>),
     (book, wielded, items): (Option<Res<UrnBook>>, Res<Wielded>, Res<Items>),
     (mut inv, mut chests, mut urns, mut grab): (ResMut<Inventory>, ResMut<Chests>, ResMut<Urns>, ResMut<grab::Grab>),
-    (mut toast, mut done, mut open_chest, mut spill): (MessageWriter<Toast>, MessageWriter<StepDone>, MessageWriter<crate::interact::OpenChest>, MessageWriter<Spill>),
+    (mut toast, mut open_chest, mut spill): (MessageWriter<Toast>, MessageWriter<crate::interact::OpenChest>, MessageWriter<Spill>),
     (mut scope, mut golem, clock, conditions): (ResMut<telescope::Scope>, ResMut<golem::Golem>, Res<crate::clock::WorldClock>, Res<crate::weather::Conditions>),
     mut island_map: MessageWriter<crate::map::OpenIslandMap>,
 ) {
@@ -882,50 +880,23 @@ fn use_station(
     let def = &book.0.urns[st.urn];
     match kind {
         StationKind::Urn => {
-            let Some(item) = wielded.0 else {
-                if player.crouching
-                    && let Some(it) = def.item.as_deref().and_then(|n| items.id(n))
-                {
-                    // Pick the urn back up; what it holds stays with it.
-                    urns.placed.remove(&def.name);
-                    if let Some(rest) = inv.add(&items, Stack::new(it, 1)) {
-                        spill.write(Spill { stack: rest, at: player.pos + Vec3::Y });
-                    }
-                    toast.write(Toast(format!("Picked up the {}", def.title)));
-                    return;
+            // Crouch with an empty hand: pick the urn back up; what it holds stays with it.
+            if wielded.0.is_none()
+                && player.crouching
+                && let Some(it) = def.item.as_deref().and_then(|n| items.id(n))
+            {
+                urns.placed.remove(&def.name);
+                if let Some(rest) = inv.add(&items, Stack::new(it, 1)) {
+                    spill.write(Spill { stack: rest, at: player.pos + Vec3::Y });
                 }
-                // Take hold of it and lean in; the tree opens from its mouth (`grab`).
-                grab.start(st.urn, st.pos, cam.translation);
-                menus.open = true;
-                menus.still = true;
-                return;
-            };
-            let name = items.get(item).name.clone();
-            let title = items.get(item).title.clone();
-            let progress = urns.of(&def.name);
-            let wants = progress.wants(def, &name);
-            if wants == 0 {
-                let next = progress.next(def).map_or("Every step is done".to_string(), |s| format!("Next: {}", needs_line(&items, progress, s)));
-                toast.write(Toast(format!("The {} doesn't need {title} now. {next}", def.title)));
+                toast.write(Toast(format!("Picked up the {}", def.title)));
                 return;
             }
-            let shift = keys.pressed(KeyCode::ShiftLeft) || keys.pressed(KeyCode::ShiftRight);
-            let n = if shift { inv.count(item).min(wants) } else { 1 };
-            if n == 0 || !inv.take(item, n) {
-                return;
-            }
-            let (put, finished) = urns.of_mut(&def.name).offer(def, &name, n, None);
-            if put < n {
-                inv.add(&items, Stack::new(item, (n - put) as u16));
-            }
-            if finished.is_empty() {
-                let p = urns.of(&def.name);
-                let next = p.next(def).map_or(String::new(), |s| format!("  {}: {}", s.title, needs_line(&items, p, s)));
-                toast.write(Toast(format!("{title} x{put} into the {}.{next}", def.title)));
-            }
-            for s in finished {
-                done.write(StepDone(s));
-            }
+            // Take hold of it and lean in; the tree opens from its mouth (`grab`). Things go in
+            // only from the tree ("Put in"), never by clicking the urn with them.
+            grab.start(st.urn, st.pos, cam.translation);
+            menus.open = true;
+            menus.still = true;
         }
         k if board::board_name(k).is_some() => {
             if *mode == crate::player::MoveMode::Fly {
@@ -989,18 +960,6 @@ fn use_station(
             toast.write(Toast(format!("{}: {line} Using it by hand comes in a later update.", kind.title())));
         }
     }
-}
-
-/// "Sticks 2/4, Plant Fiber 0/4".
-pub fn needs_line(items: &Items, p: &Progress, step: &urns::Step) -> String {
-    step.needs
-        .iter()
-        .map(|(it, n)| {
-            let title = items.id(it).map_or(it.as_str(), |i| items.get(i).title.as_str());
-            format!("{title} {}/{n}", p.given(&step.name, it).min(*n))
-        })
-        .collect::<Vec<_>>()
-        .join(", ")
 }
 
 /// Hand out what finished steps give.
@@ -1075,13 +1034,12 @@ fn spawn_label(mut commands: Commands, theme: Res<Theme>) {
         });
 }
 
-/// The name of the station you look at, and for an urn what it needs next.
+/// The name of the station you look at and how to use it (nothing on urns).
 #[allow(clippy::too_many_arguments)]
 fn show_label(
     aimed: Res<StationAim>,
     urns: Res<Urns>,
     book: Option<Res<UrnBook>>,
-    items: Res<Items>,
     menus: Res<Menus>,
     mut label: Query<(&mut Visibility, &Children), With<StationLabel>>,
     children: Query<&Children>,
@@ -1093,15 +1051,13 @@ fn show_label(
     let Some(book) = book else { return };
     let (title, line) = match aimed.1 {
         Some(st) if !menus.open => {
-            let def = &book.0.urns[st.urn];
             match st.kind {
+                // No label on urns: right click opens the tree.
                 StationKind::Urn => {
-                    let p = urns.of(&def.name);
-                    let next = match p.next(def) {
-                        Some(s) => format!("{}: {}", s.title, needs_line(&items, p, s)),
-                        None => "Every step is done".into(),
-                    };
-                    (format!("{} · {}", def.title, def.station), format!("{next}\nHold an item and right click to put it in · empty hand: see the tree"))
+                    if *vis != Visibility::Hidden {
+                        *vis = Visibility::Hidden;
+                    }
+                    return;
                 }
                 k if board::board_name(k).is_some() => (k.title().to_string(), "Right click to work it with your hands".into()),
                 StationKind::PersonalStorage | StationKind::StoneFridge => (st.kind.title().to_string(), "Right click to open".into()),

@@ -319,7 +319,7 @@ fn sleep(
         clock.time = time;
         let hours = (days as f32 * 24.0 + time * 24.0 - before).max(0.0);
         s.vitals.sleep();
-        // Bram comes by the morning after your first night (story.ron `bram_arrives`).
+        // Story flag: you have slept once (the guide's first night).
         story.flags.insert(SLEPT.to_string());
         // The home bed's extras stay at home; a tent wakes you warm.
         let tent = sleep.away && camp.away.is_some_and(|a| a.tent);

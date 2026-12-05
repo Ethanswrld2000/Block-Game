@@ -266,9 +266,11 @@ mod tests {
         for b in &data.beats {
             assert!(scenes.iter().any(|c| c.id == b.play), "beat {}: no cutscene {}", b.id, b.play);
         }
-        // C01-C16 are each started by a beat or by an encounter.
+        // C01-C16 are each started by a beat or by an encounter (C02, Bram's second-day visit, is gone:
+        // he stays with you from the opening).
         let encounters = include_str!("../../../../assets/data/encounters.ron");
-        for n in 1..=16 {
+        assert!(!scenes.iter().any(|c| c.id == "C02"));
+        for n in (1..=16).filter(|n| *n != 2) {
             let id = format!("C{n:02}");
             assert!(scenes.iter().any(|c| c.id == id), "no cutscene {id}");
             assert!(data.beats.iter().any(|b| b.play == id) || encounters.contains(&format!("cutscene: \"{id}\"")), "nothing starts {id}");
