@@ -150,9 +150,10 @@ fn prisoners(
         }
     }
     let (Some(floor), Some(run)) = (floor, run) else { return };
-    for (who, chain, at_floor, found, boss_room) in [("liora", 2, 2, "liora_found", false), ("messler", 1, 2, "messler_found", true)] {
+    // Messler waits on the Rotting Gate's last floor (its only one), in the boss room.
+    for (who, chain, at_floor, found, boss_room) in [("liora", 2, Some(2), "liora_found", false), ("messler", 1, None, "messler_found", true)] {
         let Some(kind) = npc_book.kinds.iter().position(|k| k.dialogue == who) else { continue };
-        if run.chain != Some(chain) || run.floor != at_floor || (boss_room && !run.boss_down) {
+        if run.chain != Some(chain) || run.floor != at_floor.unwrap_or(run.floors) || (boss_room && !run.boss_down) {
             continue;
         }
         if story.flags.contains(found) || npcs.iter().any(|(_, n)| n.kind == kind && n.post != Some(PRISON_POST)) {
@@ -409,6 +410,11 @@ mod tests {
             assert!(matches!(f.rooms[r].kind, worldgen::RoomType::Fight | worldgen::RoomType::Ambush));
             let boss = prison_spot(&f, true).unwrap();
             assert_eq!(f.room_at(boss), Some(f.boss_room));
+            // The Rotting Gate: one floor, Messler in its boss room.
+            let gate = worldgen::delve::floor(&d, &worldgen::FloorPlan { seed: 7, dungeon: 1, theme: 0, run, floor: 1, floors: d.chain[0].floors, chain: true, done: false });
+            assert!(gate.plan.last() && gate.stair.is_none());
+            let cell = prison_spot(&gate, true).expect("a spot in the boss room");
+            assert_eq!(gate.room_at(cell), Some(gate.boss_room));
         }
     }
 

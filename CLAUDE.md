@@ -340,7 +340,7 @@ This is not a Minecraft clone: original names, art, creatures and systems only.
 - Dungeons (combat plan steps 4-6, Claude Doc "Block Game: Combat and Dungeon Plan"): one system. Entrances on the island
   are `worldgen::dungeons` (pure): one per 1024-block cell (chance 0.7, 700+ blocks from spawn; theme by hash, 1-4 floors,
   more the further out) plus the five story dungeons placed once per world in order (`search_chain`): 1 the Rotting Gate
-  (arch, rotting bog, 2 floors), 2-4 gatehouses spaced along the way from the Gate to the castle (flooded crypt 3,
+  (arch, rotting bog, 1 floor: kept simple, Messler is freed in its boss room), 2-4 gatehouses spaced along the way from the Gate to the castle (flooded crypt 3,
   root-choked hall 3, collapsed mine 4), 5 the vault in the castle court (frozen vault, 4). `Dungeon` has `id`, `name`,
   `theme`, `floors`, `chain`, `look` (Gatehouse/Arch/Vault), `door` (`inside(p)`), `outside`, `guide`, `veil`, `bounds`;
   `WorldGen::{dungeons_in, dungeon(id), chain_dungeon(n), rotting_gate()}`. Spirit ward: `WorldGen::warded` covers
