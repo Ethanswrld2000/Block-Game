@@ -90,14 +90,6 @@ pub fn day_one(flags: &BTreeSet<String>) -> bool {
     flags.contains(ON) && !flags.contains(DONE) && !flags.contains(&flag(WALK_UNTIL))
 }
 
-/// The step that makes the camp mat: until it's done, the guide keeps you from sleeping.
-pub const BED: &str = "bed";
-
-/// Whether the guide still holds sleep back: it's under way and the bed isn't made yet.
-pub fn bed_missing(flags: &BTreeSet<String>) -> bool {
-    flags.contains(ON) && !flags.contains(DONE) && !flags.contains(&flag(BED))
-}
-
 /// The step under way: the first not done.
 pub fn current<'a>(data: &'a GuideData, flags: &BTreeSet<String>) -> Option<(usize, &'a StepDef)> {
     data.steps.iter().enumerate().find(|(_, s)| !flags.contains(&flag(&s.id)))
@@ -203,10 +195,10 @@ mod tests {
         assert!(first.marks.iter().any(|m| m.blocks.iter().any(|b| matches(b, "twig_north"))), "points to twigs");
         assert!(first.marks.iter().any(|m| m.blocks.iter().any(|b| matches(b, "pebble"))), "points to pebbles");
         let ids: Vec<_> = data.steps.iter().map(|s| s.id.as_str()).collect();
-        assert_eq!(ids, ["gather", "fiber", "camp", BED, "axe", "logs", "bram_fiber", "map_table", "fire", "wood", "block_crafter", "slats", "sleep", "gate", "free_messler", "messler_map", "carpentry", "door", "torch", "house"]);
+        assert_eq!(ids, ["gather", "fiber", "camp", "bed", "axe", "logs", "bram_fiber", "map_table", "fire", "wood", "block_crafter", "slats", "sleep", "gate", "free_messler", "messler_map", "carpentry", "door", "torch", "house"]);
         let at = |id: &str| &data.steps[ids.iter().position(|i| *i == id).unwrap()];
         assert_eq!(at("camp").goal, Goal::Camp);
-        assert_eq!(at(BED).goal, Goal::Step("camp_mat".into()), "the urn weaves the camp mat");
+        assert_eq!(at("bed").goal, Goal::Step("camp_mat".into()), "the urn weaves the camp mat");
         assert_eq!(at("logs").goal, Goal::Give("bram".into(), vec![("raw_wood".into(), 6)]), "chop a tree and bring Bram the wood");
         assert_eq!(at("bram_fiber").goal, Goal::Give("bram".into(), vec![("plant_fiber".into(), 6)]), "then plant fiber");
         assert_eq!(at("map_table").goal, Goal::Step("map_table".into()), "then the urn builds his map table");
@@ -252,18 +244,6 @@ mod tests {
         assert!(day_one(&flags));
         flags.insert(flag(WALK_UNTIL));
         assert!(!day_one(&flags), "the house steps go on without him");
-    }
-
-    #[test]
-    fn sleep_waits_for_the_bed_while_the_guide_runs() {
-        let mut flags = BTreeSet::new();
-        assert!(!bed_missing(&flags), "old worlds without the guide sleep as before");
-        flags.insert(ON.to_string());
-        assert!(bed_missing(&flags));
-        flags.insert(flag(BED));
-        assert!(!bed_missing(&flags));
-        let done: BTreeSet<String> = [ON, DONE].iter().map(|s| s.to_string()).collect();
-        assert!(!bed_missing(&done));
     }
 
     #[test]

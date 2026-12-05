@@ -6,7 +6,7 @@
 //   id, title, text: the journal entry
 //   goal:
 //     Have([("stick", 5), ("small_rock", 2)])  in your pockets; "a|b" counts any of them
-//     Camp                                     your bedroll is laid out (B)
+//     Camp                                     your bedroll is laid out
 //     Step("camp_mat")                          an urn step is done
 //     Made("rough_axe")                         made at a bench
 //     Home                                      you stand in a proper home: a closed room with a door
@@ -58,7 +58,7 @@
         (
             id: "camp",
             title: "Set up camp",
-            text: "Open your pockets (Tab) and weave a bedroll from 6 plant fiber and 2 sticks. Then find a flat, open spot and press B to lay it out. The urn Bram gave you stands beside it.",
+            text: "Open your pockets (Tab) and weave a bedroll from 6 plant fiber and 2 sticks. Then hold it and right click a flat, open spot to lay it out. The urn Bram gave you stands beside it.",
             goal: Camp,
             cutscene: "G_camp",
         ),
@@ -143,7 +143,7 @@
         (
             id: "sleep",
             title: "A night by the fire",
-            text: "When night falls, stand by your bedroll with the campfire close by and press Z to sleep through it.",
+            text: "When night falls, right click your bedroll with the campfire close by to sleep through it.",
             goal: Slept,
             cutscene: "G_sleep",
         ),

@@ -84,7 +84,7 @@ fn animate(
     wielded: Res<Wielded>,
     items: Res<Items>,
     cam: Single<&FlyCamera>,
-    (guard, kicking, playing): (Res<crate::combat::Guard>, Res<crate::combat::kick::Kicking>, Res<crate::cutscene::Playing>),
+    (guard, kicking, playing, sleep): (Res<crate::combat::Guard>, Res<crate::combat::kick::Kicking>, Res<crate::cutscene::Playing>, Res<crate::survival::camp::Sleep>),
     mut frozen: Local<Option<Option<f32>>>,
     mut facing: Local<f32>,
     mut weight: Local<(Vec2, [Spring; 2])>,
@@ -94,7 +94,9 @@ fn animate(
     let Ok((mut tf, mut rig, mut vis)) = body.single_mut() else { return };
     // A cutscene that stood you somewhere shows you while its camera is away.
     let staged = playing.staged();
-    let shown = view.pulled || staged.is_some();
+    // Asleep: your body lies on the bed while the camera films it.
+    let asleep = sleep.body();
+    let shown = view.pulled || staged.is_some() || asleep.is_some_and(|b| b.3);
     let want = if shown { Visibility::Inherited } else { Visibility::Hidden };
     if *vis != want {
         *vis = want;
@@ -102,7 +104,7 @@ fn animate(
     if !shown {
         return;
     }
-    tf.translation = player.pos;
+    tf.translation = asleep.map_or(player.pos, |b| b.0);
 
     // Arms: swinging, holding something ready, or hanging free.
     let frozen = *frozen.get_or_insert_with(crate::hands::frozen_swing);
@@ -125,7 +127,9 @@ fn animate(
     let walking = *mode == MoveMode::Walk;
     let vel = if walking { Vec2::new(player.vel.x, player.vel.z) } else { Vec2::ZERO };
     let speed = vel.length();
-    if let Some(at) = staged {
+    if let Some((_, yaw, _, _)) = asleep {
+        *facing = yaw;
+    } else if let Some(at) = staged {
         *facing = crate::npc::yaw_of(at - player.pos);
     } else if arm.t.is_some() || frozen.is_some() {
         *facing = cam.yaw;
@@ -147,6 +151,8 @@ fn animate(
     let tip = (accel.dot(left) * LEAN_PER_ACCEL * 0.6).clamp(-MAX_LEAN, MAX_LEAN);
     let dt = real.delta_secs().min(0.05);
     let sway = [springs[0].step(lean, 0.25, dt), springs[1].step(tip, 0.25, dt)];
+    rig.lie(asleep.is_some_and(|b| b.2), dt);
+    let arms = if asleep.is_some() { None } else { arms };
 
     let drive = Drive {
         yaw: *facing,
@@ -154,7 +160,7 @@ fn animate(
         speed,
         walk: WALK,
         game_dt: gdt,
-        focus: if staged.is_some() { Some([0.0, 0.0]) } else { Some([wrap(cam.yaw - rig.facing()), cam.pitch]) },
+        focus: if staged.is_some() || asleep.is_some() { Some([0.0, 0.0]) } else { Some([wrap(cam.yaw - rig.facing()), cam.pitch]) },
         gesture: 0.0,
         mood: Mood::Neutral,
         mouth: (0.0, 0.85),

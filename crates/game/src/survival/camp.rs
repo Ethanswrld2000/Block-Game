@@ -1,25 +1,25 @@
 //! Bedroll camping and sleep.
 //!
-//! The bedroll is an item you weave by hand (recipes.ron). With one in your
-//! pockets, B unrolls it on a clear, flat 2x2 patch in front of you (or rolls
-//! it back up into your pockets when you're next to it). Where it lies is your
-//! camp: you wake there after dying. Z sleeps on it, at night or when you're
-//! worn out, as long as a campfire burns within `FIRE_REACH` blocks (or you are
-//! inside a closed room): the night passes, you're rested, and wounds mend a little.
+//! The bedroll is an item you weave by hand (recipes.ron). Hold it and right
+//! click the top of the ground to lay it out on a clear, flat 2x2 patch; crouch
+//! and right click it with an empty hand to roll it back into your pockets.
+//! Where it lies is your camp: you wake there after dying. Right click it to
+//! sleep once the sun is down, as long as a campfire burns within `FIRE_REACH`
+//! blocks (or you are inside a closed room): you lie down, the night passes in
+//! a timelapse (`sleep_scene`), you wake rested and wounds mend a little.
 //!
 //! Away from home: hold a `portable_bedroll` or `portable_tent` (camp mat
-//! recipes) and right click the ground to lay it out on a clear 2x2 patch
-//! (`Camp.away`, one at a time). Z by it sleeps there (the home bed's extras
-//! don't come along; a tent wakes you warm). Your camp stays where it is: you
-//! still wake there after dying. Inside a pitched tent the weather is kept off
-//! (`find_cover`). Crouch and right click by it with an empty hand to pack it up.
+//! recipes) and right click the ground to lay it out the same way
+//! (`Camp.away`, one at a time). Right click it to sleep there (the home bed's
+//! extras don't come along; a tent wakes you warm). Your camp stays where it
+//! is: you still wake there after dying. Inside a pitched tent the weather is
+//! kept off (`find_cover`). Crouch and right click it with an empty hand to pack it up.
 
 use bevy::light::NotShadowCaster;
 use bevy::prelude::*;
 use serde::{Deserialize, Serialize};
 use voxel::BlockPos;
 
-use super::health::Layer;
 use super::{Survival, SurvivalSet, Toast};
 use crate::blocks::Blocks;
 use crate::camera::FlyCamera;
@@ -38,22 +38,19 @@ pub const FIRE_REACH: f32 = 6.0;
 pub const SLEPT: &str = "slept";
 /// The item that is your bedroll.
 pub const BEDROLL: &str = "bedroll";
-/// Fatigue below this lets you sleep in the daytime.
-pub const EXHAUSTED: f32 = 30.0;
-/// Hours you sleep when you lie down in the daytime.
-const NAP_HOURS: f32 = 4.0;
-/// Sleep fade timeline, seconds: dark by FADE_IN, the night passes, light again by END.
-const FADE_IN: f32 = 1.2;
-const FADE_OUT: f32 = 2.0;
-const END: f32 = 3.5;
+/// How far you can reach a bedroll or tent to sleep on it or pack it up.
+pub const BED_REACH: f32 = 5.0;
 
 pub struct CampPlugin;
 
 impl Plugin for CampPlugin {
     fn build(&self, app: &mut App) {
         app.init_resource::<Sleep>()
-            .add_systems(crate::menu::GameUpdate, (bedroll_key, lay_out, sleep_key, sleep).chain().before(SurvivalSet).after(crate::player::PlayerSet))
-            .add_systems(crate::menu::GameUpdate, (show_bedroll, show_away));
+            .init_resource::<BedAim>()
+            .add_systems(crate::menu::GameUpdate, aim_bed.after(crate::player::PlayerSet).before(crate::interact::InteractSet))
+            .add_systems(crate::menu::GameUpdate, use_bed.before(SurvivalSet).after(crate::player::PlayerSet).after(aim_bed))
+            .add_systems(crate::menu::GameUpdate, (show_bedroll, show_away))
+            .add_plugins(super::sleep_scene::SleepScenePlugin);
     }
 }
 
@@ -103,13 +100,9 @@ impl Away {
 }
 
 /// Warmth you wake with after a night in a tent, °C.
-const TENT_WARMTH: f32 = 16.0;
+pub const TENT_WARMTH: f32 = 16.0;
 
 impl Camp {
-    pub fn near_away(&self, p: Vec3) -> bool {
-        self.away.is_some_and(|a| a.bed.center().distance(p) <= CAMP_REACH)
-    }
-
     /// Where to wake after dying: beside the bedroll.
     pub fn respawn(&self) -> Option<Vec3> {
         self.bedroll.map(|b| {
@@ -144,13 +137,34 @@ impl Bed {
     }
 }
 
-/// A night's sleep in progress.
+/// Which laid-out bed the crosshair is on, and how far (`interact` leaves right clicks on it to `camp`).
+#[derive(Resource, Default, Debug, Clone, Copy)]
+pub struct BedAim(pub Option<(Which, f32)>);
+
+/// The home bedroll or the spare one / tent.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Which {
+    Home,
+    Away,
+}
+
+/// A night's sleep in progress: the cinematic and what it does (`sleep_scene`).
 #[derive(Resource, Default, Debug)]
 pub struct Sleep {
-    t: Option<f32>,
-    slept: bool,
+    /// Real seconds into the cinematic.
+    pub(crate) t: Option<f32>,
+    /// The night has been slept (vitals and the morning applied).
+    pub(crate) slept: bool,
     /// Sleeping on the spare bedroll or in the tent, not at home.
-    away: bool,
+    pub(crate) away: bool,
+    /// Where your feet go on the bed and the way you lie (head towards the pillow).
+    pub(crate) spot: (Vec3, f32),
+    /// The game clock at the start and in the morning, in hours since the world began.
+    pub(crate) hours: (f32, f32),
+    /// The timelapse's camera shots.
+    pub(crate) shots: Vec<super::sleep_scene::Shot>,
+    /// The camera is away from your eyes: your body shows.
+    pub(crate) cam_away: bool,
 }
 
 impl Sleep {
@@ -160,12 +174,13 @@ impl Sleep {
 
     /// How dark the screen is, 0..1.
     pub fn darkness(&self) -> f32 {
-        match self.t {
-            None => 0.0,
-            Some(t) if t < FADE_IN => t / FADE_IN,
-            Some(t) if t < FADE_OUT => 1.0,
-            Some(t) => (1.0 - (t - FADE_OUT) / (END - FADE_OUT)).max(0.0),
-        }
+        self.t.map_or(0.0, |t| super::sleep_scene::darkness(t, self.shots.len()))
+    }
+
+    /// Your body while asleep: feet, facing, lying (0 standing .. 1 down), shown.
+    pub fn body(&self) -> Option<(Vec3, f32, bool, bool)> {
+        let t = self.t?;
+        Some((self.spot.0, self.spot.1, super::sleep_scene::lying(t, self.shots.len()), self.cam_away))
     }
 }
 
@@ -182,99 +197,6 @@ fn clear_patch(world: &World, blocks: &Blocks, c: BlockPos) -> bool {
     })
 }
 
-#[allow(clippy::too_many_arguments)]
-fn bedroll_key(
-    keys: Res<ButtonInput<KeyCode>>,
-    mode: Res<MoveMode>,
-    player: Res<Player>,
-    world: Res<World>,
-    blocks: Res<Blocks>,
-    cam: Query<&FlyCamera>,
-    sleep: Res<Sleep>,
-    s: Res<Survival>,
-    (items, mut inv): (Res<Items>, ResMut<Inventory>),
-    mut camp: ResMut<Camp>,
-    mut toast: MessageWriter<Toast>,
-) {
-    if !keys.just_pressed(crate::controls::key(crate::controls::Action::Bedroll)) || *mode != MoveMode::Walk || sleep.active() || s.vitals.health.is_dead() {
-        return;
-    }
-    let Some(bedroll) = items.id(BEDROLL) else { return };
-    if let Some(b) = camp.bedroll {
-        if camp.near(player.pos) {
-            if inv.add(&items, Stack::new(bedroll, 1)).is_some() {
-                toast.write(Toast("No room in your pockets for the bedroll".into()));
-                return;
-            }
-            camp.bedroll = None;
-            toast.write(Toast("Rolled up the bedroll".into()));
-        } else {
-            let c = b.center();
-            toast.write(Toast(format!("Your bedroll is at {:.0}, {:.0}: go back to roll it up", c.x, c.z)));
-        }
-        return;
-    }
-    if inv.count(bedroll) == 0 {
-        toast.write(Toast("You have no bedroll: weave one from plant fiber and sticks (Tab)".into()));
-        return;
-    }
-    if !player.on_ground {
-        toast.write(Toast("Stand on solid ground to unroll the bedroll".into()));
-        return;
-    }
-    let Ok(look) = cam.single() else { return };
-    let (sy, cy) = look.yaw.sin_cos();
-    let forward = Vec3::new(-sy, 0.0, -cy);
-    let along_x = forward.x.abs() > forward.z.abs();
-    // The patch's centre is the block corner about two blocks ahead.
-    let ahead = player.pos + forward * 1.9;
-    let (cx, cz) = (ahead.x.round() as i32, ahead.z.round() as i32);
-    let y = player.pos.y.floor() as i32;
-    // Allow a step up or down.
-    for dy in [0, 1, -1] {
-        let corner = BlockPos::new(cx - 1, y + dy, cz - 1);
-        if clear_patch(&world, &blocks, corner) {
-            inv.take(bedroll, 1);
-            camp.bedroll = Some(Bedroll { pos: (cx as f32, (y + dy) as f32, cz as f32), along_x });
-            toast.write(Toast("Camp made: you'll wake here".into()));
-            return;
-        }
-    }
-    toast.write(Toast("Needs a clear, flat 2x2 patch in front of you".into()));
-}
-
-#[allow(clippy::too_many_arguments)]
-fn sleep_key(
-    keys: Res<ButtonInput<KeyCode>>,
-    mode: Res<MoveMode>,
-    player: Res<Player>,
-    clock: Res<WorldClock>,
-    camp: Res<Camp>,
-    s: Res<Survival>,
-    torches: Res<Torches>,
-    story: Res<crate::cutscene::Story>,
-    mut sleep: ResMut<Sleep>,
-    mut toast: MessageWriter<Toast>,
-) {
-    if !keys.just_pressed(crate::controls::key(crate::controls::Action::Sleep)) || *mode != MoveMode::Walk || sleep.active() || s.vitals.health.is_dead() {
-        return;
-    }
-    let away = camp.near_away(player.pos) && !camp.near(player.pos);
-    if camp.bedroll.is_none() && !away {
-        toast.write(Toast("Unroll your bedroll first (B)".into()));
-    } else if !camp.near(player.pos) && !away {
-        toast.write(Toast("Too far from your bedroll".into()));
-    } else if crate::guide::rules::bed_missing(&story.flags) {
-        toast.write(Toast("Make your camp mat first: put 4 sticks and 4 plant fiber in the urn".into()));
-    } else if !(is_night(clock.hour()) || s.vitals.health.get(Layer::Fatigue) < EXHAUSTED) {
-        toast.write(Toast("You can only sleep at night, or when worn out".into()));
-    } else if !warm_enough(player.pos, torches.fires(), s.cover == super::shelter::Cover::Room) {
-        toast.write(Toast("Too cold to sleep: light a campfire by your bed".into()));
-    } else {
-        *sleep = Sleep { t: Some(0.0), slept: false, away };
-    }
-}
-
 /// Can you sleep here: a campfire within `FIRE_REACH`, or walls and a roof round you.
 pub fn warm_enough(at: Vec3, fires: impl IntoIterator<Item = (BlockPos, Fire)>, in_room: bool) -> bool {
     in_room
@@ -285,112 +207,111 @@ pub fn is_night(hour: f32) -> bool {
     !(6.0..19.0).contains(&hour)
 }
 
-/// Morning after sleeping at `hour`: (days to add, new time of day 0..1).
+/// Morning after sleeping at `hour` (at night): (days to add, new time of day 0..1).
 pub fn wake_time(hour: f32) -> (u32, f32) {
-    if hour >= 19.0 {
-        (1, 6.0 / 24.0)
-    } else if hour < 6.0 {
-        (0, 6.0 / 24.0)
-    } else {
-        let h = hour + NAP_HOURS;
-        (0, h / 24.0)
-    }
+    if hour >= 19.0 { (1, 6.0 / 24.0) } else { (0, 6.0 / 24.0) }
 }
 
-#[allow(clippy::too_many_arguments)]
-fn sleep(
-    time: Res<Time>,
-    camp: Res<Camp>,
-    mut sleep: ResMut<Sleep>,
-    mut clock: ResMut<WorldClock>,
-    mut s: ResMut<Survival>,
-    mut player: ResMut<Player>,
-    mut story: ResMut<crate::cutscene::Story>,
-    mut toast: MessageWriter<Toast>,
-) {
-    let Some(t) = sleep.t.as_mut() else { return };
-    *t += time.delta_secs();
-    let t = *t;
-    if t >= FADE_IN && !sleep.slept {
-        sleep.slept = true;
-        let before = clock.hour();
-        let (days, time) = wake_time(before);
-        clock.day += days;
-        clock.time = time;
-        let hours = (days as f32 * 24.0 + time * 24.0 - before).max(0.0);
-        s.vitals.sleep();
-        // Story flag: you have slept once (the guide's first night).
-        story.flags.insert(SLEPT.to_string());
-        // The home bed's extras stay at home; a tent wakes you warm.
-        let tent = sleep.away && camp.away.is_some_and(|a| a.tent);
-        let (mend, fed, warm) = if sleep.away { (0.0, 0.0, tent.then_some(TENT_WARMTH)) } else { camp.bed.rest() };
-        s.vitals.health.heal(Layer::Injuries, mend);
-        s.vitals.health.heal(Layer::Blood, mend);
-        s.vitals.satiety = (s.vitals.satiety + fed).min(100.0);
-        if let Some(w) = warm {
-            s.vitals.feels = s.vitals.feels.max(w);
-        }
-        let wake = if sleep.away { camp.away.map(|a| a.bed.center() + Vec3::Y * 0.01) } else { camp.respawn() };
-        if let Some(p) = wake {
-            player.pos = p;
-            player.vel = Vec3::ZERO;
-        }
-        let note = if s.vitals.health.mortal().is_some() { " Your wounds still need treating." } else { "" };
-        let bed = match (camp.bed.frame, camp.bed.double) {
-            _ if tent => " The tent kept the weather off.",
-            _ if sleep.away => "",
-            (_, true) => " Warm under the furs of the double bed.",
-            (true, false) => " The bedframe kept you off the wet ground.",
-            _ => "",
-        };
-        toast.write(Toast(format!("Slept {hours:.0} hours.{bed}{note}")));
-    }
-    if t >= END {
-        *sleep = Sleep::default();
-    }
+/// Feet and facing for lying on a bed with its pillow at the bed's own -z
+/// (`show_bedroll`), head on the pillow.
+pub fn lie_spot(b: Bedroll) -> (Vec3, f32) {
+    let turn = if b.along_x { std::f32::consts::FRAC_PI_2 } else { 0.0 };
+    crate::npc::routine::bed_spot(b.center(), -turn, 1.0, true)
 }
 
-/// Hold a portable bedroll or tent and right click the ground to lay it out;
-/// crouch and right click by it with an empty hand to pack it up.
-#[allow(clippy::too_many_arguments)]
-fn lay_out(
+/// The crosshair on a laid-out bed: which and how far (within `BED_REACH`).
+fn aim_bed(camp: Res<Camp>, cam: Query<&Transform, With<FlyCamera>>, mut aim: ResMut<BedAim>) {
+    let Ok(tf) = cam.single() else { return };
+    let (o, d) = (tf.translation, tf.forward().as_vec3());
+    let hit = |b: Bedroll, tall: f32| {
+        let c = b.center();
+        let half = if b.along_x { Vec3::new(1.0, 0.0, 0.5) } else { Vec3::new(0.5, 0.0, 1.0) };
+        crate::interact::ray_box(o, d, c - half, c + half + Vec3::Y * tall).filter(|t| *t <= BED_REACH)
+    };
+    let home = camp.bedroll.and_then(|b| hit(b, 0.35)).map(|t| (Which::Home, t));
+    let away = camp.away.and_then(|a| hit(a.bed, if a.tent { 1.6 } else { 0.35 })).map(|t| (Which::Away, t));
+    aim.0 = match (home, away) {
+        (Some(h), Some(a)) => Some(if a.1 < h.1 { a } else { h }),
+        (h, a) => h.or(a),
+    };
+}
+
+/// Right clicks for beds: lay one out from your hand, sleep on one, or pack one up.
+#[allow(clippy::too_many_arguments, clippy::type_complexity)]
+fn use_bed(
     mouse: Res<ButtonInput<MouseButton>>,
     mode: Res<MoveMode>,
-    menus: Res<crate::camera::Menus>,
-    (player, target, wielded, items): (Res<Player>, Res<crate::interact::Target>, Res<crate::interact::Wielded>, Res<crate::items::Items>),
-    (world, blocks): (Res<World>, Res<Blocks>),
+    (menus, playing, talk): (Res<crate::camera::Menus>, Res<crate::cutscene::Playing>, Res<crate::npc::talk::Talk>),
+    (player, target, wielded, items, aim): (Res<Player>, Res<crate::interact::Target>, Res<crate::interact::Wielded>, Res<Items>, Res<BedAim>),
+    (world, blocks, clock, torches): (Res<World>, Res<Blocks>, Res<WorldClock>, Res<Torches>),
+    s: Res<Survival>,
     cam: Query<&FlyCamera>,
-    mut inv: ResMut<crate::inventory::Inventory>,
+    mut inv: ResMut<Inventory>,
     mut camp: ResMut<Camp>,
+    mut sleep: ResMut<Sleep>,
     mut toast: MessageWriter<Toast>,
 ) {
-    if !mouse.just_pressed(MouseButton::Right) || *mode != MoveMode::Walk || menus.open {
+    if !mouse.just_pressed(MouseButton::Right) || *mode != MoveMode::Walk || menus.open || menus.still || sleep.active() || playing.busy() || talk.active() || s.vitals.health.is_dead() {
         return;
     }
-    // Pack it up.
-    if player.crouching && wielded.0.is_none() {
-        if let Some(a) = camp.away
-            && camp.near_away(player.pos)
-            && let Some(id) = items.id(a.item())
-        {
-            if inv.add(&items, crate::inventory::grid::Stack::new(id, 1)).is_some() {
-                toast.write(Toast("No room in your pockets to pack it up".into()));
-            } else {
-                camp.away = None;
-                toast.write(Toast(format!("Packed up the {}", if a.tent { "tent" } else { "spare bedroll" })));
+    if let Some((which, _)) = aim.0 {
+        let bed = match which {
+            Which::Home => camp.bedroll,
+            Which::Away => camp.away.map(|a| a.bed),
+        };
+        let Some(bed) = bed else { return };
+        if player.crouching && wielded.0.is_none() {
+            // Pack it up.
+            let (name, what) = match which {
+                Which::Home => (BEDROLL, "bedroll"),
+                Which::Away => camp.away.map_or(("portable_bedroll", "spare bedroll"), |a| (a.item(), if a.tent { "tent" } else { "spare bedroll" })),
+            };
+            let Some(id) = items.id(name) else { return };
+            if inv.add(&items, Stack::new(id, 1)).is_some() {
+                toast.write(Toast(format!("No room in your pockets for the {what}")));
+                return;
             }
+            match which {
+                Which::Home => camp.bedroll = None,
+                Which::Away => camp.away = None,
+            }
+            toast.write(Toast(format!("Packed up the {what}")));
+            return;
+        }
+        if !is_night(clock.hour()) {
+            toast.write(Toast("You can only sleep once the sun is down".into()));
+        } else if !warm_enough(bed.center(), torches.fires(), s.cover == super::shelter::Cover::Room) {
+            toast.write(Toast("Too cold to sleep: light a campfire by your bed".into()));
+        } else {
+            let now = clock.day as f32 * 24.0 + clock.hour();
+            let (days, time) = wake_time(clock.hour());
+            let morning = (clock.day + days) as f32 * 24.0 + time * 24.0;
+            let spot = lie_spot(bed);
+            let filled = |p: BlockPos| world.block(p).map(|b| b != voxel::BlockId::AIR);
+            let shots = super::sleep_scene::pick_shots(bed.center(), filled);
+            *sleep = Sleep { t: Some(0.0), slept: false, away: which == Which::Away, spot, hours: (now, morning), shots, cam_away: false };
         }
         return;
     }
+    // Lay one out from your hand.
     let Some(item) = wielded.0 else { return };
     let tent = match items.get(item).name.as_str() {
-        "portable_bedroll" => false,
-        "portable_tent" => true,
+        BEDROLL => None,
+        "portable_bedroll" => Some(false),
+        "portable_tent" => Some(true),
         _ => return,
     };
-    if camp.away.is_some() {
-        toast.write(Toast("Pack up the one you laid out first (crouch and right click by it)".into()));
-        return;
+    match tent {
+        None if camp.bedroll.is_some() => {
+            let c = camp.bedroll.map(|b| b.center()).unwrap_or_default();
+            toast.write(Toast(format!("Your bedroll is already laid out at {:.0}, {:.0}", c.x, c.z)));
+            return;
+        }
+        Some(_) if camp.away.is_some() => {
+            toast.write(Toast("Pack up the one you laid out first (crouch and right click it)".into()));
+            return;
+        }
+        _ => {}
     }
     let Some(hit) = target.hit.filter(|h| h.before.y == h.block.y + 1) else {
         toast.write(Toast("Lay it out on top of the ground".into()));
@@ -409,8 +330,17 @@ fn lay_out(
     if !inv.take(item, 1) {
         return;
     }
-    camp.away = Some(Away { bed: Bedroll { pos: (x as f32, y as f32, z as f32), along_x }, tent });
-    toast.write(Toast(if tent { "Tent pitched: Z sleeps in it, and it keeps the weather off" } else { "Spare bedroll laid out: Z sleeps on it" }.into()));
+    let bed = Bedroll { pos: (x as f32, y as f32, z as f32), along_x };
+    match tent {
+        None => {
+            camp.bedroll = Some(bed);
+            toast.write(Toast("Camp made: you'll wake here".into()));
+        }
+        Some(tent) => {
+            camp.away = Some(Away { bed, tent });
+            toast.write(Toast(if tent { "Tent pitched: it keeps the weather off" } else { "Spare bedroll laid out" }.into()));
+        }
+    }
 }
 
 /// Keep a model of the spare bedroll or tent where it lies.
@@ -525,8 +455,18 @@ mod tests {
         assert!(is_night(22.0) && is_night(3.0) && !is_night(12.0));
         assert_eq!(wake_time(22.0), (1, 0.25));
         assert_eq!(wake_time(2.0), (0, 0.25));
-        let (d, t) = wake_time(13.0);
-        assert_eq!(d, 0);
-        assert!((t * 24.0 - 17.0).abs() < 1e-4);
+    }
+
+    #[test]
+    fn you_lie_with_your_head_on_the_pillow() {
+        for along_x in [false, true] {
+            let b = Bedroll { pos: (10.0, 4.0, -6.0), along_x };
+            let (feet, yaw) = lie_spot(b);
+            // The pillow lies at the bed's own -z; lying, the head points along the body's +z.
+            let turn = if along_x { std::f32::consts::FRAC_PI_2 } else { 0.0 };
+            let pillow = b.center() + Quat::from_rotation_y(turn) * Vec3::new(0.0, 0.0, -0.72);
+            let head = feet + Quat::from_rotation_y(yaw) * Vec3::Z * (crate::npc::HEIGHT - 0.1);
+            assert!(head.distance(pillow) < 0.4, "head {head} pillow {pillow}");
+        }
     }
 }

@@ -71,7 +71,7 @@ This is not a Minecraft clone: original names, art, creatures and systems only.
 - Phase 6 (survival): done. `game::survival`: pure rules in `health` (four layers, entry layers,
   mortal rule, healing cap, bleeding), `vitals` (food, air, warmth, weight; `Vitals::tick(Env)`),
   `food` (`assets/data/food_tiers.ron`; foods are `Food(tier, satiety)` in items.ron, items have
-  `mass`), `camp` (bedroll B, sleep Z, respawn), `hud`. `player::Body` carries speed/fall/dizzy/frozen
+  `mass`), `camp` (bedroll, sleep, respawn; see "Sleeping" below), `hud`. `player::Body` carries speed/fall/dizzy/frozen
   from survival into movement; `player::DamageCause` picks the entry layer. Weather kinds have
   `chill` and `air`. Player state saves to `player.ron` (not in screenshot runs).
   `BLOCKGAME_VITALS=damage,fatigue,blood,injuries[,food,air,warmth]` sets bars for screenshots.
@@ -230,7 +230,7 @@ This is not a Minecraft clone: original names, art, creatures and systems only.
   those laid out (`-` skips a slot; the bench must stand, see above).
 - Chopping: an axe blow (`swing: Chop`) that lands on a log sends `chop::Chop`, which shakes the
   tree through the voxel material's `shake` uniform (`shake_offset` in voxel_vertex.wesl and voxel_prepass.wesl).
-  New characters start with only their clothes (`start_kit.ron`); the bedroll is an item woven by hand (Tab: 6 plant fiber + 2 sticks), B lays it out (and rolls it back into your pockets).
+  New characters start with only their clothes (`start_kit.ron`); the bedroll is an item woven by hand (Tab: 6 plant fiber + 2 sticks), hold it and right click the ground to lay it out (crouch + empty hand right click rolls it back into your pockets).
 - Tool swings: `game::swing` (pure): items have `swing: Jab|Chop|Overhead` in items.ron (axe chops diagonally
   from the upper right, pick comes straight down). A swing is keyframed poses (wind up, strike, bounce, rest);
   mining lands one blow per swing at `Swing::contact` (`interact::Blow`, which plays the dig knock), each worth
@@ -587,7 +587,7 @@ This is not a Minecraft clone: original names, art, creatures and systems only.
   `wooden_door` <-> `wooden_door_open` (`interact::door_swap`), with the doors stacked above and below it; it won't shut
   on you.
 - Away camps and twigs: hold a `portable_bedroll` or `portable_tent` and right click the ground to lay it out on a clear
-  2x2 patch (`camp::Away`, `Camp.away`, one at a time, saved in player.ron); Z by it sleeps there (no home-bed extras; a
+  2x2 patch (`camp::Away`, `Camp.away`, one at a time, saved in player.ron); right click it to sleep there (no home-bed extras; a
   tent wakes you warm); inside a pitched tent `find_cover` gives `Cover::Room`; crouch + empty hand right click packs it
   up. Home camp and respawn don't move. Snapped twigs grow back after `farming::regrow::REGROW_DAYS` (2) game days if the
   cell is empty and the trunk still stands (`twigs.ron`).
@@ -636,12 +636,11 @@ This is not a Minecraft clone: original names, art, creatures and systems only.
   `Unship`; your ship is `airship::build_model` with your body at the helm, the court ship `cast::wren::build_ship`);
   marks and targets can follow them (`Ship("ours")`, kept in `Places` as `ship:<name>`). `game::guide`
   (`assets/data/guide.ron`, pure rules in `guide::rules`): day one with Bram, one step at a time (sticks and stones,
-  plant fiber, set up camp (weave the bedroll, B), the camp mat (step id `bed`), rough axe, campfire, raw wood, block
+  plant fiber, set up camp (weave the bedroll, lay it out), the camp mat (step id `bed`), rough axe, campfire, raw wood, block
   crafter, wood slats, sleep the first night (`Goal::Slept`), the Rotting Gate (`place: "gate"` waypoint, goal
   `Flag("met_brindlespheimer")`)), done = story flag `guide:<id>`; C01 ends with Bram handing you the Ancestral Urn and
   leaving until camp is up (then he waits by the urn; `npc::homes`), and some steps open with Bram walking over and
-  saying it (cutscenes `G_fiber`, `G_camp`, `G_bed`, `G_sleep`; simple lines, no choices). While the guide runs, Z won't
-  sleep until the camp mat is done (`rules::bed_missing`). The journal (J) lists the steps first; guide waypoints
+  saying it (cutscenes `G_fiber`, `G_camp`, `G_bed`, `G_sleep`; simple lines, no choices). The journal (J) lists the steps first; guide waypoints
   (`map::Waypoints::guide`, not saved, cyan) point at the nearest matching blocks in the loaded world.
   Bram stays after the opening (no C02 any more): `npc::homes::guiding` keeps him following you while the guide runs
   (`guide_on` and not `guide_done`), then he heads for the ancestral urn. Every guide step after the first has a Bram
@@ -801,6 +800,14 @@ This is not a Minecraft clone: original names, art, creatures and systems only.
   (`waystone::island_name`: Main / Outer / Sky / Aunt's island), saved to `waystones.ron`; breaking it removes it. Right click
   one (`UseWaystone` from `interact`): a list of the other stones, nearest first, with island, distance and direction;
   click one and you come out on top of it (waits for the ground to load). Esc or Close shuts the list.
+- Sleeping: no keys. Hold the bedroll (or portable bedroll / tent) and right click the top of the ground to lay it out;
+  right click a laid-out bed (`camp::BedAim`, which `interact` treats like a station) to sleep once the sun is down
+  (`camp::is_night`) with a campfire within `FIRE_REACH` (or in a closed room); crouch + empty hand right click packs it up.
+  No HUD camp line any more. Sleeping plays `survival::sleep_scene`: your body lies down on the bed (`Rig::lie`, the
+  NPC sleep pose; `avatar` reads `Sleep::body`), then up to 4 timelapse shots while the clock runs to 6:00 (the camp,
+  then places `AROUND` 60 blocks out), each from a spot with a 50-block cube of clear air round the camera
+  (`pick_shots`, pure, from loaded chunks), drifting slowly round what it films, black between shots; then you get up
+  and the camera returns to your eyes. HUD and arms hidden through the talk's bars (`Talk.scene`), `Menus.still` set.
 - Next: see `docs/GAMEPLAY_LOOP.md`.
 
 ## Testing without a screen

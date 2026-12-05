@@ -111,7 +111,7 @@
         (name: "plant_fiber", title: "Plant Fiber", kind: Material, mass: 0.05),
         // What a chopped log gives (drops.ron): sawn and shaped at the block crafter and the carpentry bench.
         (name: "raw_wood", title: "Raw Wood", kind: Material, mass: 0.8),
-        // Your first bed, woven by hand (recipes.ron). B lays it out; the ancestral urn stands beside it.
+        // Your first bed, woven by hand (recipes.ron). Hold it and right click the ground to lay it out; the ancestral urn stands beside it.
         (name: "bedroll", title: "Bedroll", kind: Material, mass: 2.0, size: (2, 1), stack: 1),
         // Farming (crops.ron): right click soil (dirt, grass, mud, peat) to sow.
         (name: "barley_seeds", title: "Bog Barley Seeds", kind: Block("barley_0"), mass: 0.02),

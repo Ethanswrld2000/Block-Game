@@ -652,7 +652,7 @@ fn use_hands(
         Option<Res<crate::world::Generator>>,
         ResMut<crate::survival::Survival>,
     ),
-    (blocks, boons, mut ore_chunks): (Res<Blocks>, Res<crate::delve::boons::Boons>, MessageWriter<OreChunk>),
+    (blocks, boons, mut ore_chunks, bed): (Res<Blocks>, Res<crate::delve::boons::Boons>, MessageWriter<OreChunk>, Res<crate::survival::camp::BedAim>),
     mode: Res<MoveMode>,
     player: Res<Player>,
     body: Res<crate::player::Body>,
@@ -733,7 +733,10 @@ fn use_hands(
 
     // A station nearer than the block you aim at takes right clicks (`station`).
     // So does an airship (`airship` boards it).
-    let at_station = station.0.is_some_and(|(_, d)| block_dist.is_none_or(|b| d < b)) || ship.0.is_some_and(|(_, d)| block_dist.is_none_or(|b| d < b));
+    // So does a laid-out bedroll or tent (`camp`: sleep, pack up).
+    let at_station = station.0.is_some_and(|(_, d)| block_dist.is_none_or(|b| d < b))
+        || ship.0.is_some_and(|(_, d)| block_dist.is_none_or(|b| d < b))
+        || bed.0.is_some_and(|(_, d)| block_dist.is_none_or(|b| d < b));
 
     // Right click on a chest: your hand pushes the lid up and it opens (`chest_lid`), whatever you hold.
     let chest = blocks.registry.id("chest");
