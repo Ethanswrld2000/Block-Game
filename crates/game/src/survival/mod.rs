@@ -303,7 +303,7 @@ fn tick_body(
     let weather = kinds.list.get(weather.current).map_or("", |k| k.title.as_str());
     let raw = feels_like(&climate, &conditions, weather, sun, player.in_water, eye, &torches, holding_torch, s.cover, &mut parts);
     let underwater = player.head_in_water;
-    let mut air = if underwater { 0.0 } else { vitals::air_at(if worldgen::in_pocket(eye.x as i32, eye.z as i32) { 0.0 } else { eye.y }) * conditions.air };
+    let mut air = if underwater { 0.0 } else { vitals::air_at(if worldgen::in_pocket(eye.x as i32, eye.z as i32) || worldgen::in_astral(eye.x as i32, eye.z as i32) { 0.0 } else { eye.y }) * conditions.air };
     let dressed = vitals::clothed(raw, inv.insulation(&items), inv.cooling(&items));
     parts.push(("Clothes".into(), dressed - raw));
     let mut feels = perks.feel(dressed, vitals::COMFORT_LOW + 6.0);

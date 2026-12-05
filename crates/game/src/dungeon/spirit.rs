@@ -151,6 +151,8 @@ pub struct Spirit {
     pub warp: bool,
     /// Bars up and the HUD away after the cast, while the warp pulls you off.
     pub hold: bool,
+    /// The warp goes to story place n's astral islands, not the dungeon's floors (`astral`).
+    pub astral: Option<u8>,
 }
 
 impl Spirit {
@@ -186,6 +188,21 @@ impl Spirit {
         self.dungeon = Some(d);
         if self.form != Form::Spirit {
             self.begin(s);
+        }
+    }
+
+    /// Brindlespheimer's vision: cast the form (or, already a spirit, go at once) and
+    /// warp to this dungeon, or to story place `astral`'s islands.
+    pub fn cast_into(&mut self, d: Arc<Dungeon>, astral: Option<u8>) {
+        self.dungeon = Some(d);
+        self.astral = astral;
+        match self.form {
+            Form::Body => self.queued = true,
+            Form::Spirit => {
+                self.warp = true;
+                self.hold = true;
+            }
+            Form::Casting => {}
         }
     }
 
@@ -460,10 +477,11 @@ fn ward_gate(
     mut cam: Query<&mut Transform, With<FlyCamera>>,
     mut toast: MessageWriter<Toast>,
     mut left: MessageWriter<LeftDungeon>,
+    mut below: ResMut<crate::delve::Below>,
 ) {
     spirit.turned_back -= time.delta_secs();
-    // Down on a floor: the run is under way.
-    if worldgen::in_pocket(player.pos.x as i32, player.pos.z as i32) {
+    // Down on a floor or out on the astral islands, or the warp is pulling you there.
+    if worldgen::in_pocket(player.pos.x as i32, player.pos.z as i32) || worldgen::in_astral(player.pos.x as i32, player.pos.z as i32) || spirit.hold {
         return;
     }
     let at = player.pos.to_array();
@@ -476,8 +494,13 @@ fn ward_gate(
             }
         }
         (Form::Spirit, None) => {
-            let far = spirit.dungeon.as_ref().is_none_or(|d| gate_dist(d, player.pos) > LET_GO);
+            // Sent by the vision: your body waits by Brindlespheimer's stones, not the gate.
+            let far = match below.home {
+                Some(h) => Vec2::new(h.x - player.pos.x, h.z - player.pos.z).length() > LET_GO,
+                None => spirit.dungeon.as_ref().is_none_or(|d| gate_dist(d, player.pos) > LET_GO),
+            };
             if far {
+                below.home = None;
                 if let Some(d) = spirit.dungeon.clone() {
                     left.write(LeftDungeon { dungeon: d, fell: false });
                 }
@@ -516,6 +539,7 @@ fn fall_inside(
     mut cards: MessageWriter<crate::places::ShowCard>,
     mut left: MessageWriter<LeftDungeon>,
     mut sounds: MessageWriter<PlaySound>,
+    below: Res<crate::delve::Below>,
 ) {
     if spirit.form != Form::Spirit || !s.vitals.health.is_dead() {
         return;
@@ -524,7 +548,8 @@ fn fall_inside(
     s.dead_for = None;
     sounds.write(PlaySound::new("spell_off").gain(0.9).speed(0.7));
     let Some(d) = spirit.dungeon.clone() else { return };
-    put_at(&mut player, &mut cam, Vec3::from_array(d.outside));
+    // Back where the body waits: Brindlespheimer's stones if the vision sent you, else the door.
+    put_at(&mut player, &mut cam, below.home.unwrap_or(Vec3::from_array(d.outside)));
     cards.write(crate::places::ShowCard { title: "Cast out".into(), subtitle: format!("Your spirit fell in {}", d.name) });
     left.write(LeftDungeon { dungeon: d, fell: true });
 }

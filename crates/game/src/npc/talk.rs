@@ -85,6 +85,8 @@ pub struct Talk {
     hidden: Vec<(Entity, Visibility)>,
     /// A reply asked the NPC to cast the spirit spell (`dungeon::spirit` takes it).
     cast: bool,
+    /// A reply asked for Brindlespheimer's vision (`astral` opens it once the talk closes).
+    vision: bool,
     /// The line id being said, and whether it has a recording (else babble).
     line_id: String,
     recorded: bool,
@@ -117,6 +119,11 @@ impl Talk {
     /// The spirit spell was asked for in this talk (once).
     pub fn take_cast(&mut self) -> bool {
         std::mem::take(&mut self.cast)
+    }
+
+    /// The vision of the astral plane was asked for in this talk (once).
+    pub fn take_vision(&mut self) -> bool {
+        std::mem::take(&mut self.vision)
     }
 
     /// Who you are talking to.
@@ -469,6 +476,7 @@ fn choose(talk: &mut Talk, book: &NpcBook, npc: &mut Npc, i: usize) {
         Some(Act::Stay) => npc.order = Order::Stay,
         Some(Act::Wander) => npc.order = Order::Wander { home: Vec3::NAN },
         Some(Act::Spirit) => talk.cast = true,
+        Some(Act::Vision) => talk.vision = true,
         None => {}
     }
     if let Some(service) = out.service {
