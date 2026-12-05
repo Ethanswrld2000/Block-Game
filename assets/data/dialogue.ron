@@ -763,8 +763,8 @@
             ),
         },
     ),
-    // Brindlespheimer, the moldy wizard. He stands at whichever dungeon entrance you are nearest
-    // (game::cast), casts the spirit form, names the dungeon's theme and boss and hints at its puzzles.
+    // Brindlespheimer, the moldy wizard. He stands among his mossy stones (game::cast), unsure why, and
+    // shows you the vision of the astral plane (act: Vision, game::astral::vision), which casts the spirit form.
     // game::delve sets {dungeon}, {floors}, {boss}, {hint} and the flags theme:<name> and cleared_here.
     // Tallow, the peddler of the dungeon floors: old coin for gear (trades.ron `shop`).
     "tallow": (
@@ -809,22 +809,17 @@
                     "BRINDLESPHEIMER_GREET_03",
                     "BRINDLESPHEIMER_GREET_04",
                 ],
-                then: "rules",
+                then: "plane",
             ),
             "again": (
                 mood: Neutral,
                 say: ["BRINDLESPHEIMER_AGAIN_01", "BRINDLESPHEIMER_AGAIN_02"],
                 choices: [
-                    (text: "What is this place?", tone: "Ask", goto: "here_rotting_bog", needs: ["theme:rotting_bog"]),
-                    (text: "What is this place?", tone: "Ask", goto: "here_flooded_crypt", needs: ["theme:flooded_crypt"]),
-                    (text: "What is this place?", tone: "Ask", goto: "here_root_choked_hall", needs: ["theme:root_choked_hall"]),
-                    (text: "What is this place?", tone: "Ask", goto: "here_collapsed_mine", needs: ["theme:collapsed_mine"]),
-                    (text: "What is this place?", tone: "Ask", goto: "here_frozen_vault", needs: ["theme:frozen_vault"]),
+                    (text: "Show me the vision.", tone: "Ready", goto: "vision"),
+                    (text: "Who are you?", tone: "Ask", goto: "who"),
+                    (text: "What is the astral plane?", tone: "Ask", goto: "plane"),
                     (text: "How does the dungeon work?", tone: "Ask", goto: "rules"),
-                    (text: "Who waits at the bottom?", tone: "Ask", goto: "boss"),
                     (text: "Any advice?", tone: "Ask", goto: "advice"),
-                    (text: "It's cleared. I beat it.", tone: "Proud", goto: "cleared", needs: ["cleared_here"]),
-                    (text: "Take me out of my body.", tone: "Ready", goto: "help"),
                     (text: "Goodbye.", end: true),
                 ],
             ),
@@ -846,17 +841,33 @@
                 mood: Neutral,
                 say: ["BRINDLESPHEIMER_HUB_01"],
                 choices: [
-                    (text: "What is this place?", tone: "Ask", goto: "here_rotting_bog", needs: ["theme:rotting_bog"]),
-                    (text: "What is this place?", tone: "Ask", goto: "here_flooded_crypt", needs: ["theme:flooded_crypt"]),
-                    (text: "What is this place?", tone: "Ask", goto: "here_root_choked_hall", needs: ["theme:root_choked_hall"]),
-                    (text: "What is this place?", tone: "Ask", goto: "here_collapsed_mine", needs: ["theme:collapsed_mine"]),
-                    (text: "What is this place?", tone: "Ask", goto: "here_frozen_vault", needs: ["theme:frozen_vault"]),
+                    (text: "Show me the vision.", tone: "Ready", goto: "vision"),
+                    (text: "Who are you?", tone: "Ask", goto: "who"),
+                    (text: "What is the astral plane?", tone: "Ask", goto: "plane"),
                     (text: "How does the dungeon work?", tone: "Ask", goto: "rules"),
-                    (text: "Who waits at the bottom?", tone: "Ask", goto: "boss"),
                     (text: "Any advice?", tone: "Ask", goto: "advice"),
-                    (text: "It's cleared. I beat it.", tone: "Proud", goto: "cleared", needs: ["cleared_here"]),
-                    (text: "Take me out of my body.", tone: "Ready", goto: "help"),
                     (text: "That's all.", end: true),
+                ],
+            ),
+            "who": (
+                mood: Neutral,
+                anim: Shrug,
+                say: ["BRINDLESPHEIMER_WHO_01", "BRINDLESPHEIMER_WHO_02"],
+                then: "hub",
+            ),
+            "plane": (
+                mood: Worried,
+                anim: Think,
+                say: ["BRINDLESPHEIMER_PLANE_01", "BRINDLESPHEIMER_PLANE_02", "BRINDLESPHEIMER_PLANE_03", "BRINDLESPHEIMER_PLANE_04", "BRINDLESPHEIMER_PLANE_05"],
+                then: "hub",
+            ),
+            "vision": (
+                mood: Neutral,
+                anim: Point,
+                say: ["BRINDLESPHEIMER_VISION_01"],
+                choices: [
+                    (text: "Show me.", tone: "Ready", act: Vision, end: true),
+                    (text: "Not yet.", goto: "hub"),
                 ],
             ),
             "here_rotting_bog": (

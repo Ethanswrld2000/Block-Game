@@ -150,8 +150,9 @@ fn prisoners(
         }
     }
     let (Some(floor), Some(run)) = (floor, run) else { return };
-    // Messler waits on the Rotting Gate's last floor (its only one), in the boss room.
-    for (who, chain, at_floor, found, boss_room) in [("liora", 2, Some(2), "liora_found", false), ("messler", 1, None, "messler_found", true)] {
+    // Liora is held on the Flooded Crypt's astral islands now (`astral`); Messler waits on the Rotting Gate's
+    // last floor (its only one), in the boss room.
+    for (who, chain, at_floor, found, boss_room) in [("messler", 1, None, "messler_found", true)] {
         let Some(kind) = npc_book.kinds.iter().position(|k| k.dialogue == who) else { continue };
         if run.chain != Some(chain) || run.floor != at_floor.unwrap_or(run.floors) || (boss_room && !run.boss_down) {
             continue;

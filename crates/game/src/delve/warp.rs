@@ -64,12 +64,19 @@ pub struct Warp {
     seen: bool,
     /// Where the camera was when the pull began.
     from: Option<Vec3>,
+    /// Going to story place n's astral islands (`astral`) instead of the floors.
+    astral: Option<u8>,
 }
 
 impl Warp {
     /// Start the warp down into `d`.
     pub fn start(&mut self, d: Arc<Dungeon>) {
         *self = Warp { stage: Some(Stage::Pull), dungeon: Some(d), ..default() };
+    }
+
+    /// Start the warp out to story place n's astral islands.
+    pub fn start_astral(&mut self, d: Arc<Dungeon>, n: u8) {
+        *self = Warp { stage: Some(Stage::Pull), dungeon: Some(d), astral: Some(n), ..default() };
     }
 
     pub fn busy(&self) -> bool {
@@ -146,7 +153,7 @@ pub(super) fn run(
     real: Res<Time<Real>>,
     mut warp: ResMut<Warp>,
     (mut spirit, mut menus, playing): (ResMut<Spirit>, ResMut<Menus>, Res<Playing>),
-    (inv, items, dir): (Res<Inventory>, Res<Items>, Res<SaveDir>),
+    (inv, items, dir, mut arrive): (Res<Inventory>, Res<Items>, Res<SaveDir>, ResMut<crate::astral::Arrive>),
     mut proj: Query<&mut Projection, With<FlyCamera>>,
     mut cursor: Single<&mut CursorOptions, With<PrimaryWindow>>,
     settings: Option<Res<crate::settings::Settings>>,
@@ -215,13 +222,21 @@ pub(super) fn run(
                     }
                 }
                 spirit.hold = false;
-                if let Some(d) = warp.dungeon.clone() {
-                    t.begin(d, None, &inv, &items);
-                    save(&t.below.delve, &dir);
+                if let Some(n) = warp.astral {
+                    // Out onto the islands (`astral` lays them out); no drop-in cutscene.
+                    arrive.0 = Some(n);
+                    warp.stage = Some(Stage::Reveal);
+                    warp.t = 0.0;
+                    sounds.write(PlaySound::new("spell_off").gain(0.7).speed(0.6));
+                } else {
+                    if let Some(d) = warp.dungeon.clone() {
+                        t.begin(d, None, &inv, &items);
+                        save(&t.below.delve, &dir);
+                    }
+                    cutscene.write(StartCutscene(ENTER_CUTSCENE.into()));
+                    warp.stage = Some(Stage::Arrive);
+                    warp.t = 0.0;
                 }
-                cutscene.write(StartCutscene(ENTER_CUTSCENE.into()));
-                warp.stage = Some(Stage::Arrive);
-                warp.t = 0.0;
             }
         }
         Stage::Arrive => {

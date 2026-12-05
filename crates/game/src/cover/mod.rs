@@ -97,7 +97,7 @@ fn settle(
         return;
     }
     let here = BlockPos::from_world(cam.translation.to_array());
-    if worldgen::in_pocket(here.x, here.z) {
+    if worldgen::in_pocket(here.x, here.z) || worldgen::in_astral(here.x, here.z) {
         return;
     }
     let kinds = kinds.get_or_insert_with(|| Kinds::new(&blocks.registry));

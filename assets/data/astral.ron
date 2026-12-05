@@ -1,0 +1,24 @@
+// Brindlespheimer's vision of the astral plane (game::astral): the places it can send your spirit, in story order.
+//   chain:    the story dungeon it stands for (dungeons.ron `chain`, 1 = the Rotting Gate)
+//   kind:     Dungeon (a run of the dungeon's floors, game::delve) or Islands (a field of floating islands, worldgen::astral)
+//   prisoner: who the court keeps there (npcs.ron dialogue key), chained on the first boss island you clear;
+//   found:    the story flag that says they're free (set by their cutscene), so they're not chained again
+// A place opens once the one before it is cleared. Story dungeons 3-5 aren't in the vision yet.
+(
+    areas: [
+        (
+            chain: 1,
+            kind: Dungeon,
+            title: "The Rotting Gate",
+            text: "Old stone sunk in the bog. Rooms that lock behind you, and something at the bottom.",
+        ),
+        (
+            chain: 2,
+            kind: Islands,
+            title: "The Flooded Crypt",
+            text: "Drowned stone adrift in the plane, bridges between. The court keeps its enemies here. The longer you stay, the more come for you.",
+            prisoner: Some("liora"),
+            found: Some("liora_found"),
+        ),
+    ],
+)

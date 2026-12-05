@@ -1,0 +1,508 @@
+//! The astral plane (pure): where the court hides the enemies of the kingdom.
+//!
+//! Brindlespheimer's vision takes your spirit to an area here instead of a
+//! dungeon. An area is a field of floating islands on a jittered grid
+//! (`CELL` apart) round a start island, joined by plank bridges, built in the
+//! `ASTRAL` region far out in empty sky (no other land generates there, and
+//! nothing there is saved). Everything is a pure function of the area's seed
+//! and a cell, so islands appear as you explore outward without any list.
+//!
+//! - Every island links to the neighbour one step nearer the start (so all of
+//!   them can be reached), plus some extra links.
+//! - Boss islands are rare (`BOSS_CHANCE`, from `BOSS_MIN_RING` rings out; one
+//!   is always at `SURE_RING`): bigger, ringed with pillars, with a prisoner
+//!   chained at the far side.
+//! - The start island holds the return circle: stand in it to wake at the stones.
+
+use voxel::chunk::CHUNK_VOLUME;
+use voxel::{BlockId, Chunk, ChunkPos, CHUNK_SIZE_I32};
+
+use crate::trees::Canvas;
+use crate::util::{hash2, unit};
+use crate::WorldGen;
+
+/// Centre of the astral region and the height of the start island's top.
+/// Away from the dungeon pocket (x 7000, z -7000), above every island and under the ceiling,
+/// and near enough the origin for f32 precision.
+pub const ASTRAL: [i32; 3] = [-7_000, 760, 7_000];
+/// Half the region's size (blocks).
+pub const ASTRAL_HALF: i32 = 1_600;
+/// Grid spacing of the islands (blocks).
+pub const CELL: i32 = 72;
+/// Islands stop this many cells out from the start.
+pub const MAX_RING: i32 = 14;
+/// Chance a cell from `BOSS_MIN_RING` out is a boss island.
+pub const BOSS_CHANCE: f32 = 0.04;
+pub const BOSS_MIN_RING: i32 = 3;
+/// One boss island is always this many rings out.
+pub const SURE_RING: i32 = 4;
+/// Radius of the boss islands.
+pub const BOSS_RADIUS: i32 = 24;
+/// Radius of the start island.
+pub const START_RADIUS: i32 = 15;
+/// How far the return circle's posts stand from its middle.
+pub const CIRCLE: i32 = 4;
+
+/// Is this column in the astral region?
+pub fn in_astral(x: i32, z: i32) -> bool {
+    (x - ASTRAL[0]).abs() <= ASTRAL_HALF && (z - ASTRAL[2]).abs() <= ASTRAL_HALF
+}
+
+/// What an island is for.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum IsleKind {
+    /// Where you arrive; the return circle is in its middle.
+    Start,
+    Plain,
+    /// A boss and a prisoner.
+    Boss,
+}
+
+/// One floating island.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct Isle {
+    pub cell: (i32, i32),
+    /// Middle of its top: blocks stand at `top`, feet at `top + 1`.
+    pub x: i32,
+    pub top: i32,
+    pub z: i32,
+    pub radius: i32,
+    pub kind: IsleKind,
+}
+
+impl Isle {
+    /// Ring (cells out from the start).
+    pub fn ring(&self) -> i32 {
+        self.cell.0.abs().max(self.cell.1.abs())
+    }
+
+    /// Is the column within the island's top (with a margin)?
+    pub fn covers(&self, x: f32, z: f32, margin: f32) -> bool {
+        let (dx, dz) = (x - self.x as f32 - 0.5, z - self.z as f32 - 0.5);
+        dx * dx + dz * dz <= (self.radius as f32 + margin).powi(2)
+    }
+
+    /// Feet position at a fraction of the radius, at an angle (radians).
+    pub fn spot(&self, angle: f32, along: f32) -> [f32; 3] {
+        let r = self.radius as f32 * along;
+        [self.x as f32 + 0.5 + angle.cos() * r, (self.top + 1) as f32, self.z as f32 + 0.5 + angle.sin() * r]
+    }
+}
+
+/// One visit's field of islands.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Area {
+    pub seed: u64,
+    /// The dungeon theme it is dressed in (`Delves::themes`).
+    pub theme: usize,
+    /// The cell that is always a boss island.
+    pub sure_boss: (i32, i32),
+}
+
+impl Area {
+    /// A fresh area for a visit (a new layout every visit).
+    pub fn new(world_seed: u64, chain: u8, visit: u32, theme: usize) -> Self {
+        let seed = hash2(world_seed ^ 0xA57A_1000, chain as i32, visit as i32);
+        // Somewhere on the sure ring.
+        let n = 8 * SURE_RING;
+        let k = (hash2(seed, 77, 11) % n as u64) as i32;
+        let r = SURE_RING;
+        let side = k / (2 * r);
+        let o = k % (2 * r) - r;
+        let sure_boss = match side {
+            0 => (o, -r),
+            1 => (r, o),
+            2 => (-o, r),
+            _ => (-r, -o),
+        };
+        Area { seed, theme, sure_boss }
+    }
+
+    /// The island in a cell (none past `MAX_RING`).
+    pub fn isle(&self, cx: i32, cz: i32) -> Option<Isle> {
+        let ring = cx.abs().max(cz.abs());
+        if ring > MAX_RING {
+            return None;
+        }
+        let h = hash2(self.seed, cx, cz);
+        let kind = if ring == 0 {
+            IsleKind::Start
+        } else if (cx, cz) == self.sure_boss || (ring >= BOSS_MIN_RING && unit(hash2(self.seed ^ 0xB055, cx, cz)) < BOSS_CHANCE) {
+            IsleKind::Boss
+        } else {
+            IsleKind::Plain
+        };
+        let (radius, jitter) = match kind {
+            IsleKind::Start => (START_RADIUS, 0),
+            IsleKind::Boss => (BOSS_RADIUS, 4),
+            IsleKind::Plain => (11 + (h >> 20) as i32 % 10, 10),
+        };
+        let j = |s: u32| if jitter == 0 { 0 } else { ((h >> s) % (2 * jitter as u64 + 1)) as i32 - jitter };
+        let top = if ring == 0 { ASTRAL[1] } else { ASTRAL[1] + ((h >> 44) % 11) as i32 - 5 };
+        Some(Isle { cell: (cx, cz), x: ASTRAL[0] + cx * CELL + j(4), top, z: ASTRAL[2] + cz * CELL + j(12), radius, kind })
+    }
+
+    /// The start island.
+    pub fn start(&self) -> Isle {
+        self.isle(0, 0).expect("the start island")
+    }
+
+    /// Where you arrive (feet): on the start island, beside the return circle.
+    pub fn entry(&self) -> [f32; 3] {
+        let s = self.start();
+        [s.x as f32 + 0.5 + (CIRCLE + 4) as f32, (s.top + 1) as f32, s.z as f32 + 0.5]
+    }
+
+    /// The middle of the return circle (feet).
+    pub fn exit(&self) -> [f32; 3] {
+        let s = self.start();
+        [s.x as f32 + 0.5, (s.top + 1) as f32, s.z as f32 + 0.5]
+    }
+
+    /// The cell one step nearer the start (along the longer axis).
+    fn parent(c: (i32, i32)) -> Option<(i32, i32)> {
+        if c == (0, 0) {
+            return None;
+        }
+        Some(if c.0.abs() >= c.1.abs() { (c.0 - c.0.signum(), c.1) } else { (c.0, c.1 - c.1.signum()) })
+    }
+
+    /// Is there a bridge between two neighbouring cells?
+    pub fn linked(&self, a: (i32, i32), b: (i32, i32)) -> bool {
+        if (a.0 - b.0).abs() + (a.1 - b.1).abs() != 1 || self.isle(a.0, a.1).is_none() || self.isle(b.0, b.1).is_none() {
+            return false;
+        }
+        if Self::parent(a) == Some(b) || Self::parent(b) == Some(a) {
+            return true;
+        }
+        let (lo, hi) = if a < b { (a, b) } else { (b, a) };
+        unit(hash2(self.seed ^ 0x0B21_D9E5, lo.0 * 31 + hi.0, lo.1 * 31 + hi.1)) < 0.35
+    }
+
+    /// The islands bridged to this one.
+    pub fn neighbours(&self, c: (i32, i32)) -> Vec<Isle> {
+        [(1, 0), (-1, 0), (0, 1), (0, -1)]
+            .into_iter()
+            .map(|(dx, dz)| (c.0 + dx, c.1 + dz))
+            .filter(|n| self.linked(c, *n))
+            .filter_map(|n| self.isle(n.0, n.1))
+            .collect()
+    }
+
+    /// The cell whose square holds this column.
+    pub fn cell_at(x: f32, z: f32) -> (i32, i32) {
+        (((x - ASTRAL[0] as f32) / CELL as f32).round() as i32, ((z - ASTRAL[2] as f32) / CELL as f32).round() as i32)
+    }
+
+    /// The island you stand over, if any.
+    pub fn isle_at(&self, x: f32, z: f32) -> Option<Isle> {
+        let (cx, cz) = Self::cell_at(x, z);
+        (-1..=1).flat_map(|dz| (-1..=1).map(move |dx| (cx + dx, cz + dz))).filter_map(|(a, b)| self.isle(a, b)).find(|i| i.covers(x, z, 0.5))
+    }
+
+    /// The nearest island to a point (by its middle).
+    pub fn nearest(&self, x: f32, z: f32) -> Option<Isle> {
+        let (cx, cz) = Self::cell_at(x, z);
+        (-1..=1)
+            .flat_map(|dz| (-1..=1).map(move |dx| (cx + dx, cz + dz)))
+            .filter_map(|(a, b)| self.isle(a, b))
+            .min_by(|a, b| {
+                let d = |i: &Isle| (i.x as f32 - x).powi(2) + (i.z as f32 - z).powi(2);
+                d(a).total_cmp(&d(b))
+            })
+    }
+
+    /// Where a boss island's prisoner is chained (feet): on the far side from the start.
+    pub fn prison(&self, isle: &Isle) -> [f32; 3] {
+        let away = ((isle.z - ASTRAL[2]) as f32).atan2((isle.x - ASTRAL[0]) as f32);
+        isle.spot(away, 0.62)
+    }
+
+    /// Where a boss island's boss stands (feet): the middle.
+    pub fn boss_spot(&self, isle: &Isle) -> [f32; 3] {
+        isle.spot(0.0, 0.0)
+    }
+
+    /// The pillars round a boss island: (x, z) of each.
+    fn boss_pillars(isle: &Isle) -> Vec<(i32, i32)> {
+        (0..8)
+            .map(|i| {
+                let a = i as f32 / 8.0 * std::f32::consts::TAU + 0.2;
+                let r = isle.radius as f32 - 4.0;
+                (isle.x + (a.cos() * r).round() as i32, isle.z + (a.sin() * r).round() as i32)
+            })
+            .collect()
+    }
+
+    /// The edge wobble of an island at an angle: its radius there.
+    fn edge(&self, isle: &Isle, angle: f32) -> f32 {
+        let n = 12;
+        let f = (angle / std::f32::consts::TAU).rem_euclid(1.0) * n as f32;
+        let (i, t) = (f.floor() as i32, f.fract());
+        let v = |k: i32| unit(hash2(self.seed ^ 0xED6E, isle.cell.0 * 64 + k.rem_euclid(n), isle.cell.1));
+        let w = v(i) + (v(i + 1) - v(i)) * (t * t * (3.0 - 2.0 * t));
+        isle.radius as f32 * (0.82 + 0.18 * w)
+    }
+}
+
+/// A bridge's deck height at a point along it (0..1).
+pub fn bridge_y(a: &Isle, b: &Isle, t: f32) -> i32 {
+    (a.top as f32 + (b.top - a.top) as f32 * t).round() as i32
+}
+
+impl WorldGen {
+    /// Generate a chunk in the astral region from the area being visited (none = empty sky).
+    pub fn generate_astral(&self, pos: ChunkPos, area: Option<&Area>) -> Chunk {
+        let Some(area) = area else { return Chunk::filled(BlockId::AIR) };
+        let o = pos.origin();
+        let (lo, hi) = (o.y, o.y + CHUNK_SIZE_I32 - 1);
+        // Islands hang at most ~30 below the start and stand ~12 above.
+        if hi < ASTRAL[1] - 40 || lo > ASTRAL[1] + 16 {
+            return Chunk::filled(BlockId::AIR);
+        }
+        let mut dense = vec![BlockId::AIR; CHUNK_VOLUME];
+        let mut c = Canvas { origin: [o.x, o.y, o.z], dense: &mut dense };
+        let theme = &self.delves.themes[area.theme.min(self.delves.themes.len() - 1)];
+        let (x0, z0) = (o.x, o.z);
+        let (x1, z1) = (x0 + CHUNK_SIZE_I32 - 1, z0 + CHUNK_SIZE_I32 - 1);
+        let (ca, cb) = (Area::cell_at(x0 as f32, z0 as f32), Area::cell_at(x1 as f32, z1 as f32));
+        let mut isles = Vec::new();
+        for cz in ca.1 - 1..=cb.1 + 1 {
+            for cx in ca.0 - 1..=cb.0 + 1 {
+                if let Some(i) = area.isle(cx, cz) {
+                    isles.push(i);
+                }
+            }
+        }
+        // Bridges first; the islands draw over their ends.
+        for i in &isles {
+            for n in [(i.cell.0 + 1, i.cell.1), (i.cell.0, i.cell.1 + 1)] {
+                if area.linked(i.cell, n)
+                    && let Some(b) = area.isle(n.0, n.1)
+                {
+                    self.draw_bridge(&mut c, theme, i, &b, (x0, z0, x1, z1));
+                }
+            }
+        }
+        for i in &isles {
+            if i.x + i.radius + 2 < x0 || i.x - i.radius - 2 > x1 || i.z + i.radius + 2 < z0 || i.z - i.radius - 2 > z1 {
+                continue;
+            }
+            self.draw_isle(&mut c, area, theme, i);
+        }
+        Chunk::from_dense(&dense)
+    }
+
+    fn draw_isle(&self, c: &mut Canvas, area: &Area, theme: &crate::delve::Theme, isle: &Isle) {
+        let lo = c.origin;
+        let r = isle.radius + 1;
+        for z in (isle.z - r).max(lo[2])..=(isle.z + r).min(lo[2] + CHUNK_SIZE_I32 - 1) {
+            for x in (isle.x - r).max(lo[0])..=(isle.x + r).min(lo[0] + CHUNK_SIZE_I32 - 1) {
+                let (dx, dz) = ((x - isle.x) as f32, (z - isle.z) as f32);
+                let d = (dx * dx + dz * dz).sqrt();
+                let edge = area.edge(isle, dz.atan2(dx));
+                if d > edge {
+                    continue;
+                }
+                let h = hash2(area.seed ^ 0x15_1E, x, z);
+                let inner = 1.0 - d / edge;
+                // A rounded underside that hangs in drips towards the middle.
+                let depth = 3 + (inner.sqrt() * isle.radius as f32 * 0.9) as i32 + (h % 3) as i32;
+                let top = isle.top;
+                let growth = !theme.growth.is_empty() && unit(h) < theme.def.growth_share + 0.1;
+                for y in top - depth..=top {
+                    let b = if y == top {
+                        if growth { theme.growth[(h >> 30) as usize % theme.growth.len()] } else { theme.floor }
+                    } else if y >= top - 1 {
+                        theme.floor
+                    } else {
+                        theme.wall
+                    };
+                    c.put(x, y, z, b);
+                }
+            }
+        }
+        let parts = &self.delves.parts;
+        match isle.kind {
+            IsleKind::Start => {
+                // The return circle: a skystone disc ringed with lit posts.
+                for dz in -2..=2 {
+                    for dx in -2..=2 {
+                        if dx * dx + dz * dz <= 5 {
+                            c.put(isle.x + dx, isle.top, isle.z + dz, self.ids.skystone);
+                        }
+                    }
+                }
+                for i in 0..6 {
+                    let a = i as f32 / 6.0 * std::f32::consts::TAU;
+                    let (px, pz) = (isle.x + (a.cos() * CIRCLE as f32).round() as i32, isle.z + (a.sin() * CIRCLE as f32).round() as i32);
+                    c.put(px, isle.top + 1, pz, theme.pillar);
+                    c.put(px, isle.top + 2, pz, theme.pillar);
+                    c.put(px, isle.top + 3, pz, self.ids.torch);
+                }
+            }
+            IsleKind::Boss => {
+                for (px, pz) in Area::boss_pillars(isle) {
+                    for y in isle.top + 1..=isle.top + 5 {
+                        c.put(px, y, pz, theme.pillar);
+                    }
+                    c.put(px, isle.top + 6, pz, self.ids.torch);
+                }
+                // The prisoner's chains: a little frame with chains hanging round.
+                let p = area.prison(isle);
+                let (px, pz) = (p[0].floor() as i32, p[2].floor() as i32);
+                for dz in -2..=2i32 {
+                    for dx in -2..=2i32 {
+                        c.put(px + dx, isle.top + 5, pz + dz, theme.pillar);
+                        let corner = dx.abs() == 2 && dz.abs() == 2;
+                        let side = dx.abs() == 2 || dz.abs() == 2;
+                        for y in isle.top + 1..isle.top + 5 {
+                            if corner {
+                                c.put(px + dx, y, pz + dz, theme.pillar);
+                            } else if side && (dx + dz).rem_euclid(2) == 0 {
+                                c.put(px + dx, y, pz + dz, parts.chain);
+                            }
+                        }
+                    }
+                }
+                c.put(px, isle.top + 4, pz, parts.chain);
+            }
+            IsleKind::Plain => {
+                // A broken pillar or two: ruins of whatever stood here.
+                let h = hash2(area.seed ^ 0x9111, isle.cell.0, isle.cell.1);
+                for k in 0..(h % 3) as i32 {
+                    let a = unit(h >> (8 + k * 7)) * std::f32::consts::TAU;
+                    let s = isle.spot(a, 0.5);
+                    let (px, pz) = (s[0].floor() as i32, s[2].floor() as i32);
+                    for y in isle.top + 1..=isle.top + 1 + ((h >> (20 + k * 3)) % 4) as i32 {
+                        c.put(px, y, pz, theme.pillar);
+                    }
+                }
+            }
+        }
+    }
+
+    fn draw_bridge(&self, c: &mut Canvas, theme: &crate::delve::Theme, a: &Isle, b: &Isle, (x0, z0, x1, z1): (i32, i32, i32, i32)) {
+        let (ax, az, bx, bz) = (a.x as f32 + 0.5, a.z as f32 + 0.5, b.x as f32 + 0.5, b.z as f32 + 0.5);
+        if ax.max(bx) + 3.0 < x0 as f32 || ax.min(bx) - 3.0 > x1 as f32 || az.max(bz) + 3.0 < z0 as f32 || az.min(bz) - 3.0 > z1 as f32 {
+            return;
+        }
+        let len = ((bx - ax).powi(2) + (bz - az).powi(2)).sqrt();
+        let (ux, uz) = ((bx - ax) / len, (bz - az) / len);
+        let (px, pz) = (-uz, ux);
+        let steps = (len * 2.0) as i32;
+        for s in 0..=steps {
+            let t = s as f32 / steps as f32;
+            let (cx, cz) = (ax + (bx - ax) * t, az + (bz - az) * t);
+            // Only the stretch over open sky.
+            if a.covers(cx, cz, -2.0) || b.covers(cx, cz, -2.0) {
+                continue;
+            }
+            let y = bridge_y(a, b, t);
+            for w in [-1.0f32, -0.5, 0.0, 0.5, 1.0] {
+                let (x, z) = ((cx + px * w).floor() as i32, (cz + pz * w).floor() as i32);
+                c.put(x, y, z, self.ids.planks);
+            }
+            // Rope posts every few blocks along both sides.
+            if s % 8 == 0 {
+                for w in [-2.0f32, 2.0] {
+                    let (x, z) = ((cx + px * w).floor() as i32, (cz + pz * w).floor() as i32);
+                    c.put(x, y, z, self.ids.planks);
+                    c.put(x, y + 1, z, theme.pillar);
+                }
+            }
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn area(visit: u32) -> Area {
+        Area::new(1234, 2, visit, 0)
+    }
+
+    #[test]
+    fn every_island_can_be_reached_from_the_start() {
+        let a = area(1);
+        for cz in -MAX_RING..=MAX_RING {
+            for cx in -MAX_RING..=MAX_RING {
+                let mut c = (cx, cz);
+                let mut steps = 0;
+                while let Some(p) = Area::parent(c) {
+                    assert!(a.linked(c, p), "{c:?} reaches {p:?}");
+                    c = p;
+                    steps += 1;
+                }
+                assert_eq!(steps, cx.abs() + cz.abs());
+            }
+        }
+    }
+
+    #[test]
+    fn islands_never_touch_and_stay_in_the_region() {
+        let a = area(3);
+        for cz in -MAX_RING..=MAX_RING {
+            for cx in -MAX_RING..=MAX_RING {
+                let i = a.isle(cx, cz).unwrap();
+                assert!(in_astral(i.x + i.radius, i.z + i.radius) && in_astral(i.x - i.radius, i.z - i.radius));
+                for n in [(cx + 1, cz), (cx, cz + 1)] {
+                    if let Some(j) = a.isle(n.0, n.1) {
+                        let d = (((i.x - j.x) as f32).powi(2) + ((i.z - j.z) as f32).powi(2)).sqrt();
+                        assert!(d > (i.radius + j.radius) as f32 + 3.0, "{i:?} and {j:?} overlap");
+                    }
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn boss_islands_are_rare_and_never_near_the_start() {
+        for visit in 0..20 {
+            let a = area(visit);
+            assert_eq!(a.isle(a.sure_boss.0, a.sure_boss.1).unwrap().kind, IsleKind::Boss);
+            let mut bosses = 0;
+            let mut all = 0;
+            for cz in -MAX_RING..=MAX_RING {
+                for cx in -MAX_RING..=MAX_RING {
+                    let i = a.isle(cx, cz).unwrap();
+                    all += 1;
+                    if i.kind == IsleKind::Boss {
+                        bosses += 1;
+                        assert!(i.ring() >= BOSS_MIN_RING);
+                    }
+                }
+            }
+            assert!(bosses * 12 < all, "{bosses} of {all}");
+            assert_eq!(a.isle(0, 0).unwrap().kind, IsleKind::Start);
+        }
+    }
+
+    #[test]
+    fn every_visit_lays_the_field_out_afresh() {
+        assert_ne!(area(1).seed, area(2).seed);
+        assert_eq!(area(1), area(1));
+    }
+
+    #[test]
+    fn you_arrive_on_the_start_island_off_the_circle() {
+        let a = area(5);
+        let s = a.start();
+        let e = a.entry();
+        assert!(s.covers(e[0], e[2], 0.0));
+        let x = a.exit();
+        assert!(((e[0] - x[0]).powi(2) + (e[2] - x[2]).powi(2)).sqrt() > CIRCLE as f32 + 2.0);
+        assert_eq!(a.isle_at(e[0], e[2]).map(|i| i.kind), Some(IsleKind::Start));
+    }
+
+    #[test]
+    fn the_prisoner_waits_on_the_boss_island() {
+        let a = area(7);
+        let b = a.isle(a.sure_boss.0, a.sure_boss.1).unwrap();
+        let p = a.prison(&b);
+        assert!(b.covers(p[0], p[2], 0.0));
+        let m = a.boss_spot(&b);
+        assert!(((p[0] - m[0]).powi(2) + (p[2] - m[2]).powi(2)).sqrt() > 8.0, "the boss stands between you and the prisoner");
+    }
+}

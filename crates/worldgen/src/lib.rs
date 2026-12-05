@@ -18,6 +18,7 @@
 //! stalactite-hung underside, open void past its coast, and more islands off
 //! in the distance.
 
+pub mod astral;
 mod biome;
 pub mod delve;
 mod dungeons;
@@ -29,11 +30,12 @@ mod structures;
 mod trees;
 mod util;
 
+pub use astral::{in_astral, Area, Isle, IsleKind, ASTRAL};
 pub use biome::{Biome, Biomes, Guaranteed, Region, TreeKind};
 pub use delve::{in_old_pocket, in_pocket, Delves, Floor, FloorPlan, RoomType, POCKET};
 pub use dungeons::{Aabb, Dungeon, Look, SpawnKind, SpawnPoint, Veil};
 pub use floating::{Land, MAIN_RADIUS};
-pub use landmarks::{AuntIsland, Castle, Forge, AUNT_RADIUS, SPORROW_RADIUS};
+pub use landmarks::{AuntIsland, Castle, Forge, Stones, AUNT_RADIUS, SPORROW_RADIUS, STONES_RADIUS};
 pub use structures::{Barrow, Hut, Village};
 
 use std::sync::Arc;
@@ -180,6 +182,7 @@ struct Landmarks {
     forge: Option<landmarks::Forge>,
     castle: Option<landmarks::Castle>,
     aunt: Option<landmarks::AuntIsland>,
+    stones: Option<landmarks::Stones>,
 }
 
 impl WorldGen {
@@ -252,6 +255,7 @@ impl WorldGen {
         // The story dungeons, with Sporrow and the castle placed by the Gate.
         wg.search_chain();
         wg.landmarks.aunt = wg.search_aunt_island();
+        wg.landmarks.stones = wg.search_stones();
         Ok(wg)
     }
 
@@ -715,6 +719,42 @@ mod tests {
             let (dx, dz) = ((POCKET[0] - cx) as f32, (POCKET[2] - cz) as f32);
             assert!((dx * dx + dz * dz).sqrt() > floating::MAIN_RADIUS * 1.2 + delve::POCKET_HALF as f32 * 1.42, "seed {seed}: spawn {cx}, {cz} too near the pocket");
         }
+    }
+
+    #[test]
+    fn the_astral_region_is_clear_of_the_islands() {
+        let tiles = TileSheet::from_ron(include_str!("../../../assets/textures/blocks.ron")).unwrap();
+        let reg = BlockRegistry::from_ron(include_str!("../../../assets/data/blocks.ron"), &tiles).unwrap();
+        for seed in [1, 7, 42, 1234] {
+            let g = WorldGen::new(seed, &reg, include_str!("../../../assets/data/biomes.ron")).unwrap();
+            for (x, z) in [(-1, -1), (-1, 1), (1, -1), (1, 1), (0, 0), (0, 1), (1, 0)] {
+                let (px, pz) = (ASTRAL[0] + x * astral::ASTRAL_HALF, ASTRAL[2] + z * astral::ASTRAL_HALF);
+                assert_eq!(g.column(px, pz).land, Land::Void, "seed {seed}: astral ({px}, {pz}) on land");
+                assert!(!in_pocket(px, pz));
+            }
+        }
+    }
+
+    #[test]
+    fn you_land_on_solid_ground_in_the_astral_plane() {
+        let g = wg();
+        let theme = g.delves.theme_named("flooded_crypt").unwrap();
+        let area = Area::new(g.seed(), 2, 1, theme);
+        let at = |p: [f32; 3], dy: i32| {
+            let b = voxel::BlockPos::new(p[0].floor() as i32, p[1] as i32 + dy, p[2].floor() as i32);
+            let o = b.chunk().origin();
+            g.generate_astral(b.chunk(), Some(&area)).get((b.x - o.x) as usize, (b.y - o.y) as usize, (b.z - o.z) as usize)
+        };
+        for p in [area.entry(), area.exit()] {
+            assert!(!at(p, -1).is_air() && at(p, 0).is_air() && at(p, 1).is_air(), "{p:?}");
+        }
+        // A bridge leads off the start island.
+        let s = area.start();
+        let n = area.neighbours(s.cell)[0];
+        let mid = [(s.x + n.x) as f32 / 2.0 + 0.5, (astral::bridge_y(&s, &n, 0.5) + 1) as f32, (s.z + n.z) as f32 / 2.0 + 0.5];
+        assert!(!at(mid, -1).is_air(), "bridge deck at {mid:?}");
+        // Nothing when no area is open.
+        assert_eq!(g.generate_astral(voxel::BlockPos::new(ASTRAL[0], ASTRAL[1], ASTRAL[2]).chunk(), None).is_uniform(), Some(BlockId::AIR));
     }
 
     #[test]

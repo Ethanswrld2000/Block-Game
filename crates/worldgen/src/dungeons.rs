@@ -230,6 +230,7 @@ impl WorldGen {
             || self.barrows_in(x, z, x, z).iter().any(|b| b.warded(x, y, z))
             || self.villages_in(x, z, x, z).iter().any(|v| v.warded(x, y, z))
             || crate::delve::in_pocket(x, z)
+            || crate::astral::in_astral(x, z)
     }
 
     /// The story dungeons, placed once per world (`new`): the Gate, three along

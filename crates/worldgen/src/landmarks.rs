@@ -7,6 +7,8 @@
 //! - **The castle**: an abandoned castle high in the mountains, a walled
 //!   court on a stone plinth with a tower in one corner. A stair winds up
 //!   inside the tower to its roof, where the Star Urn stands.
+//! - **Brindlespheimer's stones**: a clearing ringed with giant mossy boulders,
+//!   long abandoned, where Brindlespheimer stands (the only one on the island).
 //! - **The aunt's island**: a sky island of its own above the cloud line, with
 //!   her stone cottage (chimney on the back wall) and a broken arch facing its door.
 
@@ -47,6 +49,23 @@ pub struct Castle {
     pub orrin: [f32; 3],
     pub bounds: Aabb,
 }
+
+/// Brindlespheimer's stones: a clearing among giant mossy boulders.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Stones {
+    /// Middle of the clearing, on the ground (feet at `center[1] + 1`).
+    pub center: [i32; 3],
+    /// The boulders: middle (x, z), radius and height.
+    pub rocks: Vec<(i32, i32, i32, i32)>,
+    /// Where Brindlespheimer stands (feet).
+    pub stand: [f32; 3],
+    pub bounds: Aabb,
+}
+
+/// How far the stones lie from spawn (blocks).
+const STONES_FROM_SPAWN: (f32, f32) = (220.0, 520.0);
+/// Radius of the stones' clearing.
+pub const STONES_RADIUS: i32 = 18;
 
 /// The aunt's island, high above the clouds over the main island.
 #[derive(Debug, Clone, PartialEq)]
@@ -118,6 +137,60 @@ impl WorldGen {
     /// The aunt's island (one per world).
     pub fn aunt_island(&self) -> Option<&AuntIsland> {
         self.landmarks.aunt.as_ref()
+    }
+
+    /// Brindlespheimer's stones (one per world).
+    pub fn brindle_stones(&self) -> Option<&Stones> {
+        self.landmarks.stones.as_ref()
+    }
+
+    /// Level ground on the main island away from spawn, clear of the dungeons,
+    /// Sporrow and the castle.
+    pub(crate) fn search_stones(&self) -> Option<Stones> {
+        let [sx, _, sz] = self.spawn;
+        let room = STONES_RADIUS + 12;
+        for k in 0..160u64 {
+            let h = hash2(self.seed ^ 0x0057_01E5, k as i32, 3);
+            let a = unit(h) * std::f32::consts::TAU;
+            let r = STONES_FROM_SPAWN.0 + unit(h.rotate_left(21)) * (STONES_FROM_SPAWN.1 - STONES_FROM_SPAWN.0);
+            let (x, z) = (sx + (a.cos() * r) as i32, sz + (a.sin() * r) as i32);
+            let Some((lo, hi)) = self.flat(x, z, 6, 3) else { continue };
+            let col = self.column(x, z);
+            if col.climate.overhang > 0.02 {
+                continue;
+            }
+            let area = b_box((x - room, x + room), (lo - 20, hi + 20), (z - room, z + room));
+            if !self.dungeons_in(area.min[0], area.min[2], area.max[0], area.max[2]).is_empty()
+                || !self.villages_in(area.min[0], area.min[2], area.max[0], area.max[2]).is_empty()
+                || self.castle().is_some_and(|c| c.bounds.intersects(&area))
+                || self.gilm_forge().is_some_and(|f| f.bounds.intersects(&area))
+            {
+                continue;
+            }
+            return Some(self.build_stones(x, z, col.height.min(hi), h));
+        }
+        None
+    }
+
+    fn build_stones(&self, x: i32, z: i32, ground: i32, h: u64) -> Stones {
+        let n = 7 + (h % 3) as i32;
+        let turn = unit(h.rotate_left(9)) * std::f32::consts::TAU;
+        let rocks = (0..n)
+            .map(|i| {
+                let k = hash2(h, i, 41);
+                let a = turn + i as f32 / n as f32 * std::f32::consts::TAU + (unit(k) - 0.5) * 0.4;
+                let d = 10.0 + unit(k >> 8) * 5.0;
+                let r = 3 + (k >> 20) as i32 % 3;
+                let tall = 5 + (k >> 28) as i32 % 6;
+                (x + (a.cos() * d).round() as i32, z + (a.sin() * d).round() as i32, r, tall)
+            })
+            .collect();
+        Stones {
+            center: [x, ground, z],
+            rocks,
+            stand: [x as f32 + 0.5, (ground + 1) as f32, z as f32 + 0.5],
+            bounds: b_box((x - STONES_RADIUS, x + STONES_RADIUS), (ground - 8, ground + 16), (z - STONES_RADIUS, z + STONES_RADIUS)),
+        }
     }
 
     /// A spot above the main island, clear of the other sky islands.
@@ -410,6 +483,53 @@ pub(crate) fn draw_forge(wg: &WorldGen, c: &mut Canvas, f: &Forge) {
     }
 }
 
+/// Brindlespheimer's stones: a mossy clearing and giant boulders round it,
+/// worn and green, a few fallen and half sunk.
+pub(crate) fn draw_stones(wg: &WorldGen, c: &mut Canvas, s: &Stones) {
+    let ids = &wg.ids;
+    let [cx, _, cz] = s.center;
+    // The clearing: moss and old cobbles, nothing growing taller.
+    for dz in -9..=9i32 {
+        for dx in -9..=9i32 {
+            if dx * dx + dz * dz > 81 {
+                continue;
+            }
+            let g = wg.column(cx + dx, cz + dz).height;
+            let k = hash2(wg.seed ^ 0xC1EA, cx + dx, cz + dz);
+            c.put(cx + dx, g, cz + dz, if unit(k) < 0.22 { ids.cobblestone } else { ids.moss });
+            for y in g + 1..g + 4 {
+                c.put(cx + dx, y, cz + dz, BlockId::AIR);
+            }
+        }
+    }
+    for &(rx, rz, r, tall) in &s.rocks {
+        let reach = r + 1;
+        for dz in -reach..=reach {
+            for dx in -reach..=reach {
+                let (fx, fz) = (dx as f32 / r as f32, dz as f32 / r as f32);
+                let d2 = fx * fx + fz * fz;
+                if d2 > 1.0 {
+                    continue;
+                }
+                let (x, z) = (rx + dx, rz + dz);
+                let g = wg.column(x, z).height;
+                let k = hash2(wg.seed ^ 0xB0_1D, x, z);
+                let top = g + ((1.0 - d2).sqrt() * tall as f32).round() as i32 + (k % 2) as i32 - 1;
+                for y in g - 2..=top {
+                    let b = if y == top || (y == top - 1 && unit(k) < 0.5) {
+                        ids.moss
+                    } else if unit(hash2(k, y, 3)) < 0.18 {
+                        ids.cobblestone
+                    } else {
+                        ids.stone
+                    };
+                    c.put(x, y, z, b);
+                }
+            }
+        }
+    }
+}
+
 /// The aunt's cottage (stone, a plank roof, a chimney on the back wall, a lit hearth)
 /// and the broken arch in front of it.
 pub(crate) fn draw_aunt_island(wg: &WorldGen, c: &mut Canvas, a: &AuntIsland) {
@@ -615,7 +735,29 @@ mod tests {
             assert!(wg.sporrow().is_some() && wg.gilm_forge().is_some(), "seed {seed}: no Sporrow");
             assert!(wg.castle().is_some(), "seed {seed}: no castle");
             assert!(wg.aunt_island().is_some(), "seed {seed}: no aunt's island");
+            assert!(wg.brindle_stones().is_some(), "seed {seed}: no stones for Brindlespheimer");
         }
+    }
+
+    #[test]
+    fn brindlespheimer_stands_in_a_clearing_among_mossy_boulders() {
+        let tiles = voxel::TileSheet::from_ron(include_str!("../../../assets/textures/blocks.ron")).unwrap();
+        let reg = voxel::BlockRegistry::from_ron(include_str!("../../../assets/data/blocks.ron"), &tiles).unwrap();
+        let wg = WorldGen::new(7, &reg, include_str!("../../../assets/data/biomes.ron")).unwrap();
+        let s = wg.brindle_stones().unwrap().clone();
+        let block = |x: i32, y: i32, z: i32| {
+            let c = wg.generate(voxel::BlockPos::new(x, y, z).chunk());
+            let o = voxel::BlockPos::new(x, y, z).chunk().origin();
+            c.get((x - o.x) as usize, (y - o.y) as usize, (z - o.z) as usize)
+        };
+        let [x, g, z] = s.center;
+        assert!(!block(x, g, z).is_air(), "ground under him");
+        assert!(block(x, g + 1, z).is_air() && block(x, g + 2, z).is_air(), "room to stand");
+        let mossy = s.rocks.iter().filter(|(rx, rz, _, _)| {
+            let top = (g..g + 16).rev().find(|&y| !block(*rx, y, *rz).is_air()).unwrap();
+            top > wg.column(*rx, *rz).height + 2 && block(*rx, top, *rz) == reg.id("moss").unwrap()
+        });
+        assert!(mossy.count() >= s.rocks.len() / 2, "big mossy boulders round the clearing");
     }
 
     #[test]

@@ -149,10 +149,10 @@
         ),
         (
             id: "gate",
-            title: "The Rotting Gate",
-            text: "Bram showed you the Rotting Gate on his map: old stone, and things worth having inside. Follow the mark to find it.",
+            title: "The mossy stones",
+            text: "Bram says an odd old wizard, Brindlespheimer, stands among giant mossy stones. He can send you where you need to go. Follow the mark.",
             goal: Flag("met_brindlespheimer"),
-            place: "gate",
+            place: "stones",
             cutscene: "G_gate",
         ),
         (

@@ -807,6 +807,21 @@ This is not a Minecraft clone: original names, art, creatures and systems only.
   (`waystone::island_name`: Main / Outer / Sky / Aunt's island), saved to `waystones.ron`; breaking it removes it. Right click
   one (`UseWaystone` from `interact`): a list of the other stones, nearest first, with island, distance and direction;
   click one and you come out on top of it (waits for the ground to load). Esc or Close shuts the list.
+- Astral plane: one Brindlespheimer, at his mossy stones (`worldgen::landmarks::Stones`, `WorldGen::brindle_stones`, place
+  `stones` in `cutscene::Places`; `cast::keep_brindlespheimer`), unsure why he's there. His reply `act: Vision` opens the vision
+  (`astral::vision`, drawn like an urn tree on the same `UrnVoid` dark, violet): places from `assets/data/astral.ron` in story
+  order (one opens when the story dungeon before it is cleared). Going casts the spirit form (`Spirit::cast_into`) and warps;
+  your body waits at the stones (`Below.home`: runs, astral visits and a fallen spirit come back there). A `Dungeon` place is
+  the dungeon's run as before (the Rotting Gate). An `Islands` place (the Flooded Crypt, where the court hides Liora) is a
+  realm of its own: `worldgen::astral` (pure) lays out floating islands on a jittered 72-block grid round a start island in
+  the `ASTRAL` region (x -7000, z 7000, y 760; nothing else generates there; chunks built from `world::AstralArea`, never
+  saved, warded), every island bridged towards the start plus extra bridges, dressed in the dungeon's theme, fresh every
+  visit. `astral` runs a visit: waves of the theme's foes from the islands round you, faster, bigger, tougher and more elite
+  the longer you stay (`astral::rules::pressure`); rare boss islands (`BOSS_CHANCE`, one sure at ring `SURE_RING`) wake the
+  theme's boss when you step on; the first one down clears the place (`Delve::clear`, story `Dungeon(n)`), drops its urn and
+  frees the prisoner chained at the far side (C08 as before). The circle of lights on the start island, falling off, or the
+  spirit falling takes you back. Look: violet starry sunless sky and haze (`sky::ASTRAL_*`), drifting motes, no rain.
+  Story dungeons 3-5 aren't in the vision yet. Screenshots: `BLOCKGAME_VISION=1`, `BLOCKGAME_ASTRAL=2` (`=2:boss`).
 - Next: see `docs/GAMEPLAY_LOOP.md`.
 
 ## Testing without a screen

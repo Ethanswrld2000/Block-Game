@@ -214,7 +214,7 @@ mod tests {
         assert_eq!(at("block_crafter").goal, Goal::Step("block_crafter".into()));
         assert_eq!(at("slats").goal, Goal::Made("wood_slats".into()));
         assert_eq!(at("sleep").goal, Goal::Slept, "the first night by the fire");
-        assert_eq!(at(WALK_UNTIL).place.as_deref(), Some("gate"), "day one ends pointing at the Rotting Gate");
+        assert_eq!(at(WALK_UNTIL).place.as_deref(), Some("stones"), "day one ends pointing at Brindlespheimer's stones");
         let gate = ids.iter().position(|i| *i == WALK_UNTIL).unwrap();
         assert!(!data.steps[..=gate].iter().any(|s| s.goal == Goal::Home), "no home on day one");
         assert_eq!(at("free_messler").goal, Goal::Flag("messler_found".into()), "then free Messler");
