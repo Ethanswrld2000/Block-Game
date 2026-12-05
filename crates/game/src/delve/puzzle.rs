@@ -4,6 +4,7 @@
 //! - Plates: pressure plates in the floor and loose stone blocks. A plate is
 //!   down while a stone, you or a foe stands on it; all down opens the gate.
 //!   Lean into a stone (walk against it) or kick it to shove it one block.
+//!   Stuck? Leave the room and the stones go back where they started.
 //! - Levers: lamps over the gate, levers on the far wall. Pulling a lever
 //!   (right click it) flips the lamps it's tied to; all lit opens the gate.
 //! - Timed: one lever opens the gate for a few seconds.
@@ -47,6 +48,8 @@ pub struct PuzzleState {
     /// Timed: seconds the gate stays open still.
     open: f32,
     lean: f32,
+    /// You were in the puzzle room (plates: leaving resets the stones).
+    inside: bool,
     parts: Vec<Entity>,
     /// Lamp entities, in order.
     lamps: Vec<Entity>,
@@ -109,7 +112,12 @@ fn build(
         state.parts.push(e);
     }
     let lamp = meshes.add(Sphere::new(0.22));
+    let gate_mid = Vec3::new((p.gate.min[0] + p.gate.max[0] + 1) as f32 / 2.0, 0.0, (p.gate.min[2] + p.gate.max[2] + 1) as f32 / 2.0);
     for (i, l) in p.lamps.iter().enumerate() {
+        // Against the wall over the gate.
+        let cell = Vec3::new(l[0] as f32 + 0.5, 0.0, l[2] as f32 + 0.5);
+        let to_wall = Vec3::new(gate_mid.x - cell.x, 0.0, gate_mid.z - cell.z);
+        let to_wall = if to_wall.x.abs() > to_wall.z.abs() { Vec3::X * to_wall.x.signum() } else { Vec3::Z * to_wall.z.signum() };
         let on = p.start & (1 << i) != 0;
         let mat = materials.add(StandardMaterial { base_color: Color::srgb(0.3, 0.28, 0.22), ..default() });
         let e = commands
@@ -117,7 +125,7 @@ fn build(
                 LampLook(on),
                 Mesh3d(lamp.clone()),
                 MeshMaterial3d(mat),
-                Transform::from_xyz(l[0] as f32 + 0.5, l[1] as f32 + 0.5, l[2] as f32 + 0.5),
+                Transform::from_translation(cell + Vec3::Y * (l[1] as f32 + 0.5) + to_wall * 0.25),
                 PointLight { color: Color::srgb(1.0, 0.8, 0.4), intensity: 0.0, range: 4.0, shadow_maps_enabled: false, ..default() },
             ))
             .id();
@@ -160,6 +168,21 @@ fn plates(
     }
     let (Some(stone), Some(plate)) = (blocks.registry.id("dungeon_slab"), blocks.registry.id("pressure_plate")) else { return };
     let feet = player.pos;
+    // Stones pushed where they can't go on: leaving the room puts them back.
+    let in_room = below.floor.as_ref().is_some_and(|f| f.room_at(feet.to_array()) == Some(p.room));
+    if in_room {
+        state.inside = true;
+    } else if std::mem::take(&mut state.inside) && state.stones != p.stones {
+        for s in &state.stones {
+            below.edit(*s, if p.plates.contains(s) { plate } else { BlockId::AIR });
+        }
+        for s in &p.stones {
+            below.edit(*s, stone);
+        }
+        state.stones = p.stones.clone();
+        toast.write(Toast("Behind you, the stones grind back to where they began".into()));
+        return;
+    }
     let cell = |v: Vec3| [v.x.floor() as i32, (v.y + 0.2).floor() as i32, v.z.floor() as i32];
     // Lean on a stone (walk into it) or kick it: it moves one block away from you.
     let fwd = cam.forward().as_vec3();

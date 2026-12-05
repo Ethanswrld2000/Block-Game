@@ -34,6 +34,8 @@ pub struct LocksSet;
 /// Seconds after a wave is sent before an empty room counts as beaten (the
 /// foes take a moment to appear).
 const GRACE: f32 = 1.0;
+/// Seconds a lock foe may be out of its rooms before it is put back.
+const OUT_FOR: f32 = 5.0;
 
 /// The lock you are in, if any.
 #[derive(Resource, Default)]
@@ -48,6 +50,8 @@ pub struct LockIn {
     on: Option<(u32, u8)>,
     /// Rooms that never lock whose foes have been seen standing.
     seen: std::collections::HashSet<usize>,
+    /// Seconds each lock foe has been out of the locked rooms.
+    out: std::collections::HashMap<Entity, f32>,
 }
 
 /// A room (or every room of a section) was cleared: its reward is given (`boons`).
@@ -135,7 +139,8 @@ fn hold(
     mut lock: ResMut<LockIn>,
     generator: Res<Generator>,
     book: Res<FoeBook>,
-    foes: Query<&Foe>,
+    player: Res<Player>,
+    mut foes: Query<(Entity, &mut Foe, &mut Transform)>,
     mut spawn: MessageWriter<SpawnFoe>,
     mut sound: MessageWriter<PlaySound>,
     mut toast: MessageWriter<Toast>,
@@ -143,7 +148,8 @@ fn hold(
 ) {
     lock.since += time.delta_secs();
     let Some(mut l) = lock.lock.clone() else { return };
-    let left = standing(foes.iter(), &l.rooms);
+    bring_back(&below, &mut lock, &l.rooms, &player, time.delta_secs(), &mut foes);
+    let left = standing(foes.iter().map(|(_, f, _)| f), &l.rooms);
     lock.left = left;
     if lock.since < GRACE {
         return;
@@ -174,6 +180,34 @@ fn hold(
         }
     }
     lock.lock = Some(l);
+}
+
+/// Foes of the lock that end up out of its rooms (down a deep pit, stuck in a
+/// corridor) for `OUT_FOR` seconds are put back in the room, so the doors can
+/// always open.
+fn bring_back(below: &Below, lock: &mut LockIn, rooms: &[usize], player: &Player, dt: f32, foes: &mut Query<(Entity, &mut Foe, &mut Transform)>) {
+    let Some(floor) = below.floor.as_ref() else { return };
+    let here = floor.room_at(player.pos.to_array()).filter(|r| rooms.contains(r)).or(rooms.first().copied());
+    for (e, mut foe, mut tf) in foes.iter_mut() {
+        if !tag_room(foe.tag).is_some_and(|(r, _)| rooms.contains(&r)) {
+            continue;
+        }
+        let p = tf.translation.to_array().map(|v| v.floor() as i32);
+        let near = rooms.iter().any(|&r| floor.rooms[r].inner.grow(2).contains(p[0], p[1], p[2]));
+        let out = lock.out.entry(e).or_default();
+        *out = if near { 0.0 } else { *out + dt };
+        if *out < OUT_FOR {
+            continue;
+        }
+        *out = 0.0;
+        if let Some(at) = here.and_then(|r| floor.room_free_spot(r)) {
+            let at = Vec3::new(at[0] as f32 + 0.5, at[1] as f32, at[2] as f32 + 0.5);
+            tf.translation = at;
+            foe.vel = Vec3::ZERO;
+            foe.home = at;
+        }
+    }
+    lock.out.retain(|e, _| foes.contains(*e));
 }
 
 /// A faint light on each shut door.
