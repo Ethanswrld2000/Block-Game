@@ -19,9 +19,13 @@ use voxel::{BlockId, BlockRegistry};
 
 pub use floor::{floor, floors, ChestKind, ChestSpot, Doorway, Floor, FloorPlan, HangKind, Hanging, HazardSpot, Link, Puzzle, Reward, Room};
 
-/// Where the floors are built: far out in the empty sky, above every island
-/// (sky islands stop at y 600) and under the ceiling.
-pub const POCKET: [i32; 3] = [60_000, 780, 60_000];
+/// Where the floors are built: out past the main island's coast, above every
+/// island (sky islands stop at y 600) and under the ceiling. Kept within about
+/// 8000 blocks of the origin: f32 positions far out (it used to be at 60000)
+/// lose enough precision that the view shook as you looked around.
+pub const POCKET: [i32; 3] = [7_000, 780, -7_000];
+/// Where the pocket was before; a save made down there is sent back to the gate.
+const OLD_POCKET: [i32; 2] = [60_000, 60_000];
 /// Half the size of the pocket, blocks (every floor fits well inside).
 pub(crate) const POCKET_HALF: i32 = 1_600;
 /// The most floors a dungeon has.
@@ -30,6 +34,11 @@ pub const MAX_FLOORS: u8 = 4;
 /// Is this column in the pocket where the floors are built?
 pub fn in_pocket(x: i32, z: i32) -> bool {
     (x - POCKET[0]).abs() <= POCKET_HALF && (z - POCKET[2]).abs() <= POCKET_HALF
+}
+
+/// Is this column where the pocket used to be (an older save made below)?
+pub fn in_old_pocket(x: i32, z: i32) -> bool {
+    (x - OLD_POCKET[0]).abs() <= POCKET_HALF && (z - OLD_POCKET[1]).abs() <= POCKET_HALF
 }
 
 /// What a room is for.

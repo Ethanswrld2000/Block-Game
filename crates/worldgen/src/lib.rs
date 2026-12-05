@@ -30,7 +30,7 @@ mod trees;
 mod util;
 
 pub use biome::{Biome, Biomes, Guaranteed, Region, TreeKind};
-pub use delve::{in_pocket, Delves, Floor, FloorPlan, RoomType, POCKET};
+pub use delve::{in_old_pocket, in_pocket, Delves, Floor, FloorPlan, RoomType, POCKET};
 pub use dungeons::{Aabb, Dungeon, Look, SpawnKind, SpawnPoint, Veil};
 pub use floating::{Land, MAIN_RADIUS};
 pub use landmarks::{AuntIsland, Castle, Forge, AUNT_RADIUS, SPORROW_RADIUS};
@@ -693,6 +693,22 @@ mod tests {
         let g = wg();
         let p = ChunkPos::new(3, 0, -2);
         assert_eq!(g.generate(p).to_dense(), g.generate(p).to_dense());
+    }
+
+    #[test]
+    fn the_pocket_is_clear_of_the_main_island() {
+        let tiles = TileSheet::from_ron(include_str!("../../../assets/textures/blocks.ron")).unwrap();
+        let reg = BlockRegistry::from_ron(include_str!("../../../assets/data/blocks.ron"), &tiles).unwrap();
+        for seed in [1, 7, 42, 99, 1234, 98765] {
+            let g = WorldGen::new(seed, &reg, include_str!("../../../assets/data/biomes.ron")).unwrap();
+            let (cx, cz) = g.island_center();
+            for (x, z) in [(-1, -1), (-1, 1), (1, -1), (1, 1), (0, 1), (1, 0)] {
+                let (px, pz) = (POCKET[0] + x * delve::POCKET_HALF, POCKET[2] + z * delve::POCKET_HALF);
+                assert_eq!(g.column(px, pz).land, Land::Void, "seed {seed}: pocket edge ({px}, {pz}) on land (island at {cx}, {cz})");
+            }
+            let (dx, dz) = ((POCKET[0] - cx) as f32, (POCKET[2] - cz) as f32);
+            assert!((dx * dx + dz * dz).sqrt() > floating::MAIN_RADIUS * 1.2 + delve::POCKET_HALF as f32 * 1.42, "seed {seed}: spawn {cx}, {cz} too near the pocket");
+        }
     }
 
     #[test]

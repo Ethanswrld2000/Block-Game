@@ -328,7 +328,8 @@ fn start_here(mut t: Travel, (inv, items): (Res<Inventory>, Res<Items>), mut spi
             return;
         }
     }
-    let in_pocket = worldgen::in_pocket(t.player.pos.x as i32, t.player.pos.z as i32);
+    let (x, z) = (t.player.pos.x as i32, t.player.pos.z as i32);
+    let in_pocket = worldgen::in_pocket(x, z) || worldgen::in_old_pocket(x, z);
     if std::env::var_os("BLOCKGAME_GATE").is_some() || in_pocket {
         put_at(&mut t.player, &mut t.cam, Vec3::from_array(gate.outside));
         let at = Vec3::from_array(gate.gate.map(|v| v as f32)) + Vec3::Y * 1.5;

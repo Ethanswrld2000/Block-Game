@@ -350,7 +350,7 @@ This is not a Minecraft clone: original names, art, creatures and systems only.
   growth block must be solid and opaque, checked on load: no leaves or ice, which let the sky and wind in); room templates in
   `assets/data/rooms.ron` (kind Start/Fight/Trap/Puzzle/Ambush/Treasure/Secret/Rest/Shop/Boss, size, pillars, pits,
   hazards, foes, waves, elite chance, min floor, themes). `worldgen::delve` (pure): `floor(&Delves, &FloorPlan)` lays out
-  one floor per run on a 36-block grid in the pocket (`POCKET`, x/z 60000 +-1600, y 780; 9-16 rooms, halves up to 15): start room (`way_out` in its west wall),
+  one floor per run on a 36-block grid in the pocket (`POCKET`, x 7000, z -7000, +-1600, y 780; kept near the origin so f32 precision holds; 9-16 rooms, halves up to 15): start room (`way_out` in its west wall),
   the boss room (furthest dead end, one corridor in; `stair` out of its own wall unless last, behind `stair_seal`, which the
   boss's `floor_key` opens; `exit`, and on a story dungeon's last floor `passage`, open when the boss falls),
   a puzzle room (`Puzzle`: Plates / Levers / Timed, gate + vault + chest), rest room (campfire), trap rooms and trapped
