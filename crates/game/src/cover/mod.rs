@@ -1,5 +1,4 @@
-//! Snow that piles up while it snows, puddles that fill low spots in the rain,
-//! and water that flows.
+//! Snow that piles up while it snows and puddles that fill low spots in the rain.
 //!
 //! Every couple of seconds a batch of random columns near you is looked at
 //! (`assets/data/cover.ron`): where the top of a column is open to the sky,
@@ -9,21 +8,16 @@
 //! layer at a time (faster the warmer it is). Rain adds a level of water in
 //! low spots (a cell with walls on at least two sides). Puddles stay while it
 //! rains; once it stops, water short of a full block dries a level at a time
-//! (`Flowing::shallow`, and the columns looked at).
+//! in the columns looked at.
 //!
-//! Water flows ([`flow`]): `puddle_<n>` is n eighths, `water` is a full eight.
-//! Every [`FLOW_EVERY`] seconds the cells near a change move their water
-//! (down first, then an eighth at a time sideways), so puddles run downhill.
-//! Bodies of more than 10 source blocks never run low, so a pit dug next to a
-//! river or the sea fills right up.
-//! The rules are in [`rules`] and [`flow`]; this only picks the cells and writes
+//! Water flow is off for now (Ethan: it could spread without end). The rules
+//! are still in [`flow`] but nothing runs them; water stays where it is.
+//! The rules are in [`rules`]; this only picks the cells and writes
 //! the changes, so cover only builds where chunks are loaded. Changed chunks
 //! are saved like any edit.
 
 pub mod flow;
 pub mod rules;
-
-use std::collections::HashSet;
 
 use bevy::prelude::*;
 use serde::Deserialize;
@@ -37,21 +31,15 @@ use rules::{Kinds, Sky};
 
 /// How far above and below you a column is searched for its top.
 const SEARCH: i32 = 48;
-/// Seconds between water passes.
-pub const FLOW_EVERY: f32 = 0.15;
-/// Most cells moved per pass (the rest wait for the next).
-const FLOW_BUDGET: usize = 4096;
 /// Biome temperature (about -1..1, 0 = freezing) at which snow melts at the full `melt` rate (about 10 °C).
 const MELT_FULL: f32 = 0.33;
-/// Seconds between drying looks at known puddles (`Flowing::shallow`).
-const DRY_EVERY: f32 = 1.0;
 
 pub struct CoverPlugin;
 
 impl Plugin for CoverPlugin {
     fn build(&self, app: &mut App) {
         let cfg: CoverConfig = ron::from_str(include_str!("../../../../assets/data/cover.ron")).unwrap_or_else(|e| panic!("cover.ron: {e}"));
-        app.insert_resource(cfg).init_resource::<Flowing>().add_systems(crate::menu::GameUpdate, (settle.after(WeatherSet), flow_water));
+        app.insert_resource(cfg).add_systems(crate::menu::GameUpdate, (settle.after(WeatherSet), forget_changes));
     }
 }
 
@@ -65,15 +53,6 @@ pub struct CoverConfig {
     pub melt: f32,
     pub rain: f32,
     pub dry: f32,
-}
-
-/// Water cells still moving (looked at every water pass).
-#[derive(Resource, Debug, Default)]
-pub struct Flowing {
-    pub active: HashSet<BlockPos>,
-    /// Cells known to hold 1..7 eighths of water, which dry after the rain; not saved
-    /// (puddles from before a load dry through the columns looked at).
-    pub shallow: HashSet<BlockPos>,
 }
 
 /// Precipitation strong enough to count.
@@ -147,79 +126,10 @@ fn settle(
     }
 }
 
-/// Wakes the water next to every changed block, dries puddles after the rain,
-/// then moves the water that's awake one pass and writes the cells whose level changed.
-#[allow(clippy::too_many_arguments)]
-fn flow_water(
-    time: Res<Time>,
-    mut wait: Local<f32>,
-    mut dry_wait: Local<f32>,
-    mut seed: Local<u64>,
-    mut waters: Local<Option<flow::Waters>>,
-    blocks: Res<Blocks>,
-    cfg: Res<CoverConfig>,
-    conditions: Res<Conditions>,
-    mut flowing: ResMut<Flowing>,
-    mut world: ResMut<World>,
-) {
-    let waters = waters.get_or_insert_with(|| flow::Waters::new(&blocks.registry));
-    if *seed == 0 {
-        *seed = 0x2545_F491_4F6C_DD1D ^ time.elapsed().as_nanos() as u64 | 1;
+/// Water flow is off for now (it could spread without end): the changed-block
+/// list it used is just emptied so it doesn't build up.
+fn forget_changes(mut world: ResMut<World>) {
+    if !world.changed.is_empty() {
+        world.changed.clear();
     }
-    let changed = std::mem::take(&mut world.changed);
-    for p in changed {
-        for q in flow::around(p) {
-            let level = world.block(q).map_or(0, |b| waters.level(b));
-            if level > 0 {
-                flowing.active.insert(q);
-            }
-            if (1..8).contains(&level) {
-                flowing.shallow.insert(q);
-            }
-        }
-    }
-    // Rain over: puddles dry a level now and then.
-    *dry_wait -= time.delta_secs();
-    if *dry_wait <= 0.0 {
-        *dry_wait = DRY_EVERY;
-        if !falling(&conditions) {
-            let mut dried = Vec::new();
-            flowing.shallow.retain(|p| {
-                let level = world.block(*p).map_or(0, |b| waters.level(b));
-                if !(1..8).contains(&level) {
-                    return false;
-                }
-                if rules::rand(&mut seed) < cfg.dry {
-                    dried.push((*p, waters.block(level - 1)));
-                }
-                true
-            });
-            for (p, b) in dried {
-                world.set_block(p, b);
-                for q in flow::around(p) {
-                    if world.block(q).is_some_and(|b| waters.level(b) > 0) {
-                        flowing.active.insert(q);
-                    }
-                }
-            }
-        }
-    }
-    *wait -= time.delta_secs();
-    if *wait > 0.0 || flowing.active.is_empty() {
-        return;
-    }
-    *wait = FLOW_EVERY;
-    let get = |p: BlockPos| waters.cell(world.block(p));
-    let moved = flow::pass(&get, &flowing.active, FLOW_BUDGET, worldgen::WORLD_FLOOR, &mut seed);
-    flowing.active = moved.next;
-    for (p, level) in moved.levels {
-        world.set_block(p, waters.block(level));
-        if (1..8).contains(&level) {
-            flowing.shallow.insert(p);
-        } else {
-            flowing.shallow.remove(&p);
-        }
-    }
-    // The pass's own writes are already followed up in `next`.
-    world.changed.clear();
 }
