@@ -18,11 +18,12 @@
 //! Down a dungeon the map shows the floor you're on instead, only as far as
 //! you've explored it (`delve::chart`).
 //!
-//! Bram's map (`island`, opened from the map table with `OpenIslandMap`) shows the
-//! whole island instead, only where you've been (`ExploredMap`, filled in round you
-//! as you go and saved to `explored.ron`), with a red X on every dungeon entrance.
+//! Bram's map (`island`) lies on the map table (`table`): the whole island, only where
+//! you've been (`ExploredMap`, filled in round you as you go and saved to `explored.ron`),
+//! with a red X on each story dungeon you've been shown. `OpenIslandMap` bends you over it.
 
 pub mod island;
+pub mod table;
 
 use std::sync::Arc;
 
@@ -52,8 +53,6 @@ pub const COMPASS_ANGLE: f32 = 90.0;
 /// The compass bar's width (% of the window) and height (px).
 const COMPASS_WIDTH: f32 = 50.0;
 const COMPASS_HEIGHT: f32 = 30.0;
-/// A click on Bram's map within this many map pixels of a dungeon's X marks the dungeon.
-const CROSS_PICK: f32 = 6.0;
 const FILE: &str = "waypoints.ron";
 const EXPLORED_FILE: &str = "explored.ron";
 /// How often the explored map fills in round you (seconds).
@@ -70,6 +69,7 @@ impl Plugin for MapPlugin {
             .add_systems(crate::menu::GameStartup, spawn_ui)
             .add_systems(crate::menu::GamePostStartup, load)
             .add_systems(crate::menu::GameUpdate, (show_gate, open_close, paint_map, place_marks, click_map, compass).chain().after(crate::player::PlayerSet))
+            .add_plugins(table::TablePlugin)
             .add_systems(crate::menu::GameUpdate, (save_now_and_then, explore))
             .add_systems(Last, save_on_exit.run_if(crate::menu::in_game));
     }
@@ -220,21 +220,10 @@ struct MapView {
     task: Option<Task<(Vec2, Vec<u8>)>>,
     /// Showing a dungeon floor: the chart's version, the picture's low corner (x, z) and side.
     dungeon: Option<(u32, IVec2, u32)>,
-    /// Showing Bram's map of the whole island (opened at the map table).
-    island: bool,
     /// The whole island painted (`island::paint`) and its dungeons, once per game.
     island_base: Option<Vec<u8>>,
     island_task: Option<Task<(Vec<u8>, Vec<island::Cross>)>>,
     crosses: Vec<island::Cross>,
-    /// The explored version the island picture shows.
-    island_shown: Option<u32>,
-}
-
-impl MapView {
-    /// Blocks across the picture shown.
-    fn span(&self) -> f32 {
-        if self.island { island::SPAN } else { SPAN }
-    }
 }
 
 #[derive(Component)]
@@ -245,8 +234,6 @@ struct MapPicture;
 struct MapMarks;
 #[derive(Component)]
 struct MapNote;
-#[derive(Component)]
-struct MapTitle;
 #[derive(Component)]
 struct Strip;
 
@@ -265,7 +252,7 @@ fn spawn_ui(mut commands: Commands, theme: Res<Theme>) {
         .with_children(|root| {
             root.spawn((Node { flex_direction: FlexDirection::Column, align_items: AlignItems::Center, padding: UiRect::axes(Val::Px(20.0), Val::Px(16.0)), row_gap: Val::Px(10.0), ..default() }, theme.skin("panel")))
                 .with_children(|p| {
-                    p.spawn((theme.bold(sizes::TITLE), Text::new("Map"), TextColor(colors::HEADING), MapTitle));
+                    p.spawn((theme.bold(sizes::TITLE), Text::new("Map"), TextColor(colors::HEADING)));
                     p.spawn(Node { flex_direction: FlexDirection::Row, column_gap: Val::Px(18.0), ..default() }).with_children(|row| {
                         row.spawn((Node { width: Val::Vh(SHOWN), height: Val::Vh(SHOWN), ..default() }, BackgroundColor(Color::srgb(0.06, 0.07, 0.1)), MapPicture)).with_children(|m| {
                             m.spawn((Node { position_type: PositionType::Absolute, width: Val::Percent(100.0), height: Val::Percent(100.0), ..default() }, MapMarks));
@@ -298,33 +285,23 @@ fn open_close(
     mut view: ResMut<MapView>,
     mut menus: ResMut<Menus>,
     mut ui: Single<&mut Visibility, With<MapUi>>,
-    mut title: Single<&mut Text, With<MapTitle>>,
     mut cursor: Single<&mut CursorOptions, With<PrimaryWindow>>,
-    mut table: MessageReader<OpenIslandMap>,
     mut forced: Local<bool>,
 ) {
-    // `BLOCKGAME_MAP=1` opens the map, `=island` Bram's map (screenshots).
-    let auto = if *forced { None } else { std::env::var("BLOCKGAME_MAP").ok() };
+    // `BLOCKGAME_MAP=1` opens the map (screenshots; `=island` is Bram's map, see `table`).
+    let auto = if *forced { None } else { std::env::var("BLOCKGAME_MAP").ok().filter(|v| v != "island") };
     *forced = true;
-    let at_table = table.read().count() > 0 || auto.as_deref() == Some("island");
     let toggle = auto.is_some() || keys.just_pressed(KeyCode::KeyM);
     if view.open && (toggle || keys.just_pressed(KeyCode::Escape)) {
         view.open = false;
         menus.open = false;
         cursor.grab_mode = CursorGrabMode::Locked;
         cursor.visible = false;
-    } else if !view.open && (toggle || at_table) && !menus.open {
+    } else if !view.open && toggle && !menus.open {
         view.open = true;
         menus.open = true;
         cursor.grab_mode = CursorGrabMode::None;
         cursor.visible = true;
-        if view.island != at_table {
-            // The other picture: paint again.
-            view.island = at_table;
-            view.center = None;
-            view.island_shown = None;
-        }
-        title.0 = if at_table { "Bram's Map".into() } else { "Map".into() };
     }
     let want = if view.open { Visibility::Inherited } else { Visibility::Hidden };
     if **ui != want {
@@ -341,7 +318,6 @@ fn paint_map(
     mut images: ResMut<Assets<Image>>,
     picture: Single<Entity, With<MapPicture>>,
     (below, chart): (Res<crate::delve::Below>, Res<crate::delve::chart::Chart>),
-    explored: Res<ExploredMap>,
 ) {
     // Down a dungeon: the charted floor.
     if let Some(floor) = below.floor.as_ref().filter(|_| crate::delve::in_dungeon(player.pos)) {
@@ -360,39 +336,6 @@ fn paint_map(
     }
     if view.dungeon.take().is_some() {
         view.center = None;
-        view.island_shown = None;
-    }
-    if view.island {
-        if let Some(task) = view.island_task.as_mut()
-            && let Some((base, crosses)) = check_ready(task)
-        {
-            view.island_task = None;
-            view.island_base = Some(base);
-            view.crosses = crosses;
-            view.island_shown = None;
-        }
-        let Some(generator) = generator else { return };
-        let (cx, cz) = generator.0.island_center();
-        let center = Vec2::new(cx as f32, cz as f32);
-        if view.island_base.is_none() && view.island_task.is_none() {
-            let g: Arc<WorldGen> = generator.0.clone();
-            view.island_task = Some(AsyncComputeTaskPool::get().spawn(async move { (island::paint(&g, center), island::crosses(&g, center)) }));
-        }
-        if view.open
-            && view.island_shown != Some(explored.0.version)
-            && let Some(base) = &view.island_base
-        {
-            let data = island::reveal(base, &explored.0, center);
-            let image = Image::new(Extent3d { width: island::PIXELS, height: island::PIXELS, depth_or_array_layers: 1 }, TextureDimension::D2, data, TextureFormat::Rgba8UnormSrgb, RenderAssetUsages::RENDER_WORLD);
-            let handle = images.add(image);
-            if let Some(old) = view.image.replace(handle.clone()) {
-                images.remove(&old);
-            }
-            commands.entity(*picture).insert(ImageNode::new(handle));
-            view.center = Some(center);
-            view.island_shown = Some(explored.0.version);
-        }
-        return;
     }
     if let Some(task) = view.task.as_mut() {
         if let Some((center, data)) = check_ready(task) {
@@ -443,7 +386,6 @@ fn place_marks(
     player: Res<Player>,
     marks: Single<Entity, With<MapMarks>>,
     mut note: Single<&mut Text, With<MapNote>>,
-    story: Res<crate::cutscene::Story>,
     mut last: Local<Option<(Vec2, Vec2, usize)>>,
 ) {
     if !view.open {
@@ -468,39 +410,16 @@ fn place_marks(
         note.0 = "Drawing the map...".into();
         return;
     };
-    let span = view.span();
+    let span = SPAN;
     // Redraw when you move a pixel, the map changes or the waypoints do.
-    let revealed = island::revealed(&story.flags);
-    let key = ((here / STEP as f32).floor(), center, waypoints.list.len() + (view.crosses.len() + revealed.len() * 1000) * usize::from(view.island));
+    let key = ((here / STEP as f32).floor(), center, waypoints.list.len());
     if *last == Some(key) && !waypoints.is_changed() {
         return;
     }
     *last = Some(key);
-    note.0 = if view.island {
-        "Bram's map fills in as you explore. Red X: a dungeon he knows of".into()
-    } else {
-        format!("You are at {:.0}, {:.0}, {:.0}", player.pos.x, player.pos.y, player.pos.z)
-    };
+    note.0 = format!("You are at {:.0}, {:.0}, {:.0}", player.pos.x, player.pos.y, player.pos.z);
     commands.entity(*marks).despawn_related::<Children>();
     commands.entity(*marks).with_children(|m| {
-        if view.island {
-            for c in view.crosses.iter().filter(|c| island::shows(c, &revealed)) {
-                let uv = on_map(center, span, c.at);
-                if uv.cmplt(Vec2::ZERO).any() || uv.cmpgt(Vec2::ONE).any() {
-                    continue;
-                }
-                m.spawn((
-                    Node { position_type: PositionType::Absolute, left: Val::Percent(uv.x * 100.0), top: Val::Percent(uv.y * 100.0), margin: UiRect { left: Val::Px(-7.0), top: Val::Px(-13.0), ..default() }, ..default() },
-                    text("X", sizes::BODY, Color::srgb(0.9, 0.12, 0.1)),
-                ));
-                {
-                    m.spawn((
-                        Node { position_type: PositionType::Absolute, left: Val::Percent(uv.x * 100.0), top: Val::Percent(uv.y * 100.0), margin: UiRect { left: Val::Px(9.0), top: Val::Px(-9.0), ..default() }, ..default() },
-                        text(c.name.clone(), sizes::SMALL, colors::TEXT),
-                    ));
-                }
-            }
-        }
         for w in &waypoints.list {
             let uv = on_map(center, span, Vec2::new(w.pos[0], w.pos[2]));
             if uv.cmplt(Vec2::ZERO).any() || uv.cmpgt(Vec2::ONE).any() {
@@ -532,7 +451,6 @@ fn click_map(
     player: Res<Player>,
     generator: Option<Res<Generator>>,
     mut waypoints: ResMut<Waypoints>,
-    story: Res<crate::cutscene::Story>,
 ) {
     if !view.open || view.dungeon.is_some() {
         return;
@@ -545,19 +463,10 @@ fn click_map(
     let k = node.inverse_scale_factor();
     let rect = Rect::from_center_size(tf.translation * k, node.size() * k);
     let Some(cursor) = window.cursor_position().filter(|c| rect.contains(*c)) else { return };
-    let span = view.span();
+    let span = SPAN;
     let at = from_map(center, span, (cursor - rect.min) / rect.size());
     if mouse.just_pressed(MouseButton::Left) {
         let y = generator.as_ref().map_or(player.pos.y, |g| g.0.column(at.x as i32, at.y as i32).height as f32 + 1.0);
-        // On Bram's map, a click on an X marks that dungeon (once).
-        let reach = span / island::PIXELS as f32 * CROSS_PICK;
-        if let Some(c) = view.crosses.iter().filter(|_| view.island).filter(|c| island::shows(c, &island::revealed(&story.flags))).filter(|c| c.at.distance(at) <= reach).min_by(|a, b| a.at.distance(at).total_cmp(&b.at.distance(at))) {
-            if !waypoints.list.iter().any(|w| w.icon == Icon::Dungeon && Vec2::new(w.pos[0], w.pos[2]).distance(c.at) < 2.0) {
-                let y = generator.as_ref().map_or(y, |g| g.0.column(c.at.x as i32, c.at.y as i32).height as f32 + 1.0);
-                waypoints.list.push(Waypoint { name: c.name.clone(), pos: [c.at.x, y, c.at.y], icon: Icon::Dungeon });
-            }
-            return;
-        }
         waypoints.add(Vec3::new(at.x, y, at.y));
     } else if mouse.just_pressed(MouseButton::Right)
         && let Some(i) = waypoints.nearest(at, span / PIXELS as f32 * 8.0)

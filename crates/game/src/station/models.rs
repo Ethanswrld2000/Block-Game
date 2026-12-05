@@ -658,20 +658,13 @@ pub fn parts(kind: StationKind, has: &dyn Fn(&str) -> bool, lit: u32) -> Vec<Par
             }
         }
         StationKind::MapTable => {
-            // A plain table with Bram's map spread over it, weighted at the corners
-            // with stones, a coast and a trail drawn on it.
+            // A plain table with Bram's map spread over it, weighted at the corners with stones.
             v.push(b(1.4, 0.07, 0.9, 0.0, 0.83, 0.0, WoodDark));
             for (x, z) in [(-0.62, -0.38), (0.62, -0.38), (-0.62, 0.38), (0.62, 0.38)] {
                 v.push(b(0.08, 0.8, 0.08, x, 0.4, z, Wood));
             }
-            v.extend([
-                b(1.1, 0.01, 0.72, 0.0, 0.87, 0.0, Linen),
-                b(0.7, 0.012, 0.03, -0.1, 0.876, -0.22, Cord),
-                b(0.03, 0.012, 0.45, 0.26, 0.876, 0.0, Cord),
-                b(0.5, 0.012, 0.03, -0.02, 0.876, 0.24, Cord),
-                b(0.03, 0.012, 0.3, -0.44, 0.876, 0.05, Cord),
-            ]);
-            for (x, z) in [(-0.52, -0.33), (0.52, -0.33), (-0.52, 0.33), (0.52, 0.33)] {
+            // The sheet itself is `map::table`'s (the island picture); stones hold its corners.
+            for (x, z) in [(-0.36, -0.36), (0.36, -0.36), (-0.36, 0.36), (0.36, 0.36)] {
                 v.push(b(0.08, 0.05, 0.08, x, 0.89, z, StoneDark));
             }
         }
