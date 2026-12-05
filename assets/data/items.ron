@@ -79,6 +79,7 @@
         (name: "wooden_door", title: "Wooden Door", kind: Block("wooden_door"), mass: 3.0),
         (name: "glass", title: "Glass", kind: Block("glass"), mass: 1.0),
         (name: "window", title: "Window", kind: Block("window"), mass: 1.2),
+        (name: "waystone", title: "Waystone", kind: Block("waystone"), mass: 8.0, stack: 8),
         (name: "mushroom_stem", title: "Mushroom Stem", kind: Block("mushroom_stem"), mass: 0.8),
         (name: "mushroom_cap", title: "Mushroom Cap", kind: Block("mushroom_cap"), mass: 0.6),
         // Machines, built at the machination table and set down in the world (machines.ron).
@@ -101,6 +102,9 @@
         (name: "swamp_log", title: "Swamp Log", kind: Block("swamp_log"), mass: 2.0),
         (name: "redwood_log", title: "Redwood Log", kind: Block("redwood_log"), mass: 2.4),
         (name: "spore_soil", title: "Spore Soil", kind: Block("spore_soil"), mass: 1.0),
+        (name: "glimmer_moss", title: "Glimmer Moss", kind: Block("glimmer_moss"), mass: 1.0),
+        (name: "silverwood_log", title: "Silverwood Log", kind: Block("silverwood_log"), mass: 2.0),
+        (name: "star_crystal", title: "Star Crystal", kind: Block("star_crystal"), mass: 1.6),
         (name: "skystone", title: "Skystone", kind: Block("skystone"), mass: 1.5),
         (name: "cloud_moss", title: "Cloud Moss", kind: Block("cloud_moss"), mass: 0.3),
         (name: "campfire", title: "Campfire", kind: Block("campfire"), mass: 3.0, size: (2, 2), stack: 4),

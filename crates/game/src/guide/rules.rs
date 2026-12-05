@@ -82,6 +82,14 @@ pub fn flag(id: &str) -> String {
 pub const ON: &str = "guide_on";
 /// Set once every step is done.
 pub const DONE: &str = "guide_done";
+/// Bram walks with you until this step (the way to the Rotting Gate) is done; the main quest goes on after it.
+pub const WALK_UNTIL: &str = "gate";
+
+/// Whether day one with Bram is still under way (he walks with you).
+pub fn day_one(flags: &BTreeSet<String>) -> bool {
+    flags.contains(ON) && !flags.contains(DONE) && !flags.contains(&flag(WALK_UNTIL))
+}
+
 /// The step that makes the camp mat: until it's done, the guide keeps you from sleeping.
 pub const BED: &str = "bed";
 
@@ -148,10 +156,31 @@ pub struct Cell {
     pub light: bool,
 }
 
-/// What a closed room still needs to be a proper home: a door in its walls and a
-/// light (torch, campfire) inside. Empty = it's a home.
+/// The smallest proper home, inside: (across, high, deep) in blocks; across and deep either way round.
+pub const HOME_MIN: (i32, i32, i32) = (5, 3, 5);
+
+/// How big the inside of a room is: (x, y, z) spans of its open cells.
+pub fn room_size(room: &Room) -> (i32, i32, i32) {
+    let mut lo = BlockPos::new(i32::MAX, i32::MAX, i32::MAX);
+    let mut hi = BlockPos::new(i32::MIN, i32::MIN, i32::MIN);
+    for p in &room.cells {
+        lo = BlockPos::new(lo.x.min(p.x), lo.y.min(p.y), lo.z.min(p.z));
+        hi = BlockPos::new(hi.x.max(p.x), hi.y.max(p.y), hi.z.max(p.z));
+    }
+    if room.cells.is_empty() {
+        return (0, 0, 0);
+    }
+    (hi.x - lo.x + 1, hi.y - lo.y + 1, hi.z - lo.z + 1)
+}
+
+/// What a closed room still needs to be a proper home: [`HOME_MIN`] of space inside, a door
+/// in its walls and a light (torch, campfire) inside. Empty = it's a home.
 pub fn home_missing(room: &Room, cell: impl Fn(BlockPos) -> Cell) -> Vec<&'static str> {
     let mut missing = Vec::new();
+    let (x, y, z) = room_size(room);
+    if x.min(z) < HOME_MIN.0.min(HOME_MIN.2) || x.max(z) < HOME_MIN.0.max(HOME_MIN.2) || y < HOME_MIN.1 {
+        missing.push("more space (5 by 5 inside, 3 high)");
+    }
     if !room.shell.iter().any(|p| cell(*p).door) {
         missing.push("a door");
     }
@@ -174,7 +203,7 @@ mod tests {
         assert!(first.marks.iter().any(|m| m.blocks.iter().any(|b| matches(b, "twig_north"))), "points to twigs");
         assert!(first.marks.iter().any(|m| m.blocks.iter().any(|b| matches(b, "pebble"))), "points to pebbles");
         let ids: Vec<_> = data.steps.iter().map(|s| s.id.as_str()).collect();
-        assert_eq!(ids, ["gather", "fiber", "camp", BED, "axe", "logs", "bram_fiber", "map_table", "fire", "wood", "block_crafter", "slats", "sleep", "gate"]);
+        assert_eq!(ids, ["gather", "fiber", "camp", BED, "axe", "logs", "bram_fiber", "map_table", "fire", "wood", "block_crafter", "slats", "sleep", "gate", "free_messler", "messler_map", "carpentry", "door", "torch", "house"]);
         let at = |id: &str| &data.steps[ids.iter().position(|i| *i == id).unwrap()];
         assert_eq!(at("camp").goal, Goal::Camp);
         assert_eq!(at(BED).goal, Goal::Step("camp_mat".into()), "the urn weaves the camp mat");
@@ -185,8 +214,15 @@ mod tests {
         assert_eq!(at("block_crafter").goal, Goal::Step("block_crafter".into()));
         assert_eq!(at("slats").goal, Goal::Made("wood_slats".into()));
         assert_eq!(at("sleep").goal, Goal::Slept, "the first night by the fire");
-        assert_eq!(data.steps.last().unwrap().place.as_deref(), Some("gate"), "ends pointing at the Rotting Gate");
-        assert!(!data.steps.iter().any(|s| s.goal == Goal::Home), "no home this early");
+        assert_eq!(at(WALK_UNTIL).place.as_deref(), Some("stones"), "day one ends pointing at Brindlespheimer's stones");
+        let gate = ids.iter().position(|i| *i == WALK_UNTIL).unwrap();
+        assert!(!data.steps[..=gate].iter().any(|s| s.goal == Goal::Home), "no home on day one");
+        assert_eq!(at("free_messler").goal, Goal::Flag("messler_found".into()), "then free Messler");
+        assert_eq!(at("messler_map").goal, Goal::Flag("map_reveal:2".into()), "who tells you about the house at the map table");
+        assert_eq!(at("door").goal, Goal::Made("wooden_door".into()));
+        assert_eq!(data.steps.last().unwrap().goal, Goal::Home, "the main quest ends in a house");
+        // Messler's map scene sets the flag the house steps wait on.
+        assert!(scenes_has_flag("M_maptable", "map_reveal:2"));
         // Every cutscene a step names exists.
         let scenes = include_str!("../../../../assets/data/cutscenes.ron");
         for s in &data.steps {
@@ -199,6 +235,23 @@ mod tests {
         assert_eq!(current(&data, &flags).map(|(i, _)| i), Some(0));
         flags.insert(flag(&data.steps[0].id));
         assert_eq!(current(&data, &flags).map(|(i, _)| i), Some(1));
+    }
+
+    fn scenes_has_flag(scene: &str, flag: &str) -> bool {
+        let scenes = include_str!("../../../../assets/data/cutscenes.ron");
+        let start = scenes.find(&format!("id: \"{scene}\"")).expect("scene");
+        let end = scenes[start + 1..].find("id: \"").map_or(scenes.len(), |e| start + 1 + e);
+        scenes[start..end].contains(&format!("Flag(\"{flag}\")"))
+    }
+
+    #[test]
+    fn bram_walks_with_you_only_on_day_one() {
+        let mut flags = BTreeSet::new();
+        assert!(!day_one(&flags));
+        flags.insert(ON.to_string());
+        assert!(day_one(&flags));
+        flags.insert(flag(WALK_UNTIL));
+        assert!(!day_one(&flags), "the house steps go on without him");
     }
 
     #[test]
@@ -239,12 +292,13 @@ mod tests {
         assert!(matches("twig_*", "twig_east") && !matches("twig_*", "log") && matches("pebble", "pebble"));
     }
 
-    /// A 3x3x3 hollow box: a home once it has a door in a wall and a torch inside.
+    /// A hollow box 5 across, 3 high, 5 deep inside: a home once it has a door in a wall and a torch inside.
     #[test]
     fn a_home_needs_a_door_and_a_torch() {
-        let wall = |p: BlockPos| p.x.abs() == 2 || p.y.abs() == 2 || p.z.abs() == 2;
-        let room = find_room(BlockPos::new(0, 0, 0), |p| if p.x.abs() > 3 || p.y.abs() > 3 || p.z.abs() > 3 { RoomCell::Unknown } else if wall(p) { RoomCell::Wall } else { RoomCell::Open }).unwrap();
-        let door = BlockPos::new(2, 0, 0);
+        let wall = |p: BlockPos| p.x.abs() == 3 || p.y == -2 || p.y == 2 || p.z.abs() == 3;
+        let room = find_room(BlockPos::new(0, 0, 0), |p| if p.x.abs() > 4 || p.y.abs() > 3 || p.z.abs() > 4 { RoomCell::Unknown } else if wall(p) { RoomCell::Wall } else { RoomCell::Open }).unwrap();
+        assert_eq!(room_size(&room), (5, 3, 5));
+        let door = BlockPos::new(3, 0, 0);
         let torch = BlockPos::new(1, -1, 1);
         let bare = |_| Cell::default();
         assert_eq!(home_missing(&room, bare), vec!["a door", "a torch"]);
@@ -253,7 +307,16 @@ mod tests {
         let both = |p: BlockPos| Cell { door: p == door, light: p == torch };
         assert!(home_missing(&room, both).is_empty());
         // A torch outside the walls doesn't count.
-        let outside = |p: BlockPos| Cell { door: p == door, light: p == BlockPos::new(3, 0, 0) };
+        let outside = |p: BlockPos| Cell { door: p == door, light: p == BlockPos::new(4, 0, 0) };
         assert_eq!(home_missing(&room, outside), vec!["a torch"]);
+    }
+
+    /// 3 by 3 inside is too small, however well it's fitted out.
+    #[test]
+    fn a_home_has_a_least_size() {
+        let wall = |p: BlockPos| p.x.abs() == 2 || p.y.abs() == 2 || p.z.abs() == 2;
+        let room = find_room(BlockPos::new(0, 0, 0), |p| if p.x.abs() > 3 || p.y.abs() > 3 || p.z.abs() > 3 { RoomCell::Unknown } else if wall(p) { RoomCell::Wall } else { RoomCell::Open }).unwrap();
+        let both = |p: BlockPos| Cell { door: p == BlockPos::new(2, 0, 0), light: p == BlockPos::new(0, 0, 0) };
+        assert_eq!(home_missing(&room, both), vec!["more space (5 by 5 inside, 3 high)"]);
     }
 }

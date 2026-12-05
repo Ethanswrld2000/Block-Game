@@ -31,8 +31,6 @@ const SLAM_DAMAGE: f32 = 8.0;
 const SHOVE: f32 = 11.0;
 /// Seconds after a kick that hitting a wall counts as a slam.
 pub const SLAM_WINDOW: f32 = 0.6;
-/// The key.
-pub const KEY: KeyCode = KeyCode::KeyQ;
 
 /// A kick under way.
 #[derive(Resource, Default, Debug)]
@@ -142,7 +140,7 @@ pub(super) fn kick(
     }
     if kicking.t.is_none()
         && kicking.cooldown <= 0.0
-        && keys.just_pressed(KEY)
+        && keys.just_pressed(crate::controls::key(crate::controls::Action::Kick))
         && !menus.open
         && !menus.still
         && *mode == MoveMode::Walk

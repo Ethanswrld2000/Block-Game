@@ -26,6 +26,7 @@ impl Plugin for WorldPlugin {
             .init_resource::<World>()
             .init_resource::<WorldStats>()
             .init_resource::<PocketFloor>()
+            .init_resource::<AstralArea>()
             .add_systems(crate::menu::GamePostStartup, setup_generator)
             .add_systems(
                 crate::menu::GameUpdate,
@@ -73,9 +74,15 @@ pub struct Generator(pub Arc<WorldGen>);
 #[derive(Resource, Default, Clone)]
 pub struct PocketFloor(pub Arc<Vec<Arc<worldgen::Floor>>>);
 
+/// The astral area being visited (`game::astral`): chunks in the astral region
+/// (`worldgen::in_astral`) are built from it, and never saved.
+#[derive(Resource, Default, Clone)]
+pub struct AstralArea(pub Option<Arc<worldgen::Area>>);
+
+/// In the dungeon pocket or the astral region: built fresh, never saved.
 fn in_pocket(p: ChunkPos) -> bool {
     let o = p.origin();
-    worldgen::in_pocket(o.x, o.z)
+    worldgen::in_pocket(o.x, o.z) || worldgen::in_astral(o.x, o.z)
 }
 
 struct LoadedChunk {
@@ -260,8 +267,8 @@ impl World {
         self.chunks.get(&pos).is_some_and(|c| c.meshed_version != Some(c.version))
     }
 
-    /// Drop every loaded or loading chunk in the pocket, so they are built
-    /// again from the new floor. Returns the entities to despawn.
+    /// Drop every loaded or loading chunk in the pocket (and the astral region),
+    /// so they are built again from the new floor or area. Returns the entities to despawn.
     pub fn forget_pocket(&mut self) -> Vec<Entity> {
         let gone: Vec<ChunkPos> = self.chunks.keys().filter(|p| in_pocket(**p)).copied().collect();
         let mut out = Vec::new();
@@ -478,6 +485,7 @@ pub fn camera_chunk(cam: &Transform) -> ChunkPos {
     BlockPos::from_world(cam.translation.to_array()).chunk()
 }
 
+#[allow(clippy::too_many_arguments)]
 fn schedule_generation(
     mut world: ResMut<World>,
     generator: Res<Generator>,
@@ -485,6 +493,7 @@ fn schedule_generation(
     save: Res<SaveDir>,
     view: Res<ViewDistance>,
     pocket: Res<PocketFloor>,
+    astral: Res<AstralArea>,
     cam: Single<&Transform, With<FlyCamera>>,
 ) {
     let center = camera_chunk(&cam);
@@ -524,6 +533,12 @@ fn schedule_generation(
             continue;
         }
         let (g, reg, dir) = (generator.0.clone(), blocks.registry.clone(), save.clone());
+        let o = p.origin();
+        if worldgen::in_astral(o.x, o.z) {
+            let area = astral.0.clone();
+            world.gen_tasks.insert(p, pool.spawn(async move { g.generate_astral(p, area.as_deref()) }));
+            continue;
+        }
         if in_pocket(p) {
             let floors = pocket.0.clone();
             world.gen_tasks.insert(p, pool.spawn(async move { g.generate_pocket(p, &floors.iter().map(|f| &**f).collect::<Vec<_>>()) }));

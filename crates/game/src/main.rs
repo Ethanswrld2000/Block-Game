@@ -1,6 +1,7 @@
 //! Game client entry point. Each system lives in its own plugin.
 
 mod airship;
+mod astral;
 mod atmosphere;
 mod avatar;
 mod autoshot;
@@ -12,6 +13,7 @@ mod chunk_mesh;
 mod clock;
 mod clouds;
 mod combat;
+mod controls;
 mod creatures;
 mod farming;
 mod lightning;
@@ -49,6 +51,7 @@ mod encounter;
 mod save;
 mod settings;
 mod shrine;
+mod waystone;
 mod sky;
 mod sound;
 mod station;
@@ -72,7 +75,7 @@ fn main() {
             DefaultPlugins
                 .set(WindowPlugin {
                     primary_window: Some(Window {
-                        title: "Block Game".into(),
+                        title: "Legacy".into(),
                         ..default()
                     }),
                     ..default()
@@ -121,7 +124,8 @@ fn main() {
             inventory::InventoryPlugin,
         ))
         .add_plugins((creatures::CreaturesPlugin, places::PlacesPlugin, progress::ProgressPlugin, station::StationPlugin, airship::AirshipPlugin, settings::SettingsPlugin, sound::SoundPlugin, bench::BenchPlugin, npc::NpcPlugin, avatar::AvatarPlugin, combat::CombatPlugin, dungeon::DungeonPlugin))
-        .add_plugins((delve::DelvePlugin, cast::CastPlugin, lines::LinesPlugin, encounter::EncounterPlugin, cutscene::CutscenePlugin, story::StoryPlugin, map::MapPlugin, farming::FarmingPlugin, book::BookPlugin, journey::JourneyPlugin, guide::GuidePlugin, shrine::ShrinePlugin, pickups::PickupsPlugin))
+        .add_plugins(astral::AstralPlugin)
+        .add_plugins((delve::DelvePlugin, cast::CastPlugin, lines::LinesPlugin, encounter::EncounterPlugin, cutscene::CutscenePlugin, story::StoryPlugin, map::MapPlugin, farming::FarmingPlugin, book::BookPlugin, journey::JourneyPlugin, guide::GuidePlugin, shrine::ShrinePlugin, pickups::PickupsPlugin, waystone::WaystonePlugin))
         .run();
     menu::relaunch_to_title();
 }

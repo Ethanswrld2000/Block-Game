@@ -18,6 +18,7 @@
 //! stalactite-hung underside, open void past its coast, and more islands off
 //! in the distance.
 
+pub mod astral;
 mod biome;
 pub mod delve;
 mod dungeons;
@@ -29,11 +30,12 @@ mod structures;
 mod trees;
 mod util;
 
+pub use astral::{in_astral, Area, Isle, IsleKind, ASTRAL};
 pub use biome::{Biome, Biomes, Guaranteed, Region, TreeKind};
 pub use delve::{in_old_pocket, in_pocket, Delves, Floor, FloorPlan, RoomType, POCKET};
 pub use dungeons::{Aabb, Dungeon, Look, SpawnKind, SpawnPoint, Veil};
 pub use floating::{Land, MAIN_RADIUS};
-pub use landmarks::{AuntIsland, Castle, Forge, AUNT_RADIUS, SPORROW_RADIUS};
+pub use landmarks::{AuntIsland, Castle, Forge, Stones, AUNT_RADIUS, SPORROW_RADIUS, STONES_RADIUS};
 pub use structures::{Barrow, Hut, Village};
 
 use std::sync::Arc;
@@ -122,6 +124,9 @@ struct Ids {
     mushroom_cap: BlockId,
     redwood_log: BlockId,
     redwood_leaves: BlockId,
+    silverwood_log: BlockId,
+    silverwood_leaves: BlockId,
+    star_crystal: BlockId,
 }
 
 /// The world generator. Build once, share between threads with `Arc`.
@@ -177,6 +182,7 @@ struct Landmarks {
     forge: Option<landmarks::Forge>,
     castle: Option<landmarks::Castle>,
     aunt: Option<landmarks::AuntIsland>,
+    stones: Option<landmarks::Stones>,
 }
 
 impl WorldGen {
@@ -194,6 +200,9 @@ impl WorldGen {
             mushroom_cap: b("mushroom_cap")?,
             redwood_log: b("redwood_log")?,
             redwood_leaves: b("redwood_leaves")?,
+            silverwood_log: b("silverwood_log")?,
+            silverwood_leaves: b("silverwood_leaves")?,
+            star_crystal: b("star_crystal")?,
             dirt: b("dirt")?,
             water: b("water")?,
             coal: b("coal_ore")?,
@@ -246,6 +255,7 @@ impl WorldGen {
         // The story dungeons, with Sporrow and the castle placed by the Gate.
         wg.search_chain();
         wg.landmarks.aunt = wg.search_aunt_island();
+        wg.landmarks.stones = wg.search_stones();
         Ok(wg)
     }
 
@@ -712,6 +722,42 @@ mod tests {
     }
 
     #[test]
+    fn the_astral_region_is_clear_of_the_islands() {
+        let tiles = TileSheet::from_ron(include_str!("../../../assets/textures/blocks.ron")).unwrap();
+        let reg = BlockRegistry::from_ron(include_str!("../../../assets/data/blocks.ron"), &tiles).unwrap();
+        for seed in [1, 7, 42, 1234] {
+            let g = WorldGen::new(seed, &reg, include_str!("../../../assets/data/biomes.ron")).unwrap();
+            for (x, z) in [(-1, -1), (-1, 1), (1, -1), (1, 1), (0, 0), (0, 1), (1, 0)] {
+                let (px, pz) = (ASTRAL[0] + x * astral::ASTRAL_HALF, ASTRAL[2] + z * astral::ASTRAL_HALF);
+                assert_eq!(g.column(px, pz).land, Land::Void, "seed {seed}: astral ({px}, {pz}) on land");
+                assert!(!in_pocket(px, pz));
+            }
+        }
+    }
+
+    #[test]
+    fn you_land_on_solid_ground_in_the_astral_plane() {
+        let g = wg();
+        let theme = g.delves.theme_named("flooded_crypt").unwrap();
+        let area = Area::new(g.seed(), 2, 1, theme);
+        let at = |p: [f32; 3], dy: i32| {
+            let b = voxel::BlockPos::new(p[0].floor() as i32, p[1] as i32 + dy, p[2].floor() as i32);
+            let o = b.chunk().origin();
+            g.generate_astral(b.chunk(), Some(&area)).get((b.x - o.x) as usize, (b.y - o.y) as usize, (b.z - o.z) as usize)
+        };
+        for p in [area.entry(), area.exit()] {
+            assert!(!at(p, -1).is_air() && at(p, 0).is_air() && at(p, 1).is_air(), "{p:?}");
+        }
+        // A bridge leads off the start island.
+        let s = area.start();
+        let n = area.neighbours(s.cell)[0];
+        let mid = [(s.x + n.x) as f32 / 2.0 + 0.5, (astral::bridge_y(&s, &n, 0.5) + 1) as f32, (s.z + n.z) as f32 / 2.0 + 0.5];
+        assert!(!at(mid, -1).is_air(), "bridge deck at {mid:?}");
+        // Nothing when no area is open.
+        assert_eq!(g.generate_astral(voxel::BlockPos::new(ASTRAL[0], ASTRAL[1], ASTRAL[2]).chunk(), None).is_uniform(), Some(BlockId::AIR));
+    }
+
+    #[test]
     fn high_sky_and_the_void_are_air() {
         let g = wg();
         assert_eq!(g.generate(ChunkPos::new(0, 40, 0)).is_uniform(), Some(BlockId::AIR));
@@ -888,6 +934,46 @@ mod tests {
             }
             assert!(fungal > 150, "seed {seed}: only {fungal} fungal samples at {:?}", (z.x, z.z));
         }
+    }
+
+    #[test]
+    fn crystal_grove_on_every_main_island_with_its_trees_and_spires() {
+        let tiles = TileSheet::from_ron(include_str!("../../../assets/textures/blocks.ron")).unwrap();
+        let reg = BlockRegistry::from_ron(include_str!("../../../assets/data/blocks.ron"), &tiles).unwrap();
+        for seed in [1u64, 42, 777] {
+            let g = WorldGen::new(seed, &reg, include_str!("../../../assets/data/biomes.ron")).unwrap();
+            let z = g.zones().iter().find(|z| g.biomes.get(z.biome).name == "crystal_grove").expect("crystal zone");
+            let fungal = g.zones().iter().find(|z| g.biomes.get(z.biome).name == "fungal_growth").unwrap();
+            let apart = (((z.x - fungal.x).pow(2) + (z.z - fungal.z).pow(2)) as f32).sqrt();
+            assert!(apart > z.radius + fungal.radius, "seed {seed}: zones overlap");
+            let r = z.radius as i32;
+            let mut grove = 0;
+            for dz in (-r..=r).step_by(8) {
+                for dx in (-r..=r).step_by(8) {
+                    let c = g.column(z.x + dx, z.z + dz);
+                    if c.land == Land::Main && g.biomes.get(c.biome).name == "crystal_grove" {
+                        grove += 1;
+                    }
+                }
+            }
+            assert!(grove > 120, "seed {seed}: only {grove} grove samples at {:?}", (z.x, z.z));
+        }
+        // Its chunks hold silverwood and star crystal.
+        let g = WorldGen::new(1, &reg, include_str!("../../../assets/data/biomes.ron")).unwrap();
+        let z = g.zones().iter().find(|z| g.biomes.get(z.biome).name == "crystal_grove").unwrap();
+        let (wood, crystal) = (reg.expect("silverwood_log"), reg.expect("star_crystal"));
+        let (mut woods, mut crystals) = (0, 0);
+        for cz in -3..3 {
+            for cx in -3..3 {
+                let h = g.column(z.x + cx * 32, z.z + cz * 32).height;
+                for cy in [h.div_euclid(32), h.div_euclid(32) + 1] {
+                    let c = g.generate(ChunkPos::new(z.x.div_euclid(32) + cx, cy, z.z.div_euclid(32) + cz)).to_dense();
+                    woods += c.iter().filter(|b| **b == wood).count();
+                    crystals += c.iter().filter(|b| **b == crystal).count();
+                }
+            }
+        }
+        assert!(woods > 0 && crystals > 0, "silverwood {woods}, crystal {crystals}");
     }
 
     #[test]

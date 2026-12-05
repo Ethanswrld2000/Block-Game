@@ -8,8 +8,8 @@
 //! they say their moving-in line (bark `join_urn`) and live there: flag `RECRUITED`,
 //! a bedroll of their own by the urn, never more than `LEASH` blocks from it.
 //! `Residents` tells the urn's tree who lives there. Bram, the guide, is the
-//! exception: after the opening he walks with you until the guide is done
-//! (`guiding`), then heads for the ancestral urn like the rest.
+//! exception: after the opening he walks with you through day one, up to the
+//! Rotting Gate step (`guiding`), then heads for the ancestral urn like the rest.
 
 use std::collections::{BTreeMap, HashMap};
 
@@ -36,7 +36,9 @@ impl Plugin for HomesPlugin {
             .add_systems(crate::menu::GamePostStartup, load)
             .add_systems(
                 crate::menu::GameUpdate,
-                (join, leave, arrive, move_in, keep_home, residents, bedrolls).chain().after(super::talk::TalkSet),
+                (join, leave, arrive, move_in, keep_home, super::routine::plan, super::routine::chat, residents, bedrolls)
+                    .chain()
+                    .after(super::talk::TalkSet),
             )
             .add_systems(crate::menu::GameUpdate, save_now_and_then)
             .add_systems(Last, save_on_exit.run_if(crate::menu::in_game));
@@ -64,7 +66,7 @@ pub const GUIDE: &str = "bram";
 
 /// Whether an NPC keeps following you: only the guide, and only while the guide runs (pure).
 pub fn guiding(dialogue: &str, flags: &std::collections::BTreeSet<String>) -> bool {
-    dialogue == GUIDE && flags.contains(crate::guide::rules::ON) && !flags.contains(crate::guide::rules::DONE)
+    dialogue == GUIDE && crate::guide::rules::day_one(flags)
 }
 
 /// Flag on an NPC on its way to its urn (not moved in yet).
@@ -93,7 +95,7 @@ pub enum Join {
     Leave { urn_down: bool },
 }
 
-fn flat(a: Vec3, b: Vec3) -> f32 {
+pub(super) fn flat(a: Vec3, b: Vec3) -> f32 {
     Vec2::new(a.x - b.x, a.z - b.z).length()
 }
 
@@ -146,7 +148,7 @@ pub fn bedroll_spot(urn: Vec3, kind: usize) -> (Vec3, f32) {
 }
 
 /// The urns set down in the world: name -> where.
-fn urns_down(book: &Option<Res<UrnBook>>, stations: &Query<&Station>) -> HashMap<String, Vec3> {
+pub(super) fn urns_down(book: &Option<Res<UrnBook>>, stations: &Query<&Station>) -> HashMap<String, Vec3> {
     let Some(book) = book else { return HashMap::new() };
     stations.iter().filter(|s| s.kind == StationKind::Urn).filter_map(|s| Some((book.0.urns.get(s.urn)?.name.clone(), s.pos))).collect()
 }
@@ -509,6 +511,7 @@ mod tests {
         let flags = |f: &[&str]| f.iter().map(|s| s.to_string()).collect::<std::collections::BTreeSet<_>>();
         assert!(guiding("bram", &flags(&[ON])));
         assert!(!guiding("bram", &flags(&[ON, DONE])), "settles once the guide is done");
+        assert!(!guiding("bram", &flags(&[ON, "guide:gate"])), "settles after day one, while the house steps go on");
         assert!(!guiding("bram", &flags(&[])), "not before the opening");
         assert!(!guiding("messler", &flags(&[ON])), "only the guide");
     }

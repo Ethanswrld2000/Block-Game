@@ -2,6 +2,7 @@
 //! and always on, so their cool night glow uses a few of Bevy's point lights
 //! instead: a small pool moved to the nearest patches of glowcaps every half
 //! second, brightening with the glowcaps themselves (`sky::night_glow`).
+//! Crystal Grove crystals share the pool with a violet light.
 
 use bevy::prelude::*;
 use voxel::BlockPos;
@@ -30,6 +31,9 @@ const EVERY: f32 = 0.5;
 const LUMENS: f32 = 9_000.0;
 const RANGE: f32 = 5.0;
 const COLOR: Color = Color::srgb(0.35, 0.85, 0.95);
+/// Glowing blocks and the colour of their light.
+const GLOWING: [(&str, Color); 3] =
+    [("glowcap", COLOR), ("star_crystal", Color::srgb(0.7, 0.55, 1.0)), ("crystal_shard", Color::srgb(0.7, 0.55, 1.0))];
 
 #[derive(Component)]
 struct GlowcapLight;
@@ -64,7 +68,7 @@ fn pick(mut spots: Vec<Vec3>, from: Vec3, n: usize, spread: f32) -> Vec<Vec3> {
 fn place_lights(
     time: Res<Time>,
     mut wait: Local<f32>,
-    mut lit: Local<Vec<Vec3>>,
+    mut lit: Local<Vec<(Vec3, Color)>>,
     cam: Single<&Transform, With<FlyCamera>>,
     world: Res<World>,
     blocks: Res<Blocks>,
@@ -78,21 +82,32 @@ fn place_lights(
     } else if *wait <= 0.0 {
         *wait = EVERY;
         lit.clear();
-        if let Some(cap) = blocks.registry.id("glowcap") {
-            let c = BlockPos::from_world(cam.translation.to_array());
+        let c = BlockPos::from_world(cam.translation.to_array());
+        let mut spots = Vec::new();
+        let mut colors = Vec::new();
+        for (name, color) in GLOWING {
+            let Some(id) = blocks.registry.id(name) else { continue };
             let found = world.find_blocks(
                 BlockPos::new(c.x - SEARCH, c.y - SEARCH_Y, c.z - SEARCH),
                 BlockPos::new(c.x + SEARCH, c.y + SEARCH_Y, c.z + SEARCH),
-                cap,
+                id,
             );
-            let spots = found.into_iter().map(|p| Vec3::new(p.x as f32 + 0.5, p.y as f32 + 0.6, p.z as f32 + 0.5)).collect();
-            *lit = pick(spots, cam.translation, LIGHTS, SPREAD);
+            for p in found {
+                let at = Vec3::new(p.x as f32 + 0.5, p.y as f32 + 0.6, p.z as f32 + 0.5);
+                spots.push(at);
+                colors.push((at, color));
+            }
         }
+        *lit = pick(spots, cam.translation, LIGHTS, SPREAD)
+            .into_iter()
+            .map(|at| colors.iter().find(|(p, _)| *p == at).map_or((at, COLOR), |&(p, c)| (p, c)))
+            .collect();
     }
     for (i, (mut tf, mut light, mut vis)) in lights.iter_mut().enumerate() {
         let want = match lit.get(i) {
-            Some(at) => {
-                tf.translation = *at;
+            Some(&(at, color)) => {
+                tf.translation = at;
+                light.color = color;
                 light.intensity = LUMENS * strength;
                 Visibility::Inherited
             }

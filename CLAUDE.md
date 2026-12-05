@@ -1,4 +1,4 @@
-# Block Game
+# Legacy (repo: block-game)
 
 An original voxel survival game in Rust on Bevy 0.20. Starting area: the Great Swamp.
 The full research and phase plan lives in the Claude Doc "Block Game: Research and Build Plan".
@@ -102,8 +102,10 @@ This is not a Minecraft clone: original names, art, creatures and systems only.
   kills, crafting, `places` finds and the first sky island; K opens the tree on the inventory's Abilities tab (`progress::ui`);
   saved to `progress.ron`), `player::Body.levitate/feather`, `game::sound` (placeholder oggs from
   `tools/gen_placeholder_sounds.py`, material sounds in `assets/data/sounds.ron`, loops follow
-  weather/levitation; no night loop, Ethan asked for it removed), `game::settings` (Esc pause menu, `saves/settings.ron` shared by all
-  worlds: view distance, mouse, FOV, volume, ambience, clouds on/off, debug overlay),
+  weather/levitation; no night loop, Ethan asked for it removed), `game::settings` (Esc pause menu or the title screen's Settings, `saves/settings.ron` shared by all
+  worlds; tabs Graphics (preset Low/Medium/High/Ultra, view distance, FOV, anti-aliasing off/FXAA/MSAA 4x/SMAA, shadows,
+  bloom, clouds), Sound, Controls (mouse speed, rebindable keys: gameplay code asks `controls::key(Action::..)`, never a
+  fixed `KeyCode`, for those actions), Game (°F/°C, debug overlay)),
   `game::bench` (`BLOCKGAME_BENCH=60` flies a fixed route with vsync off and logs frame times;
   `BLOCKGAME_NO_CLOUDS=1`, `BLOCKGAME_VSYNC=1`).
 - Creature skins: `creatures.ron` kinds name `skin: "x"` (or `skins: [...]`, one picked per
@@ -127,7 +129,7 @@ This is not a Minecraft clone: original names, art, creatures and systems only.
   framed window (the 20x10 grid, plus a side panel with Crafting / Clothes / Chest tabs), item tooltips by the cursor, crafting list sorted makeable-first and scrolled with
   the wheel; hotbar shows block pictures. Clouds went back to blocky meshes, now three layers
   (`clouds::LAYERS`: low rain deck y 200, middle y 236, high wisps y 300) whose cover follows
-  `Conditions.clouds`. `BLOCKGAME_PAUSE=1` (or `=settings`) opens the pause menu for screenshots.
+  `Conditions.clouds`. `BLOCKGAME_PAUSE=1` (or `=settings[:graphics|sound|controls|game]`) opens the pause menu for screenshots; `BLOCKGAME_MENU=settings[:tab]` opens it over the title screen.
 - Item sprites: done. `game::item_art` (`ItemArt`: every item's sprite from the three sheets in
   `assets/textures/icons/`, picked by kind: Tool -> weapons, Block -> blocks, else items; 20 px per
   cell; `image(id)` for UI, `model(id)` extrudes opaque pixels into a mesh once the PNGs load).
@@ -233,7 +235,7 @@ This is not a Minecraft clone: original names, art, creatures and systems only.
   from the upper right, pick comes straight down). A swing is keyframed poses (wind up, strike, bounce, rest);
   mining lands one blow per swing at `Swing::contact` (`interact::Blow`, which plays the dig knock), each worth
   `period / break seconds`, so cracks and sound line up with the moment the tool meets the block.
-- Title screen: `game::menu` (Continue the last-played world, New world with a name and a seed
+- Title screen: `game::menu` (the game is called Legacy: window title and menu; Settings opens the settings panel; Continue the last-played world, New world with a name and a seed
   (numbers as is, words hashed, blank = random), Load world, Quit). Each world is `saves/<folder>/` with
   `world.ron` (name, seed, created, last_played; `save::list_worlds`/`create_world`); `world::WorldSeed`
   replaces the fixed `SEED` (kept for folders without a seed). Nothing of the game runs before a world
@@ -340,7 +342,7 @@ This is not a Minecraft clone: original names, art, creatures and systems only.
 - Dungeons (combat plan steps 4-6, Claude Doc "Block Game: Combat and Dungeon Plan"): one system. Entrances on the island
   are `worldgen::dungeons` (pure): one per 1024-block cell (chance 0.7, 700+ blocks from spawn; theme by hash, 1-4 floors,
   more the further out) plus the five story dungeons placed once per world in order (`search_chain`): 1 the Rotting Gate
-  (arch, rotting bog, 2 floors), 2-4 gatehouses spaced along the way from the Gate to the castle (flooded crypt 3,
+  (arch, rotting bog, 1 floor: kept simple, Messler is freed in its boss room), 2-4 gatehouses spaced along the way from the Gate to the castle (flooded crypt 3,
   root-choked hall 3, collapsed mine 4), 5 the vault in the castle court (frozen vault, 4). `Dungeon` has `id`, `name`,
   `theme`, `floors`, `chain`, `look` (Gatehouse/Arch/Vault), `door` (`inside(p)`), `outside`, `guide`, `veil`, `bounds`;
   `WorldGen::{dungeons_in, dungeon(id), chain_dungeon(n), rotting_gate()}`. Spirit ward: `WorldGen::warded` covers
@@ -534,6 +536,12 @@ This is not a Minecraft clone: original names, art, creatures and systems only.
   `air` biome (`open_sky`) in `biome_at`. `guaranteed: Some((radius, near, far))` places a biome once per world on the
   main island (`WorldGen::zones`, logged at startup), never by climate: `fungal_growth` (giant mushrooms,
   `TreeKind::Mushroom`), 350-1100 blocks from spawn, radius 170.
+- Crystal Grove (`crystal_grove` in biomes.ron, guaranteed once on the main island 450-1300 blocks from spawn, radius 150):
+  `glimmer_moss` ground, silverwood trees (`TreeKind::Silverwood`: white trunk bent two thirds up, teal dome with
+  weeping strands; `silverwood_log`/`_leaves`, lying `_x`/`_z`), crystal spires (`star_crystal`; the biome's `bushes`
+  draw spires for silverwood, `trees::crystal_spire`), `moonpetal` and `crystal_shard` plants. Star crystal, shards and
+  moonpetals glow: voxel material uniform 107 `z..=w` is their tile range (keep those three tiles next to each other),
+  faint by day (`MAGIC_DAY_GLOW`), full at night; `glowcaps` lights crystals violet at night.
 - Biome round 2: titles are plain names (Swamp, Oak Forest, Meadow, Desert, Pine Forest, Beach, Rocky Highlands,
   Snowy Mountains, Ocean, Sky Islands, Redwood Forest, Mushroom Forest, Open Sky); internal names unchanged. Biomes no
   longer change felt temperature: `weather::BASE_TEMPERATURE` (0.3 = 9 °C) everywhere, plus season, height, sun, weather
@@ -647,7 +655,12 @@ This is not a Minecraft clone: original names, art, creatures and systems only.
   step `Stand(mark, target)` puts you on the ground at a mark; while the camera is away from your eyes your body shows
   facing the target and the first-person arms hide (`cutscene::Playing::staged`). `G_maptable` stands you across the
   table from Bram, films over your shoulder, then orbits the two of you once.
-  A proper home = a closed room with a door in its walls and a torch (any light) inside
+  Main quest after day one (same guide.ron; Bram stops walking with you once the `gate` step is done,
+  `guide::rules::day_one`): free Messler in the Rotting Gate, back to camp where `M_maptable` has Messler tell you
+  to build a house (at least 5 by 5 inside and 3 high, a door, a torch; materials "for later"), the carpentry bench,
+  a wooden door, a torch, then `house` (`Goal::Home`). The journal shows only the step under way ("Main quest: ...",
+  step n of N), then the clues; finished steps aren't listed.
+  A proper home = a closed room at least `guide::rules::HOME_MIN` (5 x 3 high x 5) inside, with a door in its walls and a torch (any light) inside
   (`guide::home_missing`; C01b, Bram explaining it, is unused for now). Doors come from the carpentry bench (6 planks +
   2 sticks) and door frame.
 - Early game (Ethan's flow): no house before the Carpentry Urn (Rotting Gate depth 1). Logs, standing or felled, drop
@@ -711,7 +724,8 @@ This is not a Minecraft clone: original names, art, creatures and systems only.
   show), by day only. `game::lightning`: each strike (`Conditions.strikes`, distance `strike_far`, also used by the thunder)
   draws a forked bolt (`bolt_shape`, pure) from the low cloud deck to the ground, mostly ahead of you, as camera-facing
   additive ribbons that glow with the flash. Screenshots: `BLOCKGAME_RAINBOW=1`, `BLOCKGAME_BOLT=0.3` (holds a bolt that far off).
-- Weather dial: `game::weather_dial` (UI shader `assets/shaders/weather_dial.wesl`) at the top middle. Inner sky disc turns with
+- Weather dial: `game::weather_dial` (UI shader `assets/shaders/weather_dial.wesl`) at the top middle, hung upside down and half off
+  the top of the screen (the shader lays it out turned half round, pictures kept upright), so the pointer (now) shows at the bottom. Inner sky disc turns with
   the time of day (top = now, clockwise = later: sun at noon, moon with its phase at midnight, stars at night); the ring is a
   one-day forecast (`weather_dial::forecast`, worked out like `change_weather`), each weather's colour, pattern and picture
   from its numbers (`look`). Storm warning: `WARN_SECONDS` (60) before a `severe` weather (lightning, wind >= 12, chill <= -10,
@@ -769,6 +783,11 @@ This is not a Minecraft clone: original names, art, creatures and systems only.
   turns up 30-45 blocks away and walks over (put there after 60 s if stuck); within `homes::LINK` (10) blocks, and once its
   npcs.ron `home_after` step is done (Bram: `map_table`), it says `join_urn` and moves in (flag `recruited`): its own bedroll by
   the urn, never more than `homes::LEASH` (15) blocks away. The urn's tree says who lives there (`homes::Residents`).
+- Camp routines: `npc::routine`. Residents sleep from 21:30 to 6:00 (staggered a quarter hour per kind, `routine::asleep_at`):
+  they walk to their bedroll and lie on their back, eyes shut (`Npc.asleep`, `body::Rig.sleep`; four-legged bodies just shut
+  their eyes). By day each picks a chore every 20-45 s (`Npc.chore`): tend a station near its urn (stands at it, `Think`), sit by
+  a campfire (`Sit`) or stroll. Barks in lines.ron: `camp_chat` (now and then when you're within 6 blocks, at most one per 90 s)
+  and `goodnight` (turning in near you). Bram while guiding isn't a resident, so it doesn't touch him.
 - Bram's map: guide steps after the rough axe: bring Bram 6 raw wood, then 6 plant fiber (`Goal::Give`: stand by him with it),
   then the ancestral urn's `map_table` step (`StationKind::MapTable`). The map is a real sheet on the table (`map::table`: the
   island picture is its texture, with the X's, waypoints and you drawn in). Right click the table (`map::OpenIslandMap`) and the
@@ -784,6 +803,26 @@ This is not a Minecraft clone: original names, art, creatures and systems only.
   gale is rough, not fast, and a turning wind never sweeps the pattern. Wakes: `game::wakes` (`Wakes`, pure) drops a ring every
   0.35 blocks you move in water (a splash going in, a small one treading), the last 24 go to the translucent material's
   `wakes` uniform (108) and `wake_slope` draws them as spreading rings. Reflections/glints unchanged.
+- Waystones: `game::waystone`. Block/item `waystone` (glowing stone, tiles `waystone`, `waystone_top`), made in pairs at the
+  iron anvil (2 raw iron + 1 deepstone shard). Each one set down is remembered with the island it stands on
+  (`waystone::island_name`: Main / Outer / Sky / Aunt's island), saved to `waystones.ron`; breaking it removes it. Right click
+  one (`UseWaystone` from `interact`): a list of the other stones, nearest first, with island, distance and direction;
+  click one and you come out on top of it (waits for the ground to load). Esc or Close shuts the list.
+- Astral plane: one Brindlespheimer, at his mossy stones (`worldgen::landmarks::Stones`, `WorldGen::brindle_stones`, place
+  `stones` in `cutscene::Places`; `cast::keep_brindlespheimer`), unsure why he's there. His reply `act: Vision` opens the vision
+  (`astral::vision`, drawn like an urn tree on the same `UrnVoid` dark, violet): places from `assets/data/astral.ron` in story
+  order (one opens when the story dungeon before it is cleared). Going casts the spirit form (`Spirit::cast_into`) and warps;
+  your body waits at the stones (`Below.home`: runs, astral visits and a fallen spirit come back there). A `Dungeon` place is
+  the dungeon's run as before (the Rotting Gate). An `Islands` place (the Flooded Crypt, where the court hides Liora) is a
+  realm of its own: `worldgen::astral` (pure) lays out floating islands on a jittered 72-block grid round a start island in
+  the `ASTRAL` region (x -7000, z 7000, y 760; nothing else generates there; chunks built from `world::AstralArea`, never
+  saved, warded), every island bridged towards the start plus extra bridges, dressed in the dungeon's theme, fresh every
+  visit. `astral` runs a visit: waves of the theme's foes from the islands round you, faster, bigger, tougher and more elite
+  the longer you stay (`astral::rules::pressure`); rare boss islands (`BOSS_CHANCE`, one sure at ring `SURE_RING`) wake the
+  theme's boss when you step on; the first one down clears the place (`Delve::clear`, story `Dungeon(n)`), drops its urn and
+  frees the prisoner chained at the far side (C08 as before). The circle of lights on the start island, falling off, or the
+  spirit falling takes you back. Look: violet starry sunless sky and haze (`sky::ASTRAL_*`), drifting motes, no rain.
+  Story dungeons 3-5 aren't in the vision yet. Screenshots: `BLOCKGAME_VISION=1`, `BLOCKGAME_ASTRAL=2` (`=2:boss`).
 - Next: see `docs/GAMEPLAY_LOOP.md`.
 
 ## Testing without a screen

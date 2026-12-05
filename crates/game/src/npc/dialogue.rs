@@ -86,6 +86,8 @@ pub enum Act {
     Wander,
     /// Cast the spirit spell on you (the guides at dungeon gates).
     Spirit,
+    /// Brindlespheimer's vision of the astral plane: the menu of places to go (`game::astral`).
+    Vision,
 }
 
 #[derive(Deserialize, Clone, Debug)]
@@ -252,7 +254,7 @@ impl Tree {
             Some(Act::Stay | Act::Wander) => {
                 flags.remove(FOLLOWING);
             }
-            Some(Act::Spirit) | None => {}
+            Some(Act::Spirit | Act::Vision) | None => {}
         }
         let next = if c.end { None } else { c.goto.clone() };
         Outcome { next, act: c.act, service: c.service.clone() }

@@ -335,7 +335,7 @@ mod tests {
         assert_eq!(d.themes.len(), 5);
         assert_eq!(d.chain.len(), 5);
         assert_eq!(d.chain[0].theme, "rotting_bog");
-        assert_eq!(d.chain[0].floors, 2, "the Rotting Gate is short");
+        assert_eq!(d.chain[0].floors, 1, "the Rotting Gate is one floor");
         assert_eq!(d.chain[4].theme, "frozen_vault");
     }
 

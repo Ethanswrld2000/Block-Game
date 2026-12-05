@@ -207,6 +207,9 @@ pub(crate) fn place(wg: &WorldGen, pos: ChunkPos, dense: &mut [BlockId]) {
     if let Some(f) = wg.gilm_forge().filter(|f| near(&f.bounds)) {
         crate::landmarks::draw_forge(wg, &mut canvas, f);
     }
+    if let Some(s) = wg.brindle_stones().filter(|s| near(&s.bounds)) {
+        crate::landmarks::draw_stones(wg, &mut canvas, s);
+    }
     if let Some(k) = wg.castle().filter(|k| near(&k.bounds)) {
         crate::landmarks::draw_castle(wg, &mut canvas, k);
     }

@@ -89,7 +89,7 @@
         ),
     ],
     chain: [
-        (theme: "rotting_bog", floors: 2, name: "The Rotting Gate"),
+        (theme: "rotting_bog", floors: 1, name: "The Rotting Gate"),
         (theme: "flooded_crypt", floors: 3, name: "The Flooded Crypt"),
         (theme: "root_choked_hall", floors: 3, name: "The Root-choked Hall"),
         (theme: "collapsed_mine", floors: 4, name: "The Collapsed Mine"),

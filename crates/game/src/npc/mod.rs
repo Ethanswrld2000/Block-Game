@@ -9,6 +9,7 @@
 //! - `talk`: conversations (black bars, paused game time, camera, replies).
 //!
 //! - `homes`: NPCs and their urns (leaving once met, turning up by the urn, moving in).
+//! - `routine`: residents' days at camp (chores, sleeping at night, remarks).
 //!
 //! This file: the `Npc` state (gameplay only, nothing about rendering, so a
 //! server could run it later), walking with orders (stay, wander, leave),
@@ -24,6 +25,7 @@ pub mod handover;
 pub mod homes;
 pub mod motion;
 pub mod people;
+pub mod routine;
 pub mod talk;
 pub mod voice;
 
@@ -132,6 +134,10 @@ pub struct Npc {
     /// A cutscene's direction (`game::cutscene`): walk here, then face that way.
     pub cue: Option<Vec3>,
     pub face: Option<Vec3>,
+    /// A resident's chore at camp (`routine`): where to go and what to do there.
+    pub chore: Option<routine::Chore>,
+    /// Lying asleep on its bedroll (`body` lays it down and shuts its eyes).
+    pub asleep: bool,
 }
 
 impl Npc {
@@ -156,6 +162,8 @@ impl Npc {
             post: None,
             cue: None,
             face: None,
+            chore: None,
+            asleep: false,
         }
     }
 }
@@ -255,6 +263,7 @@ fn think(time: Res<Time>, player: Res<Player>, book: Res<NpcBook>, mut dice: Res
         to_player.y = 0.0;
         let dist = to_player.length();
         npc.want = Vec3::ZERO;
+        npc.asleep = false;
         // A cutscene directs it: walk to the mark, then face where it's told.
         if let Some(c) = npc.cue {
             let d = Vec3::new(c.x - pos.x, 0.0, c.z - pos.z);
@@ -299,6 +308,18 @@ fn think(time: Res<Time>, player: Res<Player>, book: Res<NpcBook>, mut dice: Res
                 // Away from you, at a brisk walk.
                 let away = if dist > 0.1 { -to_player / dist } else { Vec3::new(-npc.yaw.sin(), 0.0, -npc.yaw.cos()) };
                 npc.want = away * walk * 1.3;
+            }
+            Order::Wander { .. } if npc.chore.is_some() => {
+                let Some(ch) = npc.chore else { continue };
+                // A chore at camp: walk there (slowing at the end), then face it.
+                let d = Vec3::new(ch.at.x - pos.x, 0.0, ch.at.z - pos.z);
+                if d.length() > routine::THERE {
+                    npc.want = d.normalize() * (walk * 0.75).min(d.length() * 3.0);
+                } else {
+                    npc.yaw = ch.yaw;
+                    npc.asleep = ch.task == routine::Task::Sleep;
+                    continue;
+                }
             }
             Order::Wander { home } => {
                 npc.rest -= dt;

@@ -374,6 +374,9 @@ fn refresh_places(
         if let Some(s) = g.0.sporrow() {
             m.insert("sporrow".into(), v(s.center));
         }
+        if let Some(s) = g.0.brindle_stones() {
+            m.insert("stones".into(), Vec3::from_array(s.stand));
+        }
         if let Some(k) = g.0.castle() {
             m.insert("castle".into(), v(k.center));
         }

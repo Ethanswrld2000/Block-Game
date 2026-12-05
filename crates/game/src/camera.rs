@@ -59,7 +59,7 @@ pub struct View {
 pub const THIRD_PERSON_BACK: f32 = 4.0;
 
 fn toggle_view(keys: Res<ButtonInput<KeyCode>>, menus: Res<Menus>, mut view: ResMut<View>) {
-    if keys.just_pressed(KeyCode::KeyP) && !menus.open {
+    if keys.just_pressed(crate::controls::key(crate::controls::Action::ThirdPerson)) && !menus.open {
         view.third = !view.third;
         view.back = 0.0;
     }
@@ -204,11 +204,11 @@ pub fn fly(
         let forward = tf.forward().as_vec3();
         let right = tf.right().as_vec3();
         let mut dir = Vec3::ZERO;
-        if keys.pressed(KeyCode::KeyW) { dir += forward; }
-        if keys.pressed(KeyCode::KeyS) { dir -= forward; }
-        if keys.pressed(KeyCode::KeyD) { dir += right; }
-        if keys.pressed(KeyCode::KeyA) { dir -= right; }
-        if keys.pressed(KeyCode::Space) { dir += Vec3::Y; }
+        if keys.pressed(crate::controls::key(crate::controls::Action::Forward)) { dir += forward; }
+        if keys.pressed(crate::controls::key(crate::controls::Action::Back)) { dir -= forward; }
+        if keys.pressed(crate::controls::key(crate::controls::Action::Right)) { dir += right; }
+        if keys.pressed(crate::controls::key(crate::controls::Action::Left)) { dir -= right; }
+        if keys.pressed(crate::controls::key(crate::controls::Action::Jump)) { dir += Vec3::Y; }
         if keys.pressed(KeyCode::ShiftLeft) { dir -= Vec3::Y; }
         let mut speed = cam.speed;
         if keys.pressed(KeyCode::ControlLeft) || keys.pressed(KeyCode::SuperLeft) {

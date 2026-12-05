@@ -54,6 +54,23 @@ struct VoidParams {
     centre: Vec4,
 }
 
+impl UrnVoid {
+    /// Set the dark's look from elsewhere (Brindlespheimer's vision, `astral::vision`):
+    /// its clock, how far open (0..1), pixel size, glow colour, how much the world is
+    /// dimmed, and the point (0..1 of the screen) and radius (px) it opens from.
+    pub fn set(&mut self, clock: f32, open: f32, px: f32, glow: LinearRgba, dim: f32, centre: Vec2, radius: f32) {
+        self.params = VoidParams {
+            look: Vec4::new(clock, open, px, 0.0),
+            tint: Vec4::new(glow.red, glow.green, glow.blue, dim),
+            centre: Vec4::new(centre.x, centre.y, radius, 0.0),
+        };
+    }
+
+    pub fn closed() -> Self {
+        UrnVoid { params: VoidParams::default() }
+    }
+}
+
 impl UiMaterial for UrnVoid {
     fn fragment_shader() -> ShaderRef {
         "shaders/urn_void.wesl".into()
@@ -192,10 +209,10 @@ pub(super) fn tree_keys(
     if tree.open.is_none() {
         return;
     }
-    if keys.just_pressed(KeyCode::Escape) || keys.just_pressed(KeyCode::Tab) {
+    if keys.just_pressed(KeyCode::Escape) || keys.just_pressed(crate::controls::key(crate::controls::Action::Inventory)) {
         // Used up here, so the pause menu or the inventory don't open too.
         keys.clear_just_pressed(KeyCode::Escape);
-        keys.clear_just_pressed(KeyCode::Tab);
+        keys.clear_just_pressed(crate::controls::key(crate::controls::Action::Inventory));
         tree.open = None;
         tree.at = None;
         tree.dirty = true;

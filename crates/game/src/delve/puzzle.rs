@@ -71,6 +71,20 @@ pub fn shove(from: [i32; 3], dir: (i32, i32), free: impl Fn([i32; 3]) -> bool) -
     free(to).then_some(to)
 }
 
+/// The lever (index) within reach that `look` points most squarely at (pure).
+pub fn aimed_lever(levers: &[[i32; 3]], eye: Vec3, look: Vec3) -> Option<usize> {
+    levers
+        .iter()
+        .enumerate()
+        .filter_map(|(i, l)| {
+            let at = Vec3::new(l[0] as f32 + 0.5, l[1] as f32 + 0.6, l[2] as f32 + 0.5);
+            let dot = (at - eye).normalize_or_zero().dot(look);
+            (at.distance(eye) < REACH + 1.0 && dot > 0.85).then_some((i, dot))
+        })
+        .max_by(|a, b| a.1.total_cmp(&b.1))
+        .map(|(i, _)| i)
+}
+
 #[derive(Component)]
 struct LampLook(bool);
 
@@ -262,12 +276,8 @@ fn levers(
     }
     let eye = cam.translation;
     let look = cam.forward().as_vec3();
-    let Some(i) = p.levers.iter().position(|l| {
-        let at = Vec3::new(l[0] as f32 + 0.5, l[1] as f32 + 0.6, l[2] as f32 + 0.5);
-        at.distance(eye) < REACH + 1.0 && (at - eye).normalize_or_zero().dot(look) > 0.85
-    }) else {
-        return;
-    };
+    // The lever you look most squarely at (levers stand side by side).
+    let Some(i) = aimed_lever(&p.levers, eye, look) else { return };
     sound.write(PlaySound::new("dig_hard").speed(1.3).gain(0.7));
     match p.kind {
         PuzzleKind::Levers => {
@@ -314,6 +324,17 @@ mod tests {
     fn puzzle(kind: PuzzleKind) -> Puzzle {
         let gate = worldgen::Aabb { min: [0, 0, 0], max: [0, 1, 0] };
         Puzzle { room: 0, kind, plates: vec![[1, 0, 1], [3, 0, 1]], stones: vec![[1, 0, 3]], levers: vec![[0, 0, 5]; 3], flips: vec![0b011, 0b110, 0b100], start: 0b001, lamps: vec![[0, 3, 0]; 3], gate, vault: gate, open_for: 3.0 }
+    }
+
+    #[test]
+    fn the_lever_looked_at_is_the_one_pulled() {
+        let levers = [[0, 0, 0], [1, 0, 0], [2, 0, 0]];
+        let eye = Vec3::new(1.5, 1.6, 2.5);
+        for (i, l) in levers.iter().enumerate() {
+            let look = (Vec3::new(l[0] as f32 + 0.5, 0.6, 0.5) - eye).normalize();
+            assert_eq!(aimed_lever(&levers, eye, look), Some(i));
+        }
+        assert_eq!(aimed_lever(&levers, eye, Vec3::Z), None, "looking away");
     }
 
     #[test]

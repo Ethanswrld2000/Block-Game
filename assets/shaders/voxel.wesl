@@ -28,8 +28,10 @@ import bevy_pbr::render::{
 // xy: wind direction (x, z); z: how hard (see voxel_vertex.wesl).
 @group(constants::MATERIAL_BIND_GROUP) @binding(103) var<uniform> wind: vec4<f32>;
 @group(constants::MATERIAL_BIND_GROUP) @binding(104) var<uniform> atmos: Atmos;
-// x: the glowcap's texture layer; y: how bright it glows (0 by day, 1 at night).
+// x: the glowcap's texture layer; y: how bright it glows (0 by day, 1 at night);
+// z..=w: the Crystal Grove's glowing layers (crystals, moonpetals), faintly lit by day too.
 @group(constants::MATERIAL_BIND_GROUP) @binding(107) var<uniform> plant_glow: vec4<f32>;
+const MAGIC_DAY_GLOW: f32 = 0.12;
 // Per tile index (four per vector): bits 0-9 first extra version, 10-13 how
 // many versions with the base, bit 14 turn (`voxel::tiles::pack_variant`).
 @group(constants::MATERIAL_BIND_GROUP) @binding(106) var<uniform> variants: array<vec4<u32>, 64>;
@@ -318,6 +320,10 @@ fn fragment(in: VertexOutput, @builtin(front_facing) is_front: bool) -> Fragment
     var glow = vec3<f32>(0.0);
     if plant_glow.y > 0.0 && plant_glow.x >= 0.0 && layer == u32(plant_glow.x) {
         glow = rgb * 3.0 * plant_glow.y * texel.a;
+    }
+    // Crystal Grove crystals and moonpetals: a faint glow by day, bright at night.
+    if plant_glow.z >= 0.0 && layer >= u32(plant_glow.z) && layer <= u32(plant_glow.w) {
+        glow = rgb * 2.4 * max(plant_glow.y, MAGIC_DAY_GLOW) * texel.a;
     }
     let water = is_water_top(in.world_position.xyz, in.world_normal, texel.a);
     var wave_n = vec3<f32>(0.0, 1.0, 0.0);

@@ -4,7 +4,7 @@
 // humidity, both -1..1) is nearest, among biomes whose elevation band contains
 // the column's height above sea level. Order does not matter.
 //   surface / subsurface / underwater: block names from blocks.ron
-//   trees: swamp, oak, pine, redwood, mushroom or none;  tree_chance: per column, 0..1 (at most 0.05)
+//   trees: swamp, oak, pine, redwood, mushroom, silverwood or none;  tree_chance: per column, 0..1 (at most 0.05)
 //   bushes: optional, chance per column (at most 0.05) of a leafy bush made of the trees' leaves
 //   fog: RGB 0..1, the colour the sky and fog lean towards here
 //   haze: optional, default 1; how far you can see (0.5 = half as far)
@@ -101,6 +101,14 @@
         surface: "spore_soil", subsurface: "dirt", underwater: "mud",
         trees: mushroom, tree_chance: 0.014, bushes: 0.01, fog: (0.56, 0.47, 0.6), haze: 0.6,
         plants: [(block: "brown_mushroom", chance: 0.22), (block: "glowcap", chance: 0.1), (block: "fern", chance: 0.12), (block: "shrub", chance: 0.04)],
+    ),
+    (
+        name: "crystal_grove", title: "Crystal Grove",
+        temperature: 0.0, humidity: 0.2, min_height: 1, max_height: 80,
+        guaranteed: Some((radius: 150.0, near: 450.0, far: 1300.0)),
+        surface: "glimmer_moss", subsurface: "dirt", underwater: "clay",
+        trees: silverwood, tree_chance: 0.012, bushes: 0.008, fog: (0.62, 0.56, 0.8), haze: 0.75,
+        plants: [(block: "moonpetal", chance: 0.14), (block: "crystal_shard", chance: 0.05), (block: "tall_grass", chance: 0.12), (block: "fern", chance: 0.06)],
     ),
     (
         name: "open_sky", title: "Open Sky", region: air,

@@ -109,6 +109,20 @@ pub fn blade_angle(t: f32, phase: f32) -> f32 {
     BLADE_SWING * (std::f32::consts::TAU * cycle(t, BLADE_CYCLE, phase)).sin()
 }
 
+/// Where the blade's head is at angle `a` (pure): out along `dir` from straight
+/// below the pivot. The model is turned by `blade_turn`, so what you see is
+/// what hits.
+pub fn blade_head(pivot: Vec3, dir: Vec3, len: f32, a: f32) -> Vec3 {
+    pivot + dir * a.sin() * len - Vec3::Y * a.cos() * len
+}
+
+/// The blade arm's turn at angle `a` (pure): carries straight down (-Y) to the
+/// head's direction in `blade_head`.
+pub fn blade_turn(dir: Vec3, a: f32) -> Quat {
+    let axis = Vec3::new(-dir.z, 0.0, dir.x).normalize_or(Vec3::Z);
+    Quat::from_axis_angle(axis, a)
+}
+
 /// The fire jet burns (pure).
 pub fn jet_on(t: f32, phase: f32) -> bool {
     let c = cycle(t, JET_CYCLE, phase);
@@ -217,11 +231,10 @@ fn run(
             Hazard::Blade => {
                 let a = blade_angle(t, tr.phase);
                 if let Some((mut tf, _)) = tr.part.and_then(|e| parts.get_mut(e).ok()) {
-                    let axis = Vec3::new(-tr.dir.z, 0.0, tr.dir.x).normalize_or(Vec3::Z);
-                    tf.rotation = Quat::from_axis_angle(axis, -a);
+                    tf.rotation = blade_turn(tr.dir, a);
                 }
                 let pivot = tr.pos + Vec3::Y * (tr.len + 0.6);
-                let head = pivot + tr.dir * a.sin() * tr.len - Vec3::Y * a.cos() * tr.len;
+                let head = blade_head(pivot, tr.dir, tr.len, a);
                 if in_body(head, feet, 0.8) && tr.cool <= 0.0 {
                     tr.cool = 0.7;
                     hurt.write(Damage { amount: 9.0, cause: DamageCause::Piercing });
@@ -442,5 +455,18 @@ mod tests {
         let a: Vec<f32> = (0..26).map(|i| blade_angle(i as f32 * 0.1, 0.0)).collect();
         assert!(a.iter().any(|v| *v > 0.9) && a.iter().any(|v| *v < -0.9));
         assert!(jet_on(JET_CYCLE * 0.7, 0.0) && !jet_on(JET_CYCLE * 0.2, 0.0));
+    }
+
+    #[test]
+    fn the_blade_hurts_where_it_is_drawn() {
+        let pivot = Vec3::new(3.5, 10.0, -2.5);
+        for dir in [Vec3::X, Vec3::Z, Vec3::NEG_X, Vec3::NEG_Z] {
+            for a in [-1.0f32, -0.4, 0.0, 0.5, 1.05] {
+                let len = 3.0;
+                let drawn = pivot + blade_turn(dir, a) * (Vec3::NEG_Y * len);
+                let hits = blade_head(pivot, dir, len, a);
+                assert!(drawn.distance(hits) < 1e-4, "dir {dir} angle {a}: drawn {drawn}, hits {hits}");
+            }
+        }
     }
 }

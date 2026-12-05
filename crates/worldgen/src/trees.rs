@@ -71,7 +71,8 @@ pub(crate) fn place(wg: &WorldGen, pos: ChunkPos, dense: &mut [BlockId]) {
             }
             let col = wg.column(tx, tz);
             let biome = wg.biomes.get(col.biome);
-            if col.land == crate::Land::Void || col.climate.overhang > 0.02 || crate::structures::in_village(&villages, tx, tz) || gates.iter().any(|g| (g[0] - tx).abs() <= 11 && (g[2] - tz).abs() <= 11) {
+            let stones = wg.brindle_stones().is_some_and(|s| (s.center[0] - tx).pow(2) + (s.center[2] - tz).pow(2) <= (crate::STONES_RADIUS + 4).pow(2));
+            if col.land == crate::Land::Void || col.climate.overhang > 0.02 || stones || crate::structures::in_village(&villages, tx, tz) || gates.iter().any(|g| (g[0] - tx).abs() <= 11 && (g[2] - tz).abs() <= 11) {
                 continue;
             }
             let ground = col.height;
@@ -186,6 +187,36 @@ pub(crate) fn draw(wg: &WorldGen, c: &mut Canvas, kind: TreeKind, x: i32, ground
             }
             c.fill(x, top + 3, z, ids.redwood_leaves);
             c.fill(x + 1, top + 3, z + 1, ids.redwood_leaves);
+        }
+        TreeKind::Silverwood => {
+            // A slender pale trunk with a bend two thirds up, a low dome of leaves
+            // and long strands weeping from its rim nearly to the ground.
+            let top = ground + 9 + var % 5;
+            let bend = ground + (top - ground) * 2 / 3;
+            let (bx, bz) = [(1, 0), (-1, 0), (0, 1), (0, -1)][(h >> 40) as usize % 4];
+            for y in ground + 1..=top {
+                let (dx, dz) = if y > bend { (bx, bz) } else { (0, 0) };
+                c.put(x + dx, y, z + dz, ids.silverwood_log);
+            }
+            let (cx, cz) = (x + bx, z + bz);
+            disc(c, cx, top, cz, 3, ids.silverwood_leaves);
+            disc(c, cx, top + 1, cz, 2, ids.silverwood_leaves);
+            c.fill(cx, top + 2, cz, ids.silverwood_leaves);
+            // Strands hang from cells on the dome's rim.
+            for dz in -3i32..=3 {
+                for dx in -3i32..=3 {
+                    let d = dx * dx + dz * dz;
+                    if !(5..=10).contains(&d) {
+                        continue;
+                    }
+                    let k = hash3(h ^ 0x5_11E, dx, 0, dz);
+                    if unit(k) < 0.7 {
+                        let len = 2 + (k >> 9) as i32 % (top - ground - 4).max(1);
+                        hang(c, cx + dx, top - 1, cz + dz, len, ids.silverwood_leaves);
+                    }
+                }
+            }
+            twigs(wg, c, x, ground + 2, bend, z, h, 0.06);
         }
         TreeKind::Mushroom => {
             // A pale stem under a broad cap with a rim hanging one block down.
@@ -302,6 +333,10 @@ fn disc2(c: &mut Canvas, x: i32, y: i32, z: i32, r: f32, b: BlockId) {
 /// A leafy bush sitting on the ground: a mound of the biome's tree leaves.
 fn draw_bush(wg: &WorldGen, c: &mut Canvas, kind: TreeKind, x: i32, ground: i32, z: i32, h: u64) {
     let ids = wg.ids;
+    if kind == TreeKind::Silverwood {
+        crystal_spire(c, x, ground, z, h, ids.star_crystal);
+        return;
+    }
     let leaves = match kind {
         TreeKind::Swamp => ids.swamp_leaves,
         TreeKind::Redwood => ids.redwood_leaves,
@@ -335,6 +370,25 @@ fn disc(c: &mut Canvas, x: i32, y: i32, z: i32, r: i32, b: BlockId) {
         for dx in -r..=r {
             if dx * dx + dz * dz <= r * r + 1 {
                 c.fill(x + dx, y, z + dz, b);
+            }
+        }
+    }
+}
+
+/// A cluster of crystal spires rooted a block into the ground: one tall point
+/// with a few shorter ones round it.
+fn crystal_spire(c: &mut Canvas, x: i32, ground: i32, z: i32, h: u64, crystal: BlockId) {
+    let tall = 3 + (h >> 8) as i32 % 5;
+    for y in ground..=ground + tall {
+        c.put(x, y, z, crystal);
+    }
+    for (i, (dx, dz)) in [(1, 0), (-1, 0), (0, 1), (0, -1), (1, 1), (-1, -1)].into_iter().enumerate() {
+        let k = hash3(h ^ 0xC2_57, i as i32, 0, 0);
+        if unit(k) < 0.45 {
+            let hgt = 1 + (k >> 10) as i32 % (tall / 2).max(1);
+            c.put(x + dx, ground, z + dz, crystal);
+            for y in ground + 1..=ground + hgt {
+                c.fill(x + dx, y, z + dz, crystal);
             }
         }
     }

@@ -230,6 +230,7 @@ impl WorldGen {
             || self.barrows_in(x, z, x, z).iter().any(|b| b.warded(x, y, z))
             || self.villages_in(x, z, x, z).iter().any(|v| v.warded(x, y, z))
             || crate::delve::in_pocket(x, z)
+            || crate::astral::in_astral(x, z)
     }
 
     /// The story dungeons, placed once per world (`new`): the Gate, three along
@@ -571,7 +572,7 @@ mod tests {
         let d = (((gate.gate[0] - sx).pow(2) + (gate.gate[2] - sz).pow(2)) as f32).sqrt();
         assert!((290.0..=610.0).contains(&d), "{d}");
         assert_eq!(gate.chain, Some(1));
-        assert_eq!(gate.floors, 2);
+        assert_eq!(gate.floors, 1);
         assert_eq!(gate.look, Look::Arch);
         let castle = g.castle().expect("a castle");
         let vault = g.chain_dungeon(5).expect("the castle's vault");

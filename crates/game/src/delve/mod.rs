@@ -64,7 +64,7 @@ impl Plugin for DelvePlugin {
         app.init_resource::<Below>()
             .init_resource::<warp::Warp>()
             .add_systems(crate::menu::GameStartup, warp::spawn_ui)
-            .add_systems(crate::menu::GamePostStartup, (load, start_here).chain().after(crate::world::setup_generator))
+            .add_systems(crate::menu::GamePostStartup, (load, start_here).chain().in_set(DelveStartup).after(crate::world::setup_generator))
             .add_systems(
                 crate::menu::GameUpdate,
                 (enter, warp::run, walk_floor, boss_falls, open_stair, ways, fell_below, rest, apply_edits, forget_keys, brindle_talk)
@@ -79,6 +79,10 @@ impl Plugin for DelvePlugin {
 
 #[derive(SystemSet, Debug, Clone, PartialEq, Eq, Hash)]
 pub struct DelveSet;
+
+/// Loading the dungeons' state at the start.
+#[derive(SystemSet, Debug, Clone, PartialEq, Eq, Hash)]
+pub struct DelveStartup;
 
 /// Every foe of a run carries `RUN` in its tag's top byte, with its room and
 /// wave below (`tag`); the floor's boss also has `BOSS`.
@@ -126,6 +130,10 @@ pub struct Below {
     note: f32,
     /// Ids of the story dungeons by place (for `chain_cleared`).
     pub chain_ids: Vec<(u8, u64)>,
+    /// Where your body waits when Brindlespheimer's vision sent the spirit
+    /// (his stones): runs and astral visits end there. Cleared when the spirit
+    /// settles back into the body.
+    pub home: Option<Vec3>,
 }
 
 impl Below {
@@ -308,7 +316,7 @@ impl Travel<'_, '_> {
         below.cooldown = 3.0;
         self.pocket.0 = Arc::default();
         self.despawn_foes();
-        if let Some(at) = to.or(d.map(|d| Vec3::from_array(d.outside))) {
+        if let Some(at) = to.or(self.below.home).or(d.map(|d| Vec3::from_array(d.outside))) {
             put_at(&mut self.player, &mut self.cam, at);
         }
     }
@@ -353,7 +361,10 @@ fn enter(
     if std::mem::take(&mut spirit.warp)
         && let Some(d) = spirit.dungeon.clone()
     {
-        warp.start(d);
+        match spirit.astral.take() {
+            Some(n) => warp.start_astral(d, n),
+            None => warp.start(d),
+        }
         return;
     }
     if below.run.is_some() || warp.busy() || below.cooldown > 0.0 || *mode != MoveMode::Walk || !player.ready || !spirit.is_spirit() {
@@ -458,7 +469,9 @@ fn open_stair(
         return;
     }
     let Some(key) = items.id(KEY) else { return };
-    if !inv.take(key, 1) {
+    // The key may be in your pockets or your left hand.
+    let held = inv.left_item() == Some(key);
+    if !inv.take(key, 1) && !(held && inv.use_left(1)) {
         if below.note <= 0.0 {
             below.note = 4.0;
             toast.write(Toast(if run.boss_down { "Sealed. The boss's key opens it".into() } else { "Sealed. The boss of this floor carries its key".to_string() }));
@@ -485,6 +498,9 @@ fn forget_keys(below: Res<Below>, (mut inv, items): (ResMut<Inventory>, Res<Item
         let n = inv.count(key);
         if n > 0 {
             inv.take(key, n);
+        }
+        if inv.left_item() == Some(key) {
+            inv.left = None;
         }
     }
 }
