@@ -100,9 +100,7 @@ fn lock_in(
     let p = player.pos.to_array();
     let Some(room) = floor.room_at(p) else { return };
     // A step past the doorway, so the slab doesn't drop on you.
-    let inner = floor.rooms[room].inner.grow(-1);
-    let at = p.map(|v| v.floor() as i32);
-    if !inner.contains(at[0], at[1], at[2]) {
+    if !floor.well_inside(room, p) {
         return;
     }
     let has_foes = floor.spawns.iter().any(|s| s.room == room);
