@@ -292,7 +292,7 @@ fn prompt(
             t.0 = s;
         }
     }
-    let start = keys.just_pressed(KeyCode::KeyE) || auto;
+    let start = keys.just_pressed(crate::controls::key(crate::controls::Action::Use)) || auto;
     if !start {
         return;
     }
