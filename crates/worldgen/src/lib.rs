@@ -122,6 +122,9 @@ struct Ids {
     mushroom_cap: BlockId,
     redwood_log: BlockId,
     redwood_leaves: BlockId,
+    silverwood_log: BlockId,
+    silverwood_leaves: BlockId,
+    star_crystal: BlockId,
 }
 
 /// The world generator. Build once, share between threads with `Arc`.
@@ -194,6 +197,9 @@ impl WorldGen {
             mushroom_cap: b("mushroom_cap")?,
             redwood_log: b("redwood_log")?,
             redwood_leaves: b("redwood_leaves")?,
+            silverwood_log: b("silverwood_log")?,
+            silverwood_leaves: b("silverwood_leaves")?,
+            star_crystal: b("star_crystal")?,
             dirt: b("dirt")?,
             water: b("water")?,
             coal: b("coal_ore")?,
@@ -888,6 +894,46 @@ mod tests {
             }
             assert!(fungal > 150, "seed {seed}: only {fungal} fungal samples at {:?}", (z.x, z.z));
         }
+    }
+
+    #[test]
+    fn crystal_grove_on_every_main_island_with_its_trees_and_spires() {
+        let tiles = TileSheet::from_ron(include_str!("../../../assets/textures/blocks.ron")).unwrap();
+        let reg = BlockRegistry::from_ron(include_str!("../../../assets/data/blocks.ron"), &tiles).unwrap();
+        for seed in [1u64, 42, 777] {
+            let g = WorldGen::new(seed, &reg, include_str!("../../../assets/data/biomes.ron")).unwrap();
+            let z = g.zones().iter().find(|z| g.biomes.get(z.biome).name == "crystal_grove").expect("crystal zone");
+            let fungal = g.zones().iter().find(|z| g.biomes.get(z.biome).name == "fungal_growth").unwrap();
+            let apart = (((z.x - fungal.x).pow(2) + (z.z - fungal.z).pow(2)) as f32).sqrt();
+            assert!(apart > z.radius + fungal.radius, "seed {seed}: zones overlap");
+            let r = z.radius as i32;
+            let mut grove = 0;
+            for dz in (-r..=r).step_by(8) {
+                for dx in (-r..=r).step_by(8) {
+                    let c = g.column(z.x + dx, z.z + dz);
+                    if c.land == Land::Main && g.biomes.get(c.biome).name == "crystal_grove" {
+                        grove += 1;
+                    }
+                }
+            }
+            assert!(grove > 120, "seed {seed}: only {grove} grove samples at {:?}", (z.x, z.z));
+        }
+        // Its chunks hold silverwood and star crystal.
+        let g = WorldGen::new(1, &reg, include_str!("../../../assets/data/biomes.ron")).unwrap();
+        let z = g.zones().iter().find(|z| g.biomes.get(z.biome).name == "crystal_grove").unwrap();
+        let (wood, crystal) = (reg.expect("silverwood_log"), reg.expect("star_crystal"));
+        let (mut woods, mut crystals) = (0, 0);
+        for cz in -3..3 {
+            for cx in -3..3 {
+                let h = g.column(z.x + cx * 32, z.z + cz * 32).height;
+                for cy in [h.div_euclid(32), h.div_euclid(32) + 1] {
+                    let c = g.generate(ChunkPos::new(z.x.div_euclid(32) + cx, cy, z.z.div_euclid(32) + cz)).to_dense();
+                    woods += c.iter().filter(|b| **b == wood).count();
+                    crystals += c.iter().filter(|b| **b == crystal).count();
+                }
+            }
+        }
+        assert!(woods > 0 && crystals > 0, "silverwood {woods}, crystal {crystals}");
     }
 
     #[test]
