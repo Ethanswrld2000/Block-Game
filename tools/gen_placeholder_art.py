@@ -657,6 +657,32 @@ def iron_chain(s):
 TILES += [("iron_chain", iron_chain)]
 
 
+def waystone(s):
+    # Dark dressed stone with a violet rune ring: a teleport stone (`game::waystone`).
+    img = noisy(s, [(58, 54, 72), (74, 70, 90), (88, 84, 104)], (8, 4))
+    ys, xs = np.mgrid[0:T, 0:T]
+    img[(ys < 2) | (ys >= T - 2), :3] = (44, 40, 56)
+    d = np.sqrt((xs - 15.5) ** 2 + (ys - 15.5) ** 2)
+    img[(d > 7) & (d < 9), :3] = (196, 120, 255)
+    img[(np.abs(xs - 15.5) < 1.2) & (ys >= 4) & (ys < 28) & ((d < 5) | (d > 11)), :3] = (196, 120, 255)
+    img[d < 2.5, :3] = (240, 214, 255)
+    return img
+
+
+def waystone_top(s):
+    img = noisy(s, [(58, 54, 72), (74, 70, 90)], (8, 4))
+    ys, xs = np.mgrid[0:T, 0:T]
+    d = np.sqrt((xs - 15.5) ** 2 + (ys - 15.5) ** 2)
+    a = np.arctan2(ys - 15.5, xs - 15.5)
+    img[(d > 9) & (d < 11), :3] = (196, 120, 255)
+    img[(np.abs(np.sin(a * 2)) < 0.15) & (d > 3) & (d < 9), :3] = (150, 90, 210)
+    img[d < 3, :3] = (240, 214, 255)
+    return img
+
+
+TILES += [("waystone", waystone), ("waystone_top", waystone_top)]
+
+
 def main():
     root = os.path.join(os.path.dirname(__file__), "..", "assets", "textures")
     os.makedirs(root, exist_ok=True)

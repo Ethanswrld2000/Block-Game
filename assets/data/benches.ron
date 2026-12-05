@@ -153,6 +153,8 @@
         (station: "iron_anvil", slots: {"handle": ("stick", 1), "anvil": ("raw_iron", 2), "flux": ("coal", 2)}, work: 7, makes: ("steel_axe", 1), unlock: "steel_anvil"),
         (station: "iron_anvil", slots: {"handle": ("stick", 1), "anvil": ("raw_iron", 3), "flux": ("spirit_ember", 2)}, work: 8, makes: ("spirit_pickaxe", 1), unlock: "alchemical_anvil"),
         (station: "iron_anvil", slots: {"handle": ("stick", 1), "anvil": ("raw_iron", 2), "flux": ("spirit_ember", 2)}, work: 7, makes: ("spirit_axe", 1), unlock: "alchemical_anvil"),
+        // A pair of waystones (teleport stones, `game::waystone`): a deepstone shard bound in iron.
+        (station: "iron_anvil", slots: {"anvil": ("raw_iron", 2), "flux": ("deepstone_shard", 1)}, work: 6, makes: ("waystone", 2)),
 
         // Cauldron (astronomy station): draughts, each once its main part has been studied
         // under the magical lens. The steel cauldron brews two at a time.
