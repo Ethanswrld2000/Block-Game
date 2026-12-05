@@ -657,6 +657,78 @@ def iron_chain(s):
 TILES += [("iron_chain", iron_chain)]
 
 
+# Crystal Grove (a magical biome on the main island), appended so nothing moves.
+# The three glowing tiles (star_crystal, crystal_shard, moonpetal) must stay next to
+# each other and in this order: the voxel material glows that range of layers.
+
+
+def glimmer_moss(s):
+    """Deep blue-violet moss with tiny bright sparkles."""
+    img = noisy(s, [(58, 52, 112), (78, 72, 142), (104, 96, 170)], (4, 2))
+    r = np.random.default_rng(s)
+    dots = r.random((T, T)) < 0.04
+    img[dots, :3] = (150, 214, 236)
+    star = r.random((T, T)) < 0.012
+    img[star, :3] = (250, 214, 255)
+    return img
+
+
+def glimmer_moss_side(s):
+    img = dirt(s)
+    top = glimmer_moss(s + 1)
+    r = np.random.default_rng(s)
+    for x in range(T):
+        d = int(r.integers(4, 9))
+        img[:d, x] = top[:d, x]
+    return img
+
+
+def star_crystal(s):
+    """A block of pale violet crystal: long facets with bright edges."""
+    img = noisy(s, [(120, 90, 190), (156, 126, 222), (196, 172, 244)], (8, 4))
+    ys, xs = np.mgrid[0:T, 0:T]
+    for k, x0 in enumerate((3, 11, 19, 27)):
+        facet = np.abs(xs - x0 - (ys - 16) * 0.18 * (1 if k % 2 else -1)) < 0.7
+        img[facet, :3] = (236, 226, 255)
+    img[(ys % 11 == 0) & (xs % 3 == 0), :3] = (250, 244, 255)
+    return img
+
+
+def crystal_shard(s):
+    """A small cluster of crystal points growing out of the ground (plant shape)."""
+    img = np.zeros((T, T, 4))
+    for cx, h, w, col in ((10, 14, 3, (150, 120, 230)), (17, 24, 4, (176, 150, 246)), (24, 11, 3, (130, 176, 240))):
+        for i in range(h):
+            half = max(0.5, w * (1 - i / h))
+            y = T - 1 - i
+            for x in range(int(cx - half), int(cx + half) + 1):
+                if 0 <= x < T:
+                    lit = 1.25 if x < cx else 0.85
+                    img[y, x] = (*np.minimum(np.array(col) * lit, 255), 255)
+        img[T - h, cx] = (250, 246, 255, 255)
+    return img
+
+
+def moonpetal(s):
+    """Thin stems with pale, star-shaped flowers that glow at night."""
+    img = np.zeros((T, T, 4))
+    r = np.random.default_rng(s)
+    for x in (8, 16, 23):
+        h = int(r.integers(12, 22))
+        img[T - h:, x] = (84, 122, 120, 255)
+        y = T - h
+        for dx, dy in ((0, 0), (-1, 0), (1, 0), (0, -1), (0, 1), (-2, 0), (2, 0), (0, -2)):
+            if 0 <= y + dy < T and 0 <= x + dx < T:
+                img[y + dy, x + dx] = (210, 236, 255, 255)
+        img[y, x] = (255, 250, 190, 255)
+    return img
+
+
+TILES += [("glimmer_moss", glimmer_moss), ("glimmer_moss_side", glimmer_moss_side),
+          ("silverwood_log_side", lambda s: log_side(s, (150, 150, 168), (226, 228, 238))),
+          ("silverwood_log_top", lambda s: log_top(s, (150, 150, 168), (214, 206, 220))),
+          ("silverwood_leaves", lambda s: leaves(s, ((30, 110, 128), (60, 170, 176), (150, 236, 226)))),
+          ("star_crystal", star_crystal), ("crystal_shard", crystal_shard), ("moonpetal", moonpetal)]
 def waystone(s):
     # Dark dressed stone with a violet rune ring: a teleport stone (`game::waystone`).
     img = noisy(s, [(58, 54, 72), (74, 70, 90), (88, 84, 104)], (8, 4))

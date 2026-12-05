@@ -35,6 +35,9 @@
         "barley_seeds": (216, 44, 20, 20),
         "tuber_eye": (44, 64, 20, 20),
         "wood_slats": (0, 66, 20, 20),
-        "waystone": (22, 66, 20, 20),
+        "glimmer_moss": (22, 66, 20, 20),
+        "silverwood_log": (66, 66, 20, 20),
+        "star_crystal": (88, 66, 20, 20),
+        "waystone": (110, 66, 20, 20),
     },
 )

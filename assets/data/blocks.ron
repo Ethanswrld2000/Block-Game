@@ -167,6 +167,16 @@
     (name: "iron_chain", top: "iron_chain", solid: false, opaque: false, hardness: -1.0, material: "stone", shape: model, model: chain),
     // A chest whose lid is up (only while `chest_lid` swings it; drawn without the lid).
     (name: "chest_open", top: "log_top", bottom: "planks", side: "planks", opaque: false, hardness: 3.0, material: "wood", shape: model, model: chest_open),
+    // Crystal Grove (biomes.ron `crystal_grove`): pale ground, silverwood trees, crystal spires and
+    // glowing flowers. Star crystal, crystal shards and moonpetals glow (sky::night_glow), not by block light.
+    (name: "glimmer_moss", top: "glimmer_moss", bottom: "dirt", side: "glimmer_moss_side", hardness: 1.2, material: "soil", dig_to: "dirt_layer_6"),
+    (name: "silverwood_log", top: "silverwood_log_top", side: "silverwood_log_side", hardness: 3.75, material: "log", tree: trunk),
+    (name: "silverwood_leaves", top: "silverwood_leaves", opaque: false, hardness: 0.9, material: "plant", tree: crown),
+    (name: "silverwood_log_x", top: "silverwood_log_top", side: "silverwood_log_side", hardness: 3.75, material: "log", axis: x),
+    (name: "silverwood_log_z", top: "silverwood_log_top", side: "silverwood_log_side", hardness: 3.75, material: "log", axis: z),
+    (name: "star_crystal", top: "star_crystal", hardness: 4.5, material: "stone"),
+    (name: "crystal_shard", top: "crystal_shard", solid: false, opaque: false, hardness: 0.3, material: "plant", shape: plant),
+    (name: "moonpetal", top: "moonpetal", solid: false, opaque: false, hardness: 0.05, material: "plant", shape: plant),
     // A teleport stone (`game::waystone`): right click lists the other waystones set down.
     (name: "waystone", top: "waystone_top", side: "waystone", hardness: 4.0, material: "stone", light: 9),
 ]

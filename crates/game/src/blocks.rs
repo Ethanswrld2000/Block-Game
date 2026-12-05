@@ -41,8 +41,10 @@ pub struct VoxelExtension {
     /// (`voxel::tiles::pack_variant`, four per vector).
     #[uniform(106)]
     pub variants: [UVec4; voxel::tiles::VARIANT_SLOTS / 4],
-    /// Glowing plants (glowcaps): x = their texture layer, y = how bright
-    /// (0 by day, up to 1 at night; see `sky::night_glow`).
+    /// Glowing plants and crystals: x = the glowcap's texture layer, y = how
+    /// bright (0 by day, up to 1 at night; see `sky::night_glow`), z..=w = the
+    /// Crystal Grove's glowing layers (`star_crystal`..`moonpetal`, kept next to
+    /// each other), which keep a faint glow by day too.
     #[uniform(107)]
     pub glow: Vec4,
     /// Ripple rings from the player on the water (`wakes::Wakes::pack`); only
@@ -66,9 +68,10 @@ impl MaterialExtension for VoxelExtension {
     }
 }
 
-/// The glow uniform's starting value: the glowcap's texture layer, dark.
+/// The glow uniform's starting value: the glowing texture layers, dark.
 fn glow_layer(tiles: &TileSheet) -> Vec4 {
-    Vec4::new(tiles.index("glowcap").map_or(-1.0, |i| i as f32), 0.0, 0.0, 0.0)
+    let layer = |name: &str| tiles.index(name).map_or(-1.0, |i| i as f32);
+    Vec4::new(layer("glowcap"), 0.0, layer("star_crystal"), layer("moonpetal"))
 }
 
 /// Shared block data. `material` is `None` until the spritesheet has loaded.
