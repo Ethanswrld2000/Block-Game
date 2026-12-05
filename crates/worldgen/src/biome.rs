@@ -14,6 +14,8 @@ pub enum TreeKind {
     Mushroom,
     /// Very large redwoods (2x2 trunks, up to ~46 blocks).
     Redwood,
+    /// Pale silverwood with a weeping crown; its "bushes" are glowing crystal spires.
+    Silverwood,
 }
 
 /// Where a biome can appear.

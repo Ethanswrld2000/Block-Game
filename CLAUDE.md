@@ -534,6 +534,12 @@ This is not a Minecraft clone: original names, art, creatures and systems only.
   `air` biome (`open_sky`) in `biome_at`. `guaranteed: Some((radius, near, far))` places a biome once per world on the
   main island (`WorldGen::zones`, logged at startup), never by climate: `fungal_growth` (giant mushrooms,
   `TreeKind::Mushroom`), 350-1100 blocks from spawn, radius 170.
+- Crystal Grove (`crystal_grove` in biomes.ron, guaranteed once on the main island 450-1300 blocks from spawn, radius 150):
+  `glimmer_moss` ground, silverwood trees (`TreeKind::Silverwood`: white trunk bent two thirds up, teal dome with
+  weeping strands; `silverwood_log`/`_leaves`, lying `_x`/`_z`), crystal spires (`star_crystal`; the biome's `bushes`
+  draw spires for silverwood, `trees::crystal_spire`), `moonpetal` and `crystal_shard` plants. Star crystal, shards and
+  moonpetals glow: voxel material uniform 107 `z..=w` is their tile range (keep those three tiles next to each other),
+  faint by day (`MAGIC_DAY_GLOW`), full at night; `glowcaps` lights crystals violet at night.
 - Biome round 2: titles are plain names (Swamp, Oak Forest, Meadow, Desert, Pine Forest, Beach, Rocky Highlands,
   Snowy Mountains, Ocean, Sky Islands, Redwood Forest, Mushroom Forest, Open Sky); internal names unchanged. Biomes no
   longer change felt temperature: `weather::BASE_TEMPERATURE` (0.3 = 9 °C) everywhere, plus season, height, sun, weather
