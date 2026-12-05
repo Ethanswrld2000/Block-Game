@@ -12,6 +12,7 @@ mod chunk_mesh;
 mod clock;
 mod clouds;
 mod combat;
+mod controls;
 mod creatures;
 mod farming;
 mod lightning;
@@ -72,7 +73,7 @@ fn main() {
             DefaultPlugins
                 .set(WindowPlugin {
                     primary_window: Some(Window {
-                        title: "Block Game".into(),
+                        title: "Legacy".into(),
                         ..default()
                     }),
                     ..default()

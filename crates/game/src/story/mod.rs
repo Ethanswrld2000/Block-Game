@@ -254,7 +254,7 @@ fn journal(
     let combo = keys.any_pressed([KeyCode::ControlLeft, KeyCode::ControlRight, KeyCode::SuperLeft, KeyCode::SuperRight]);
     let auto = !*forced && std::env::var_os("BLOCKGAME_JOURNAL").is_some();
     *forced = true;
-    let toggle = auto || (keys.just_pressed(KeyCode::KeyJ) && !combo);
+    let toggle = auto || (keys.just_pressed(crate::controls::key(crate::controls::Action::Journal)) && !combo);
     if j.open && (toggle || keys.just_pressed(KeyCode::Escape)) {
         j.open = false;
         menus.open = false;

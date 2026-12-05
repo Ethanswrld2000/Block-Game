@@ -307,13 +307,13 @@ fn open_close(
     let mut want = ui.open;
     // Another screen (the pause menu, a bench) has the mouse: Tab, I and K wait.
     let free = ui.open || !menus.open;
-    if (free && keys.just_pressed(KeyCode::Tab)) || (ui.open && (keys.just_pressed(KeyCode::Escape) || keys.just_pressed(KeyCode::KeyI))) {
+    if (free && keys.just_pressed(crate::controls::key(crate::controls::Action::Inventory))) || (ui.open && (keys.just_pressed(KeyCode::Escape) || keys.just_pressed(KeyCode::KeyI))) {
         want = !ui.open;
     } else if free && keys.just_pressed(KeyCode::KeyI) {
         want = true;
     }
     // K: straight to the skill tree (and K again closes it).
-    if free && keys.just_pressed(KeyCode::KeyK) {
+    if free && keys.just_pressed(crate::controls::key(crate::controls::Action::Skills)) {
         if ui.open && ui.tab == Tab::Abilities {
             want = false;
         } else {

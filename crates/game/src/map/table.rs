@@ -193,7 +193,7 @@ fn open_table(
     let tables = || stations.iter().filter(|s| s.kind == StationKind::MapTable);
     if let Some(sheet) = view.sheet {
         let gone = !tables().any(|s| (s.pos + Vec3::Y * SHEET_Y).distance(sheet) < 0.01);
-        if gone || keys.just_pressed(KeyCode::Escape) || keys.just_pressed(KeyCode::KeyM) {
+        if gone || keys.just_pressed(KeyCode::Escape) || keys.just_pressed(crate::controls::key(crate::controls::Action::Map)) {
             view.sheet = None;
             view.press = None;
             menus.open = false;

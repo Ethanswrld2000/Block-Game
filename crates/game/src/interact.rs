@@ -271,9 +271,6 @@ impl Hands {
     }
 }
 
-/// Key that draws the weapon and puts it away.
-pub const DRAW_KEY: KeyCode = KeyCode::KeyR;
-
 #[derive(Resource, Default)]
 pub struct Target {
     pub hit: Option<voxel::raycast::RayHit>,
@@ -397,7 +394,7 @@ fn choose_items(
         return;
     }
     // R draws the weapon from the weapon slot, and puts it away again.
-    if keys.just_pressed(DRAW_KEY) && (hands.drawn || inv.weapon.is_some()) {
+    if keys.just_pressed(crate::controls::key(crate::controls::Action::DrawWeapon)) && (hands.drawn || inv.weapon.is_some()) {
         hands.drawn = !hands.drawn;
         sound.write(crate::sound::PlaySound::new(if hands.drawn { "ui_draw" } else { "ui_sheathe" }));
     }

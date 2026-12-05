@@ -1,4 +1,4 @@
-# Block Game
+# Legacy (repo: block-game)
 
 An original voxel survival game in Rust on Bevy 0.20. Starting area: the Great Swamp.
 The full research and phase plan lives in the Claude Doc "Block Game: Research and Build Plan".
@@ -102,8 +102,10 @@ This is not a Minecraft clone: original names, art, creatures and systems only.
   kills, crafting, `places` finds and the first sky island; K opens the tree on the inventory's Abilities tab (`progress::ui`);
   saved to `progress.ron`), `player::Body.levitate/feather`, `game::sound` (placeholder oggs from
   `tools/gen_placeholder_sounds.py`, material sounds in `assets/data/sounds.ron`, loops follow
-  weather/levitation; no night loop, Ethan asked for it removed), `game::settings` (Esc pause menu, `saves/settings.ron` shared by all
-  worlds: view distance, mouse, FOV, volume, ambience, clouds on/off, debug overlay),
+  weather/levitation; no night loop, Ethan asked for it removed), `game::settings` (Esc pause menu or the title screen's Settings, `saves/settings.ron` shared by all
+  worlds; tabs Graphics (preset Low/Medium/High/Ultra, view distance, FOV, anti-aliasing off/FXAA/MSAA 4x/SMAA, shadows,
+  bloom, clouds), Sound, Controls (mouse speed, rebindable keys: gameplay code asks `controls::key(Action::..)`, never a
+  fixed `KeyCode`, for those actions), Game (°F/°C, debug overlay)),
   `game::bench` (`BLOCKGAME_BENCH=60` flies a fixed route with vsync off and logs frame times;
   `BLOCKGAME_NO_CLOUDS=1`, `BLOCKGAME_VSYNC=1`).
 - Creature skins: `creatures.ron` kinds name `skin: "x"` (or `skins: [...]`, one picked per
@@ -127,7 +129,7 @@ This is not a Minecraft clone: original names, art, creatures and systems only.
   framed window (the 20x10 grid, plus a side panel with Crafting / Clothes / Chest tabs), item tooltips by the cursor, crafting list sorted makeable-first and scrolled with
   the wheel; hotbar shows block pictures. Clouds went back to blocky meshes, now three layers
   (`clouds::LAYERS`: low rain deck y 200, middle y 236, high wisps y 300) whose cover follows
-  `Conditions.clouds`. `BLOCKGAME_PAUSE=1` (or `=settings`) opens the pause menu for screenshots.
+  `Conditions.clouds`. `BLOCKGAME_PAUSE=1` (or `=settings[:graphics|sound|controls|game]`) opens the pause menu for screenshots; `BLOCKGAME_MENU=settings[:tab]` opens it over the title screen.
 - Item sprites: done. `game::item_art` (`ItemArt`: every item's sprite from the three sheets in
   `assets/textures/icons/`, picked by kind: Tool -> weapons, Block -> blocks, else items; 20 px per
   cell; `image(id)` for UI, `model(id)` extrudes opaque pixels into a mesh once the PNGs load).
@@ -233,7 +235,7 @@ This is not a Minecraft clone: original names, art, creatures and systems only.
   from the upper right, pick comes straight down). A swing is keyframed poses (wind up, strike, bounce, rest);
   mining lands one blow per swing at `Swing::contact` (`interact::Blow`, which plays the dig knock), each worth
   `period / break seconds`, so cracks and sound line up with the moment the tool meets the block.
-- Title screen: `game::menu` (Continue the last-played world, New world with a name and a seed
+- Title screen: `game::menu` (the game is called Legacy: window title and menu; Settings opens the settings panel; Continue the last-played world, New world with a name and a seed
   (numbers as is, words hashed, blank = random), Load world, Quit). Each world is `saves/<folder>/` with
   `world.ron` (name, seed, created, last_played; `save::list_worlds`/`create_world`); `world::WorldSeed`
   replaces the fixed `SEED` (kept for folders without a seed). Nothing of the game runs before a world
