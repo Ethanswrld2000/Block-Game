@@ -814,7 +814,8 @@ fn lay(book: &Delves, plan: &FloorPlan, origin: [i32; 3]) -> Floor {
                             let l = [far[0] + along.0 * off, fy, far[2] + along.1 * off];
                             p.levers.push(l);
                             taken.push(l);
-                            p.lamps.push([gc[0] + along.0 * (k - count as i32 / 2), lamp_y, gc[1] + along.1 * (k - count as i32 / 2)]);
+                            // In the room just in front of the wall (the wall itself would hide them).
+                            p.lamps.push([gc[0] - side.0 + along.0 * (k - count as i32 / 2), lamp_y, gc[1] - side.1 + along.1 * (k - count as i32 / 2)]);
                         }
                         // Each lever flips its own lamp and one or two others.
                         for k in 0..count {
@@ -844,7 +845,8 @@ fn lay(book: &Delves, plan: &FloorPlan, origin: [i32; 3]) -> Floor {
                         p.levers.push(far);
                         taken.push(far);
                         let run = ((far[0] - gc[0]).abs() + (far[2] - gc[1]).abs()) as f32;
-                        p.open_for = run / 5.0 + 1.6;
+                        // Time to turn round and run there, with room to spare at a walk.
+                        p.open_for = run / 4.0 + 3.0;
                     }
                 }
                 puzzle = Some(p);
@@ -1317,6 +1319,23 @@ mod tests {
             // In the doorway's step by the wall: not yet.
             assert!(!f.well_inside(i, [r.inner.min[0] as f32 + 0.5, f.floor_y as f32, mid[2] as f32 + 0.5]), "room {i}");
         }
+    }
+
+    #[test]
+    fn puzzle_lamps_hang_in_the_open_where_you_can_see_them() {
+        let d = test_delves();
+        let mut seen = 0;
+        for theme in 0..d.themes.len() {
+            for run in 0..12 {
+                let f = floor(&d, &FloorPlan { theme, ..plan(run, 2, 3) });
+                let Some(p) = &f.puzzle else { continue };
+                for l in &p.lamps {
+                    seen += 1;
+                    assert!(f.spaces.iter().any(|s| s.contains(l[0], l[1], l[2])), "lamp {l:?} in a wall");
+                }
+            }
+        }
+        assert!(seen > 0, "some floor has a lever puzzle");
     }
 
     #[test]
