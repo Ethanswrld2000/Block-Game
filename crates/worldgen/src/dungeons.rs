@@ -1,13 +1,12 @@
-//! Dungeon entrances on the island. There is one kind of dungeon: an entrance
-//! here, with a shimmering veil in its doorway (only a spirit passes), and its
-//! floors built in the pocket (`crate::delve`).
+//! Dungeon gates on the island: scenery for the five story dungeons, whose
+//! floors are built in the pocket (`crate::delve`). Nobody walks in; the way
+//! below is Brindlespheimer's vision at his stones.
 //!
 //! The five story dungeons come in a fixed order (`dungeons.ron` `chain`):
 //! the Rotting Gate (a squat mossy arch 300-600 blocks from spawn), then three
 //! gatehouses spaced along the way from the Gate to the mountain castle, and
-//! last the castle's vault, a stone house in the corner of its court. The
-//! others are gatehouses scattered about one per 1024-block cell, each with a
-//! theme picked by its seed and 1-4 floors, more the further out it is.
+//! last the castle's vault, a stone house in the corner of its court. There
+//! are no other dungeons.
 //!
 //! Everything is a pure function of the seed. A dungeon lists its `door` (walk
 //! into it to go down), `outside` (where you stand on the path), `guide`
@@ -18,20 +17,10 @@ use std::sync::Arc;
 use voxel::BlockId;
 
 use crate::delve::fill;
-use crate::structures::{cached, BARROW_KIN};
 use crate::trees::Canvas;
 use crate::util::{hash2, unit};
 use crate::{Land, WorldGen, SEA_LEVEL};
 
-/// One dungeon per cell of this size (when the land allows).
-const CELL: i32 = 1024;
-const CHANCE: f32 = 0.7;
-/// How far an entrance reaches from its centre, any direction (for lookups).
-const REACH: i32 = 16;
-/// Scattered dungeons keep this far from spawn (the story ones are placed on their own).
-const CLEAR_OF_SPAWN: i32 = 700;
-/// Ids of scattered dungeons have this bit (the story dungeons are 1-5).
-const GRID_ID: u64 = 1 << 40;
 
 /// An inclusive box of blocks.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -165,51 +154,11 @@ impl WorldGen {
     /// Dungeons whose warded area touches the rectangle (inclusive block coordinates).
     pub fn dungeons_in(&self, x0: i32, z0: i32, x1: i32, z1: i32) -> Vec<Arc<Dungeon>> {
         let touches = |d: &Dungeon| d.bounds.min[0] <= x1 && d.bounds.max[0] >= x0 && d.bounds.min[2] <= z1 && d.bounds.max[2] >= z0;
-        let mut out: Vec<Arc<Dungeon>> = self.chain.iter().flatten().filter(|d| touches(d)).cloned().collect();
-        for cz in (z0 - REACH).div_euclid(CELL)..=(z1 + REACH).div_euclid(CELL) {
-            for cx in (x0 - REACH).div_euclid(CELL)..=(x1 + REACH).div_euclid(CELL) {
-                if let Some(d) = self.grid_dungeon(cx, cz)
-                    && touches(&d)
-                {
-                    out.push(d);
-                }
-            }
-        }
-        out
+        self.chain.iter().flatten().filter(|d| touches(d)).cloned().collect()
     }
 
-    /// The scattered dungeon of one cell, if it has one.
-    fn grid_dungeon(&self, cx: i32, cz: i32) -> Option<Arc<Dungeon>> {
-        let h = hash2(self.seed ^ 0xD0D6, cx, cz);
-        if unit(h) >= CHANCE {
-            return None;
-        }
-        let span = CELL - 2 * 200;
-        let x = cx * CELL + 200 + ((h >> 8) % span as u64) as i32;
-        let z = cz * CELL + 200 + ((h >> 24) % span as u64) as i32;
-        let [sx, _, sz] = self.spawn;
-        let far = ((((x - sx) as i64).pow(2) + ((z - sz) as i64).pow(2)) as f64).sqrt() as i32;
-        if far < CLEAR_OF_SPAWN {
-            return None;
-        }
-        let id = GRID_ID | (((cx + 0x8000) as u64) << 16) | (cz + 0x8000) as u64;
-        cached(&self.structures.dungeons, (cx, cz), || {
-            let theme = (h >> 33) as usize % self.delves.themes.len();
-            let floors = (1 + (far - CLEAR_OF_SPAWN) / 450).clamp(1, crate::delve::MAX_FLOORS as i32) as u8;
-            let t = &self.delves.themes[theme].def;
-            let place = &t.place[(h >> 13) as usize % t.place.len().max(1)];
-            let name = format!("The {place} of {}", BARROW_KIN[(h >> 29) as usize % BARROW_KIN.len()]);
-            self.build_gatehouse(h, x, z, id, name, theme, floors, None)
-        })
-    }
-
-    /// A dungeon by its id (story dungeons 1-5, or a scattered one).
+    /// A story dungeon by its id (1-5).
     pub fn dungeon(&self, id: u64) -> Option<Arc<Dungeon>> {
-        if id & GRID_ID != 0 {
-            let cx = ((id >> 16) & 0xFFFF) as i32 - 0x8000;
-            let cz = (id & 0xFFFF) as i32 - 0x8000;
-            return self.grid_dungeon(cx, cz).filter(|d| d.id == id);
-        }
         self.chain.iter().flatten().find(|d| d.id == id).cloned()
     }
 
@@ -595,24 +544,15 @@ mod tests {
     }
 
     #[test]
-    fn scattered_dungeons_have_themes_floors_and_ids() {
+    fn only_the_story_dungeons_stand_on_the_island() {
         let g = wg();
         let (cx, cz) = g.island_center();
-        let r = crate::MAIN_RADIUS as i32;
-        let all: Vec<_> = g.dungeons_in(cx - r, cz - r, cx + r, cz + r).into_iter().filter(|d| d.chain.is_none()).collect();
-        assert!(all.len() >= 3, "{} dungeons", all.len());
-        for d in &all {
-            assert!((1..=4).contains(&d.floors));
-            assert!(d.theme < g.delves.themes.len());
-            assert_eq!(g.dungeon(d.id).as_deref(), Some(&**d));
-        }
-        for (i, a) in all.iter().enumerate() {
-            for b in &all[i + 1..] {
-                assert!(!a.bounds.intersects(&b.bounds), "{} overlaps {}", a.name, b.name);
-            }
-        }
-        // Blocks: the gatehouse's doorway is open, its wall beside it is not.
-        let d = &all[0];
+        let r = crate::MAIN_RADIUS as i32 + 600;
+        let all = g.dungeons_in(cx - r, cz - r, cx + r, cz + r);
+        assert!(all.iter().all(|d| d.chain.is_some()), "a scattered dungeon");
+        assert_eq!(all.len(), 5);
+        // Blocks: the Rotting Gate's arch stands, its doorway is open.
+        let d = g.rotting_gate().unwrap();
         let block = |x: i32, y: i32, z: i32| {
             let p = voxel::BlockPos::new(x, y, z);
             let l = p.local();
@@ -620,7 +560,5 @@ mod tests {
         };
         let door = d.veil.center.map(|v| v.floor() as i32);
         assert_eq!(block(door[0], d.gate[1], door[2]), BlockId::AIR, "doorway");
-        let (sx, sz) = d.world(-3, -2);
-        assert_ne!(block(sx, d.gate[1] + 1, sz), BlockId::AIR, "gatehouse wall");
     }
 }

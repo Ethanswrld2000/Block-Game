@@ -33,7 +33,7 @@
     (id: "G_maptable_02", speaker: "bram", text: "This is the island, or as much of it as you've seen. It fills in as you go.", direction: "Hand on the map"),
     (id: "G_maptable_03", speaker: "bram", text: "See this X, closest to camp? That's the Rotting Gate.", direction: "Taps the X"),
     (id: "G_maptable_04", speaker: "bram", text: "Old stone, and things worth having inside. Nobody walks in, though."),
-    (id: "G_maptable_05", speaker: "bram", text: "There's an odd old wizard among the big mossy stones who can send you. I'll point you to him in the morning."),
+    (id: "G_maptable_05", speaker: "bram", text: "There's an odd old wizard among the big mossy stones who can send you. I've marked the stones for you."),
     (id: "G_maptable_06", speaker: "nayphen", text: "Then that's where I'm going."),
     (id: "G_maptable_07", speaker: "bram", text: "Not tonight you're not. Fire first. Four small rocks and four sticks on the camp mat make a campfire. Set it by your bedroll.", direction: "Fire step"),
     (id: "M_maptable_01", speaker: "messler", text: "Is that a map? Bring me over. I can't see over the table.", direction: "Squinting at the map table"),

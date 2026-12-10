@@ -89,7 +89,6 @@ type CellCache<T> = Mutex<HashMap<(i32, i32), Option<Arc<T>>>>;
 #[derive(Default)]
 pub(crate) struct Cache {
     barrows: CellCache<Barrow>,
-    pub(crate) dungeons: CellCache<crate::dungeons::Dungeon>,
 }
 
 pub(crate) fn cached<T>(map: &CellCache<T>, key: (i32, i32), make: impl FnOnce() -> Option<T>) -> Option<Arc<T>> {

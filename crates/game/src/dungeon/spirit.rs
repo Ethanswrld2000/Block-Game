@@ -7,11 +7,11 @@
 //! comes back up. From then on your arms are blue glass and the world has a
 //! faint blue cast.
 //!
-//! Rules: only a spirit gets past a dungeon's veil (anyone else is turned back
-//! to the path). The spirit starts whole; your body's health waits at the gate
-//! and comes back when the spirit form ends: when you walk out of the dungeon
-//! and away from the gate, or when the spirit falls inside, which casts you out
-//! onto the path in front of the door (no death, no lost camp).
+//! Rules: only a spirit goes below, and only Brindlespheimer's vision sends it
+//! (gates in the world are scenery). The spirit starts whole; your body's health
+//! waits at the stones and comes back when the spirit form ends: when you walk
+//! away from the stones, or when the spirit falls, which wakes you back at the
+//! stones (no death, no lost camp).
 //!
 //! Saved to `spirit.ron` (every 30 s and on exit): whether you are a spirit,
 //! the dungeon, and your body's waiting health. A run in progress is not saved:
@@ -144,8 +144,6 @@ pub struct Spirit {
     t: f32,
     pitch_before: f32,
     hidden: Vec<(Entity, Visibility)>,
-    /// Seconds before the "turned back" message can show again.
-    turned_back: f32,
     next_sparkle: f32,
     /// The cast has just finished at a dungeon: the warp (`delve::warp`) takes it from here.
     pub warp: bool,
@@ -465,58 +463,35 @@ fn hide_for_cast(
     }
 }
 
-/// Only spirits pass the veil (walking through it starts a run, `delve`); the
-/// spirit form ends when you walk back out and away from the gate.
-#[allow(clippy::too_many_arguments)]
+/// A spirit that walks too far from where its body waits (Brindlespheimer's stones,
+/// or the dungeon it was cast at) settles back into the body. Gates in the world are
+/// only scenery: the way in is the vision at the stones.
 fn ward_gate(
-    time: Res<Time>,
-    nearby: Res<Nearby>,
     mut spirit: ResMut<Spirit>,
     mut s: ResMut<Survival>,
-    mut player: ResMut<Player>,
-    mut cam: Query<&mut Transform, With<FlyCamera>>,
+    player: Res<Player>,
     mut toast: MessageWriter<Toast>,
     mut left: MessageWriter<LeftDungeon>,
     mut below: ResMut<crate::delve::Below>,
 ) {
-    spirit.turned_back -= time.delta_secs();
     // Down on a floor or out on the astral islands, or the warp is pulling you there.
     if worldgen::in_pocket(player.pos.x as i32, player.pos.z as i32) || worldgen::in_astral(player.pos.x as i32, player.pos.z as i32) || spirit.hold {
         return;
     }
-    let at = player.pos.to_array();
-    let inside = nearby.list.iter().find(|d| d.inside(at)).cloned();
-    match (spirit.form, inside) {
-        (Form::Spirit, Some(d)) => {
-            // A spirit cast at one gate can walk into any dungeon.
-            if spirit.dungeon.as_ref().is_none_or(|k| k.id != d.id) {
-                spirit.dungeon = Some(d);
-            }
+    if spirit.form != Form::Spirit {
+        return;
+    }
+    let far = match below.home {
+        Some(h) => Vec2::new(h.x - player.pos.x, h.z - player.pos.z).length() > LET_GO,
+        None => spirit.dungeon.as_ref().is_none_or(|d| gate_dist(d, player.pos) > LET_GO),
+    };
+    if far {
+        below.home = None;
+        if let Some(d) = spirit.dungeon.clone() {
+            left.write(LeftDungeon { dungeon: d, fell: false });
         }
-        (Form::Spirit, None) => {
-            // Sent by the vision: your body waits by Brindlespheimer's stones, not the gate.
-            let far = match below.home {
-                Some(h) => Vec2::new(h.x - player.pos.x, h.z - player.pos.z).length() > LET_GO,
-                None => spirit.dungeon.as_ref().is_none_or(|d| gate_dist(d, player.pos) > LET_GO),
-            };
-            if far {
-                below.home = None;
-                if let Some(d) = spirit.dungeon.clone() {
-                    left.write(LeftDungeon { dungeon: d, fell: false });
-                }
-                spirit.end(&mut s);
-                toast.write(Toast("Your spirit settles back into your body".into()));
-            }
-        }
-        (_, Some(d)) => {
-            // Not a spirit: the ward turns you back onto the path.
-            put_at(&mut player, &mut cam, Vec3::from_array(d.outside));
-            if spirit.turned_back <= 0.0 {
-                spirit.turned_back = 3.0;
-                toast.write(Toast("The ward turns you back. Only a spirit may pass".into()));
-            }
-        }
-        (_, None) => {}
+        spirit.end(&mut s);
+        toast.write(Toast("Your spirit settles back into your body".into()));
     }
 }
 

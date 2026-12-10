@@ -480,40 +480,34 @@ pub const SHOW_GATE: &str = "bram_map";
 /// Set once that's done.
 const GATE_SHOWN: &str = "bram_map_marked";
 
-/// After Bram shows you his map table: a dungeon marker on the Rotting Gate, and his map open.
-/// Likewise after Messler's (`M_maptable`, flag `map_reveal:2`): a marker on the next story dungeon.
+/// After Bram shows you his map table: a marker on Brindlespheimer's stones (the way into the
+/// Rotting Gate; gates in the world are only scenery), and his map open. After Messler's
+/// (`M_maptable`, flag `map_reveal:2`) the map opens on the new X; the way in is the stones again.
 fn show_gate(
     mut story: ResMut<crate::cutscene::Story>,
     playing: Res<crate::cutscene::Playing>,
     places: Res<crate::cutscene::Places>,
-    generator: Option<Res<Generator>>,
     mut waypoints: ResMut<Waypoints>,
     mut open: MessageWriter<OpenIslandMap>,
 ) {
     if playing.active() {
         return;
     }
-    let mut mark = |name: String, at: Vec3, waypoints: &mut Waypoints| {
-        if !waypoints.list.iter().any(|w| w.icon == Icon::Dungeon && Vec2::new(w.pos[0] - at.x, w.pos[2] - at.z).length() < 8.0) {
-            waypoints.list.push(Waypoint { name, pos: at.to_array(), icon: Icon::Dungeon });
+    if story.flags.contains(SHOW_GATE) && !story.flags.contains(GATE_SHOWN) {
+        let Some(stones) = places.0.get("stones").copied() else { return };
+        story.flags.insert(GATE_SHOWN.to_string());
+        if !waypoints.list.iter().any(|w| w.icon == Icon::Dungeon && Vec2::new(w.pos[0] - stones.x, w.pos[2] - stones.z).length() < 8.0) {
+            waypoints.list.push(Waypoint { name: "The mossy stones".into(), pos: stones.to_array(), icon: Icon::Dungeon });
         }
         open.write(OpenIslandMap);
-    };
-    if story.flags.contains(SHOW_GATE) && !story.flags.contains(GATE_SHOWN) {
-        let Some(gate) = places.0.get("gate").copied() else { return };
-        story.flags.insert(GATE_SHOWN.to_string());
-        mark("The Rotting Gate".into(), gate, &mut waypoints);
     }
-    let Some(g) = generator else { return };
     for n in island::revealed(&story.flags) {
         let done = format!("map_marked:{n}");
         if n == 1 || story.flags.contains(&done) {
             continue;
         }
         story.flags.insert(done);
-        if let Some(d) = g.0.chain_dungeon(n) {
-            mark(d.name.clone(), Vec3::from_array(d.outside), &mut waypoints);
-        }
+        open.write(OpenIslandMap);
     }
 }
 

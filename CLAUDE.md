@@ -339,9 +339,9 @@ This is not a Minecraft clone: original names, art, creatures and systems only.
   urns (carpentry after the tool urn, gear and vehicle after carpentry). New benches reuse an older bench's board
   (`StationKind::base`: layout, slots, tool, size) and add a few parts of their own in `models::parts`. Chairs,
   tables and doors are box models (see Furniture below); glass and windows are see-through blocks.
-- Dungeons (combat plan steps 4-6, Claude Doc "Block Game: Combat and Dungeon Plan"): one system. Entrances on the island
-  are `worldgen::dungeons` (pure): one per 1024-block cell (chance 0.7, 700+ blocks from spawn; theme by hash, 1-4 floors,
-  more the further out) plus the five story dungeons placed once per world in order (`search_chain`): 1 the Rotting Gate
+- Dungeons (combat plan steps 4-6, Claude Doc "Block Game: Combat and Dungeon Plan"): one system. Gates on the island
+  are `worldgen::dungeons` (pure), scenery only (no veil, nobody walks in; Ethan's call: the only way in is
+  Brindlespheimer's vision at the stones). Only the five story dungeons exist (no scattered ones), placed once per world in order (`search_chain`): 1 the Rotting Gate
   (arch, rotting bog, 1 floor: kept simple, Messler is freed in its boss room), 2-4 gatehouses spaced along the way from the Gate to the castle (flooded crypt 3,
   root-choked hall 3, collapsed mine 4), 5 the vault in the castle court (frozen vault, 4). `Dungeon` has `id`, `name`,
   `theme`, `floors`, `chain`, `look` (Gatehouse/Arch/Vault), `door` (`inside(p)`), `outside`, `guide`, `veil`, `bounds`;
@@ -363,10 +363,9 @@ This is not a Minecraft clone: original names, art, creatures and systems only.
   sealed together in `sections` on floor 2+; `Room.reward` Coin/Boon/Heal/Elite on fight rooms. `generate_pocket` draws it
   in the theme. `world::PocketFloor` makes chunk generation use it there; pocket chunks are never saved
   (`World::forget_pocket`); no height cold or thin air, no creatures or critters there.
-  Game side: `game::dungeon` (`Nearby` entrances, veils) and `dungeon::spirit` (Brindlespheimer's spell, `act: Spirit`: the
-  5.6 s cinematic; spirits only past the veil; a spirit that falls is cast out to the entrance with its body's health back;
-  walking 14+ blocks from the door ends the form). Nobody walks into a dungeon: `delve::warp` follows the cast (or a spirit
-  touching a veil): the view stretches and rolls, light streaks rush out, a blue-white glare covers the screen, the run's
+  Game side: `game::dungeon` (`Nearby` gates) and `dungeon::spirit` (Brindlespheimer's spell, `act: Spirit`: the
+  5.6 s cinematic; a spirit that falls wakes at the stones with its body's health back;
+  walking 14+ blocks from the stones ends the form). Nobody walks into a dungeon: `delve::warp` follows the vision's cast: the view stretches and rolls, light streaks rush out, a blue-white glare covers the screen, the run's
   floor is built, then cutscene `D_enter` (cutscenes.ron) drops you from near the start room's ceiling and looks round it
   (start rooms are big now: rooms.ron `start` half 10-12, height 10-12); the title card shows after. `game::delve`: the warp starts a run
   (`delve::rules`: `Delve { runs, dungeons: id -> Remembered { cleared, done }, urns }` saved to `delve.ron`; a run starts
@@ -379,7 +378,7 @@ This is not a Minecraft clone: original names, art, creatures and systems only.
   open, it drops `floor_key` (an item, every floor but the last; `delve::open_stair` takes it at the stair's seal; gone
   when you leave the floor, `forget_keys`), loot, waypoints (cleared marker, next story dungeon), the
   first full clear of a story dungeon drops its urn (`claim_urn`: 1 carpentry, 2 gear, 3 hearth, 4 vehicle). Ways: start
-  room or `exit` back to the entrance with your loot, `stair` down, `passage` out near the next story dungeon.
+  room, `exit` or `passage` back to the stones with your loot, `stair` down.
   Floors stack: `delve::floors` builds each under the one before (`Floor.descent`); the stair is a passage to the next cell
   and a stairwell winding down round a stone core (`WELL`, 34-41 blocks, sconces) whose foot opens south into the next
   floor's start room. `PocketFloor` holds every floor of the run (`generate_pocket` takes them all; open space wins where
@@ -796,7 +795,7 @@ This is not a Minecraft clone: original names, art, creatures and systems only.
   within 72 blocks of you, saved to `explored.ron`), with a red X only on story dungeons you've been shown (`island::revealed`: the Rotting Gate from the start, story dungeon n once flag `map_reveal:n` is set; others aren't marked).
   `BLOCKGAME_MAP=island` opens it for screenshots. Once the table is built and Bram is within 40 blocks, story beat `bram_map`
   plays `G_maptable`: Bram walks to the table (place `map_table` in `cutscene::Places`), the camera looks down on it and he
-  points out the Rotting Gate's X; its flag `bram_map` makes `map::show_gate` add a Dungeon marker on the gate and open his map. Back at camp after freeing Messler (C09), beat `messler_map` plays `M_maptable`: Messler shows the Flooded Crypt on the map (flag `map_reveal:2`, which `show_gate` marks too), then leaves until his urn is down.
+  points out the Rotting Gate's X; its flag `bram_map` makes `map::show_gate` add a marker on Brindlespheimer's stones and open his map. Back at camp after freeing Messler (C09), beat `messler_map` plays `M_maptable`: Messler shows the Flooded Crypt on the map (flag `map_reveal:2`; `show_gate` opens the map, no marker: the way in is the stones), then leaves until his urn is down.
 - Water surface: `water_slope` in voxel.wesl sums 10 waves in fixed world directions; the wind (`wind` uniform xy/z) only
   sets their heights, speed comes from wavelength (deep water, sqrt(g/k)) rounded to repeat over Bevy's 3600 s time wrap, so a
   gale is rough, not fast, and a turning wind never sweeps the pattern. Wakes: `game::wakes` (`Wakes`, pure) drops a ring every
