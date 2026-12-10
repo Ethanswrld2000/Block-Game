@@ -31,12 +31,12 @@
         (id: "orrin", play: "C13", when: [Dungeon(5), Near(npc: "orrin", within: 6.0, sight: true)]),
         (id: "telescope", play: "C14", when: [Flag("used_telescope"), Recruited("orrin")]),
         (id: "airship", play: "C15", when: [Made("airship")]),
-        (id: "the_aunt", play: "C16", when: [Near(npc: "aunt", within: 8.0, sight: true)]),
+        (id: "the_aunt", play: "C16", when: [Played("C14"), Near(npc: "aunt", within: 8.0, sight: true)]),
     ],
     clues: {
         "rotting_gate_east": (
             title: "The old gate",
-            text: "Bram says there's an old gate east of camp. Things come out of it, things worth having.",
+            text: "Bram's map shows an old gate of rotten stone, with things worth having inside. Nobody walks in: the wizard among the mossy stones sends your spirit.",
         ),
         "aunt_was_looking": (
             title: "She was looking for something",

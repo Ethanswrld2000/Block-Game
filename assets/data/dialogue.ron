@@ -930,7 +930,13 @@
     ),
     "sporrow_elder": (
         start: "greet",
+        again: "again",
         nodes: {
+            "again": (
+                mood: Angry,
+                say: ["SPORROW_ELDER_AGAIN_01"],
+                choices: [(text: "Goodbye.", end: true)],
+            ),
             "greet": (
                 mood: Angry,
                 anim: HeadShake,
@@ -941,7 +947,13 @@
     ),
     "aunt": (
         start: "greet",
+        again: "again",
         nodes: {
+            "again": (
+                mood: Neutral,
+                say: ["AUNT_AGAIN_01"],
+                choices: [(text: "Goodbye.", end: true)],
+            ),
             "greet": (
                 mood: Neutral,
                 say: ["C16_01"],

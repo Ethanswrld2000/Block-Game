@@ -295,20 +295,6 @@
     ),
     (
         // Played by the guide (guide.ron) when this day-one step comes up.
-        id: "G_wood",
-        title: "Raw wood",
-        actors: {
-            "bram": (from: Player, offset: (3.0, 0.0, 7.0)),
-        },
-        steps: [
-            Camera(Actor("bram"), 0.8),
-            Walk("bram", (from: Player, offset: (0.5, 0.0, 2.6))),
-            Face("bram", Player),
-            Say("bram", "G_wood_01"),
-        ],
-    ),
-    (
-        // Played by the guide (guide.ron) when this day-one step comes up.
         id: "G_crafter",
         title: "The block crafter",
         actors: {
@@ -318,6 +304,7 @@
             Camera(Actor("bram"), 0.8),
             Walk("bram", (from: Player, offset: (0.5, 0.0, 2.6))),
             Face("bram", Player),
+            Say("bram", "G_wood_01"),
             Say("bram", "G_crafter_01"),
         ],
     ),
@@ -338,7 +325,7 @@
     (
         // Played by the guide (guide.ron) when this day-one step comes up.
         id: "G_gate",
-        title: "The Rotting Gate",
+        title: "The mossy stones",
         actors: {
             "bram": (from: Player, offset: (3.0, 0.0, 7.0)),
         },
@@ -493,6 +480,7 @@
             Clue("aunt_was_looking"),
             Say("liora", "C08_07"),
             Say("liora", "C08_08"),
+            Flag("liora_told"),
         ],
     ),
     (

@@ -33,6 +33,7 @@
 // After day one the main quest goes on: down through the Rotting Gate to free Messler, back to camp where
 // he marks the next dungeon and tells you to build a proper home (M_maptable: at least 5 by 5 inside and 3
 // high, a door, a torch; `rules::HOME_MIN`), the carpentry bench, a door, a torch, then the house itself.
+// Then back to the stones for the Flooded Crypt (Liora), and back to camp for her story (C08b sets `liora_told`).
 (
     steps: [
         (
@@ -101,7 +102,7 @@
         (
             id: "map_table",
             title: "Bram's map table",
-            text: "Bram will stay at your camp for good if you build him a map table. Open the urn and put in 4 raw wood and 4 sticks. At the table you can read his map of the island: it fills in as you explore, and every dungeon is marked with an X.",
+            text: "Bram will stay at your camp for good if you build him a map table. Open the urn and put in 4 raw wood and 4 sticks. At the table you can read his map of the island: it fills in as you explore, and the dungeons he knows are marked with an X.",
             goal: Step("map_table"),
             cutscene: "G_map",
         ),
@@ -117,18 +118,12 @@
             cutscene: "G_maptable",
         ),
         (
-            id: "wood",
-            title: "Raw wood",
-            text: "Bare hands can't cut logs, but the axe can. Chop a tree: each log splits into raw wood. Gather at least 6.",
-            goal: Have([("raw_wood", 6)]),
-            cutscene: "G_wood",
-        ),
-        (
             id: "block_crafter",
             title: "The block crafter",
-            text: "Open the urn and put in 4 raw wood and 4 sticks for its next step, the Block Crafter.",
+            text: "Chop a tree with your axe (each log splits into raw wood), then open the urn and put in 4 raw wood and 4 sticks for its next step, the Block Crafter.",
             goal: Step("block_crafter"),
             marks: [
+                (name: "Trees", blocks: ["log", "swamp_log", "redwood_log"], until: ("raw_wood", 4)),
                 (name: "Sticks", blocks: ["twig_*", "dry_brush"], until: ("stick", 4)),
             ],
             cutscene: "G_crafter",
@@ -158,9 +153,9 @@
         (
             id: "free_messler",
             title: "Through the Rotting Gate",
-            text: "Let Brindlespheimer's spell take you inside. Fight down through every floor and beat the last boss. Someone is locked up down there.",
+            text: "Talk to Brindlespheimer at the mossy stones and pick the Rotting Gate in his vision. Fight down through every floor and beat the last boss. Someone is locked up down there.",
             goal: Flag("messler_found"),
-            place: "gate",
+            place: "stones",
         ),
         (
             id: "messler_map",
@@ -192,6 +187,20 @@
             title: "Build a house",
             text: "Build a closed room: walls, floor and roof all round, at least 5 by 5 blocks inside and 3 high. Put the door in a wall and a torch inside, then stand in it. Wood slats will do to start; some materials build better than others.",
             goal: Home,
+        ),
+        (
+            id: "crypt",
+            title: "The Flooded Crypt",
+            text: "Messler marked the Flooded Crypt. Go back to Brindlespheimer at the mossy stones and pick it in his vision. The court keeps a prisoner out there: find their island and beat what guards it.",
+            goal: Flag("liora_found"),
+            place: "stones",
+        ),
+        (
+            id: "liora_camp",
+            title: "Liora's story",
+            text: "Liora is free. Go back to camp: she'll tell you what she knows by the fire.",
+            goal: Flag("liora_told"),
+            place: "camp",
         ),
     ],
 )
