@@ -88,6 +88,7 @@ fn count(
     mut tick: Local<f32>,
     (mut mined, mut slain, mut crafted): (MessageReader<crate::interact::Mined>, MessageReader<CreatureSlain>, MessageReader<crate::station::board::Crafted>),
     (mut gain, mut toast): (MessageWriter<crate::progress::GainXp>, MessageWriter<Toast>),
+    (mut inv, items, mut spill): (ResMut<crate::inventory::Inventory>, Res<crate::items::Items>, MessageWriter<crate::inventory::Spill>),
 ) {
     let data = &goals.0;
     let mut finished = Vec::new();
@@ -131,7 +132,13 @@ fn count(
     if !journey.current(data).is_some_and(|r| journey.region_done(r)) {
         return;
     }
-    journey.advance(data);
+    for r in journey.advance(data) {
+        let Some(id) = data.regions[r].reward.as_deref().and_then(|n| items.id(n)) else { continue };
+        if let Some(left) = inv.add(&items, crate::inventory::grid::Stack::new(id, 1)) {
+            spill.write(crate::inventory::Spill { stack: left, at: player.pos + Vec3::Y });
+        }
+        toast.write(Toast(format!("Journey reward: {}", items.get(id).title)));
+    }
     let done = &data.regions[before].title;
     toast.write(Toast(match journey.current(data) {
         Some(next) => format!("{done} goals done. Next: {}", next.title),

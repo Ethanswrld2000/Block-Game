@@ -11,6 +11,10 @@
 //! - `commission:<n>` (Gilm, Liora): hand over `needs`, get `makes` ->
 //!   `commission_done` / `commission_short`. Gilm only offers what you can't make yet.
 //! - `trade:<id>` (Wren): today's stock -> `trade_done` / `trade_short`.
+//! - `crystal` (Brindlespheimer): takes a crystal you carry for the next place in his vision
+//!   that asks for one (astral.ron `crystal`; story flag `crystal:<chain>`) -> `crystal_taken` /
+//!   `crystal_none` (nothing to give). Taking the fourth crystal marks the Shardfall Isle on the map.
+//! - A commission with `once: true` is offered until you've had it (story flag `got:<tree>:<item>`).
 //!
 //! Messler also remarks on what happens at the cooking pot (`board::Cooked`).
 
@@ -66,6 +70,14 @@ pub struct Commissions {
 pub struct Commission {
     pub makes: String,
     pub needs: BTreeMap<String, u32>,
+    /// Made only once per world (a quest, not a service).
+    #[serde(default)]
+    pub once: bool,
+}
+
+/// The story flag for a `once` commission that's been made.
+pub fn got_flag(tree: &str, item: &str) -> String {
+    format!("got:{tree}:{item}")
 }
 
 #[derive(Resource, Deserialize, Debug, Clone)]
@@ -167,7 +179,10 @@ fn add_choices(mut book: ResMut<NpcBook>, data: Res<Services>, trades: Res<Trade
             .enumerate()
             .map(|(i, m)| {
                 let title = items.id(&m.makes).map_or(m.makes.clone(), |id| items.get(id).title.clone());
-                let without = if c.only_unknown { vec![format!("knows:{}", m.makes)] } else { Vec::new() };
+                let mut without = if c.only_unknown { vec![format!("knows:{}", m.makes)] } else { Vec::new() };
+                if m.once {
+                    without.push(format!("got:{}", m.makes));
+                }
                 plain_choice(format!("{title} ({})", list(&items, &m.needs)), format!("commission:{i}"), Vec::new(), without)
             })
             .collect();
@@ -196,7 +211,17 @@ fn add_choices(mut book: ResMut<NpcBook>, data: Res<Services>, trades: Res<Trade
 }
 
 /// While you talk: which replies count (what you can already make, today's stock).
-fn offers(mut talk: ResMut<Talk>, book: Res<NpcBook>, npcs: Query<&Npc>, (data, trades): (Res<Services>, Res<Trades>), benches: Res<Benches>, items: Res<Items>, clock: Res<WorldClock>) {
+#[allow(clippy::too_many_arguments)]
+fn offers(
+    mut talk: ResMut<Talk>,
+    book: Res<NpcBook>,
+    npcs: Query<&Npc>,
+    (data, trades): (Res<Services>, Res<Trades>),
+    benches: Res<Benches>,
+    items: Res<Items>,
+    clock: Res<WorldClock>,
+    story: Option<Res<crate::cutscene::Story>>,
+) {
     let Some(npc) = talk.with().and_then(|e| npcs.get(e).ok()) else { return };
     let Some(tree) = book.kinds.get(npc.kind).map(|k| k.dialogue.clone()) else { return };
     let mut extra = std::collections::HashSet::new();
@@ -208,13 +233,20 @@ fn offers(mut talk: ResMut<Talk>, book: Res<NpcBook>, npcs: Query<&Npc>, (data, 
             }
         }
     }
+    if let (Some(c), Some(story)) = (data.commissions.get(&tree), story.as_ref()) {
+        for m in c.list.iter().filter(|m| m.once) {
+            if story.flags.contains(&got_flag(&tree, &m.makes)) {
+                extra.insert(format!("got:{}", m.makes));
+            }
+        }
+    }
     if tree == "wren" {
         for i in stock(clock.day, trades.per_visit, trades.trades.len()) {
             extra.insert(format!("stock:{}", trades.trades[i].id));
         }
     }
     // Keep what others put there (`delve` adds the dungeon at hand).
-    extra.extend(talk.extra.iter().filter(|f| !f.starts_with("knows:") && !f.starts_with("stock:")).cloned());
+    extra.extend(talk.extra.iter().filter(|f| !f.starts_with("knows:") && !f.starts_with("stock:") && !f.starts_with("got:")).cloned());
     if talk.extra != extra {
         talk.extra = extra;
     }
@@ -232,6 +264,7 @@ fn serve(
     player: Res<Player>,
     (mut spill, mut toast, mut story): (MessageWriter<Spill>, MessageWriter<Toast>, Option<ResMut<crate::cutscene::Story>>),
     mut hand_over: MessageWriter<crate::npc::handover::HandOver>,
+    (astral, generator, mut waypoints): (Res<crate::astral::Data>, Option<Res<crate::world::Generator>>, ResMut<crate::map::Waypoints>),
 ) {
     let Some(service) = talk.take_service() else { return };
     let Some(npc) = talk.with().and_then(|e| npcs.get(e).ok()) else { return };
@@ -288,6 +321,11 @@ fn serve(
                     }
                 }
                 give(&mut inv, &m.makes, 1);
+                if m.once
+                    && let Some(st) = story.as_mut()
+                {
+                    st.flags.insert(got_flag(&tree, &m.makes));
+                }
                 ("commission_done", HashMap::from([("made".to_string(), title(&m.makes))]))
             } else {
                 ("commission_short", HashMap::from([("missing".to_string(), list(&items, &short.into_iter().collect()))]))
@@ -308,6 +346,36 @@ fn serve(
                 ("trade_short", HashMap::from([("missing".to_string(), list(&items, &short.into_iter().collect()))]))
             }
         }
+        ("crystal", _) => {
+            let Some(st) = story.as_mut() else { return };
+            let place = crate::astral::rules::crystal_for(&astral.0, &st.flags, |n| have(&inv, n)).cloned();
+            match place {
+                None => ("crystal_none", HashMap::new()),
+                Some(p) => {
+                    let crystal = p.crystal.clone().unwrap_or_default();
+                    if let Some(id) = items.id(&crystal) {
+                        inv.take(id, 1);
+                    }
+                    st.flags.insert(crate::astral::rules::crystal_flag(p.chain));
+                    toast.write(Toast(format!("{} will open in the vision", p.title)));
+                    // The last crystal isn't on the ground: he points you to the Shardfall Isle.
+                    let last_generic = !astral.0.areas.iter().any(|a| a.crystal.as_deref() == Some(crystal.as_str()) && !crate::astral::rules::crystal_given(a, &st.flags));
+                    if crystal == "vision_crystal"
+                        && last_generic
+                        && let Some(isle) = generator.as_ref().and_then(|g| g.0.heart_isle().map(|h| h.heart))
+                    {
+                        let at = Vec3::new(isle[0] as f32 + 0.5, isle[1] as f32, isle[2] as f32 + 0.5);
+                        if !waypoints.list.iter().any(|w| w.name == SHARDFALL) {
+                            waypoints.list.push(crate::map::Waypoint { name: SHARDFALL.into(), pos: at.to_array(), icon: crate::map::Icon::Dungeon });
+                        }
+                        st.flags.insert("shardfall_marked".to_string());
+                        ("crystal_last", HashMap::from([("place".to_string(), p.title.clone())]))
+                    } else {
+                        ("crystal_taken", HashMap::from([("place".to_string(), p.title.clone())]))
+                    }
+                }
+            }
+        }
         _ => {
             warn!("no service `{service}`");
             return;
@@ -316,6 +384,9 @@ fn serve(
     talk.vars = vars;
     talk.go_to(node);
 }
+
+/// The waypoint name for the Shardfall Isle.
+const SHARDFALL: &str = "The Shardfall Isle";
 
 /// Messler, near you, has something to say about your cooking (his barks in lines.ron).
 fn messler_remarks(

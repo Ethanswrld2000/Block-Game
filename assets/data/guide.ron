@@ -202,5 +202,12 @@
             goal: Flag("liora_told"),
             place: "camp",
         ),
+        (
+            id: "crystal",
+            title: "A crystal for the vision",
+            text: "The next place in Brindlespheimer's vision is sealed. Finish a region's journey (M) or ask Gilm, and bring Brindlespheimer the Vision Crystal.",
+            goal: Flag("crystal:3"),
+            place: "stones",
+        ),
     ],
 )

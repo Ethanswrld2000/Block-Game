@@ -22,6 +22,9 @@ pub struct Place {
     pub prisoner: Option<String>,
     #[serde(default)]
     pub found: Option<String>,
+    /// An item Brindlespheimer must be brought before this place opens (`crystal_flag` once given).
+    #[serde(default)]
+    pub crystal: Option<String>,
 }
 
 #[derive(Deserialize, Debug, Clone)]
@@ -36,6 +39,22 @@ pub fn load(text: &str) -> Result<AstralData, String> {
 /// A place opens once the story dungeon before it is cleared.
 pub fn open(chain: u8, cleared: u8) -> bool {
     chain <= cleared.saturating_add(1)
+}
+
+/// The story flag set when a place's crystal has been given to Brindlespheimer.
+pub fn crystal_flag(chain: u8) -> String {
+    format!("crystal:{chain}")
+}
+
+/// Has this place's crystal been given (or does it need none)?
+pub fn crystal_given(place: &Place, flags: &std::collections::BTreeSet<String>) -> bool {
+    place.crystal.is_none() || flags.contains(&crystal_flag(place.chain))
+}
+
+/// The place a crystal you hold goes to: the first in order that asks for one you have and
+/// hasn't had it yet. `have` counts an item in your pockets.
+pub fn crystal_for<'a>(data: &'a AstralData, flags: &std::collections::BTreeSet<String>, have: impl Fn(&str) -> u32) -> Option<&'a Place> {
+    data.areas.iter().find(|p| p.crystal.as_deref().is_some_and(|c| have(c) > 0) && !crystal_given(p, flags))
 }
 
 /// How hard the plane pushes after this many seconds there.
@@ -110,5 +129,31 @@ mod tests {
         assert_eq!(crypt.kind, Kind::Islands);
         assert_eq!(crypt.prisoner.as_deref(), Some("liora"));
         assert_eq!(crypt.found.as_deref(), Some("liora_found"));
+    }
+
+    #[test]
+    fn crystals_open_the_later_places_in_order() {
+        let d = load(include_str!("../../../../assets/data/astral.ron")).unwrap();
+        let crystal = |chain: u8| d.areas.iter().find(|a| a.chain == chain).and_then(|a| a.crystal.clone());
+        assert_eq!(crystal(1), None);
+        assert_eq!(crystal(2), None);
+        assert_eq!(crystal(3).as_deref(), Some("vision_crystal"));
+        assert_eq!(crystal(4).as_deref(), Some("vision_crystal"));
+        assert_eq!(crystal(5).as_deref(), Some("heart_crystal"));
+        let mut flags = std::collections::BTreeSet::new();
+        let vision = |n: &str| u32::from(n == "vision_crystal");
+        // Nothing to give: no place.
+        assert!(crystal_for(&d, &flags, |_| 0).is_none());
+        // A vision crystal goes to place 3, then 4; never to 5.
+        assert_eq!(crystal_for(&d, &flags, vision).map(|p| p.chain), Some(3));
+        flags.insert(crystal_flag(3));
+        assert!(crystal_given(d.areas.iter().find(|a| a.chain == 3).unwrap(), &flags));
+        assert_eq!(crystal_for(&d, &flags, vision).map(|p| p.chain), Some(4));
+        flags.insert(crystal_flag(4));
+        assert!(crystal_for(&d, &flags, vision).is_none());
+        // Only the heart crystal opens the vault.
+        assert_eq!(crystal_for(&d, &flags, |n| u32::from(n == "heart_crystal")).map(|p| p.chain), Some(5));
+        // Places with no crystal count as given.
+        assert!(crystal_given(&d.areas[0], &std::collections::BTreeSet::new()));
     }
 }

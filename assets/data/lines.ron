@@ -440,5 +440,11 @@
     (id: "BRINDLESPHEIMER_CLEARED_01", speaker: "brindlespheimer", text: "I know. The mold told me. It is quieter down there now."),
     (id: "BRINDLESPHEIMER_CLEARED_02", speaker: "brindlespheimer", text: "The worst of it will not come back. The rest always does."),
     (id: "BRINDLESPHEIMER_HELP_01", speaker: "brindlespheimer", text: "I can take you out of your body. The body waits here. It keeps its wounds."),
+    (id: "BRINDLESPHEIMER_CRYSTAL_01", speaker: "brindlespheimer", text: "Ah. It hums. Hold still... there. {place} is open to us now."),
+    (id: "BRINDLESPHEIMER_CRYSTAL_02", speaker: "brindlespheimer", text: "The vision needs one for every place the court has hidden. Ask for the vision when you're ready."),
+    (id: "BRINDLESPHEIMER_CRYSTAL_HEART_01", speaker: "brindlespheimer", text: "One place is left, and a common crystal will not open it. It needs a heart crystal."),
+    (id: "BRINDLESPHEIMER_CRYSTAL_HEART_02", speaker: "brindlespheimer", text: "There is only one. It grows on the Shardfall Isle, high above the clouds. I've put it on your map."),
+    (id: "BRINDLESPHEIMER_CRYSTAL_NONE_01", speaker: "brindlespheimer", text: "You carry nothing the vision wants. Not yet."),
+    (id: "BRINDLESPHEIMER_CRYSTAL_NONE_02", speaker: "brindlespheimer", text: "Vision crystals turn up when you finish a long journey somewhere on the island. People find them too. Ask around."),
     (id: "BRINDLESPHEIMER_HELP_02", speaker: "brindlespheimer", text: "If the spirit falls, it wakes back here. What it found down there stays down there."),
 ]

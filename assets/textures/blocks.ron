@@ -113,6 +113,7 @@
         "moonpetal": 106,
         "waystone": 107,
         "waystone_top": 108,
+        "skyheart": 109,
     },
     variants: {
         "grass_top": (tiles: ["grass_top_2", "grass_top_3", "grass_top_4"], turn: true),

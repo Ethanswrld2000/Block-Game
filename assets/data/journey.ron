@@ -6,6 +6,8 @@
 //       | Find("barrow" | "dungeon") | Below(height) | Sky (stand on a sky island)
 // count: how many times (default 1). xp: given when the goal is done.
 // target: None | Biomes([biomes]) (nearest main-island ground) | SkyIsland
+// reward: Some("item") is handed over when the region's goals are all done (vision crystals
+//         for Brindlespheimer's vision, see astral.ron).
 (
     regions: [
         (
@@ -31,7 +33,7 @@
         ),
         (
             name: "desert", title: "Desert",
-            hint: "Hot by day, worse at noon. Wear light clothes and travel at dawn.",
+            reward: Some("vision_crystal"), hint: "Hot by day, worse at noon. Wear light clothes and travel at dawn.",
             target: Biomes(["dunes"]),
             goals: [
                 (key: "desert_reach", text: "Reach the desert", when: Reach(["dunes"]), xp: 50.0),
@@ -41,7 +43,7 @@
         ),
         (
             name: "mountains", title: "Snowy Mountains",
-            hint: "Freezing, deadly on winter nights. Furs, fire and the Warmth spell.",
+            reward: Some("vision_crystal"), hint: "Freezing, deadly on winter nights. Furs, fire and the Warmth spell.",
             target: Biomes(["frost_peaks"]),
             goals: [
                 (key: "peaks_reach", text: "Reach the snowy mountains", when: Reach(["frost_peaks"]), xp: 60.0),
@@ -51,7 +53,7 @@
         ),
         (
             name: "caves", title: "Deep Caves",
-            hint: "The air thins below y -150. Go in short trips and light the way back.",
+            reward: Some("vision_crystal"), hint: "The air thins below y -150. Go in short trips and light the way back.",
             goals: [
                 (key: "caves_deep", text: "Go below y -150", when: Below(-150.0), xp: 60.0),
                 (key: "caves_iron", text: "Mine iron ore", when: Mine(["iron_ore"]), count: 6, xp: 50.0),

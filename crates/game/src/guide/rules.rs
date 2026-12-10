@@ -203,7 +203,7 @@ mod tests {
         assert!(first.marks.iter().any(|m| m.blocks.iter().any(|b| matches(b, "twig_north"))), "points to twigs");
         assert!(first.marks.iter().any(|m| m.blocks.iter().any(|b| matches(b, "pebble"))), "points to pebbles");
         let ids: Vec<_> = data.steps.iter().map(|s| s.id.as_str()).collect();
-        assert_eq!(ids, ["gather", "fiber", "camp", BED, "axe", "logs", "bram_fiber", "map_table", "fire", "block_crafter", "slats", "sleep", "gate", "free_messler", "messler_map", "carpentry", "door", "torch", "house", "crypt", "liora_camp"]);
+        assert_eq!(ids, ["gather", "fiber", "camp", BED, "axe", "logs", "bram_fiber", "map_table", "fire", "block_crafter", "slats", "sleep", "gate", "free_messler", "messler_map", "carpentry", "door", "torch", "house", "crypt", "liora_camp", "crystal"]);
         let at = |id: &str| &data.steps[ids.iter().position(|i| *i == id).unwrap()];
         assert_eq!(at("camp").goal, Goal::Camp);
         assert_eq!(at(BED).goal, Goal::Step("camp_mat".into()), "the urn weaves the camp mat");

@@ -1051,6 +1051,20 @@ def deepstone_shard(c):
     c.dot(11, 4, hexc("d8f0ff"))
 
 
+def vision_crystal(c):
+    c.poly([(10, 1), (16, 8), (13, 18), (7, 18), (4, 8)], hexc("6a4ab8"), kind="gem")
+    c.poly([(10, 3), (13, 8), (10, 15), (7, 8)], hexc("a68ef0"), kind="gem")
+    c.line(10, 3, 10, 16, 1, hexc("d8ccff"))
+    c.dot(9, 6, hexc("ffffff"))
+
+
+def heart_crystal(c):
+    c.poly([(10, 1), (17, 7), (15, 15), (10, 19), (5, 15), (3, 7)], hexc("a8285e"), kind="gem")
+    c.poly([(10, 4), (14, 8), (10, 15), (6, 8)], hexc("e070a6"), kind="gem")
+    c.ellipse(10, 9, 2.5, 2.5, hexc("ffe0f0"), kind="soft")
+    c.dot(8, 5, hexc("ffffff"))
+
+
 def warden_sigil(c):
     c.ellipse(10, 10, 8.5, 8.5, hexc("8a7448"), kind="metal")
     c.ellipse(10, 10, 6.5, 6.5, hexc("3a3428"))
@@ -1278,7 +1292,7 @@ DRAW = {f.__name__: f for f in [
     levitation_draught, light_draught, warmth_draught, focus_tonic,
     tool_urn, hearth_urn, star_urn, golem_urn, portable_bedroll, portable_tent, airship,
     carpentry_urn, gear_urn, vehicle_urn, iron_dagger, rapier, makeshift_pistol, rifle, iron_helm, iron_mail,
-    mold_bloom, deepstone_shard, warden_sigil, linen_robe, sun_hat, fur_boots, reed_breather,
+    mold_bloom, deepstone_shard, warden_sigil, vision_crystal, heart_crystal, linen_robe, sun_hat, fur_boots, reed_breather,
     barley, mire_tuber, iron_shot, floor_key,
     iron_hammer, steel_hammer, wooden_shield, hide_shield, iron_shield,
 ]}

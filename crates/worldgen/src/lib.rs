@@ -35,7 +35,7 @@ pub use biome::{Biome, Biomes, Guaranteed, Region, TreeKind};
 pub use delve::{in_old_pocket, in_pocket, Delves, Floor, FloorPlan, RoomType, POCKET};
 pub use dungeons::{Aabb, Dungeon, Look, SpawnKind, SpawnPoint, Veil};
 pub use floating::{Land, MAIN_RADIUS};
-pub use landmarks::{AuntIsland, Castle, Forge, Stones, AUNT_RADIUS, SPORROW_RADIUS, STONES_RADIUS};
+pub use landmarks::{AuntIsland, Castle, Forge, HeartIsle, Stones, AUNT_RADIUS, HEART_RADIUS, SPORROW_RADIUS, STONES_RADIUS};
 pub use structures::{Barrow, Hut, Village};
 
 use std::sync::Arc;
@@ -127,6 +127,8 @@ struct Ids {
     silverwood_log: BlockId,
     silverwood_leaves: BlockId,
     star_crystal: BlockId,
+    glimmer_moss: BlockId,
+    skyheart: BlockId,
 }
 
 /// The world generator. Build once, share between threads with `Arc`.
@@ -182,6 +184,7 @@ struct Landmarks {
     forge: Option<landmarks::Forge>,
     castle: Option<landmarks::Castle>,
     aunt: Option<landmarks::AuntIsland>,
+    heart: Option<landmarks::HeartIsle>,
     stones: Option<landmarks::Stones>,
 }
 
@@ -203,6 +206,8 @@ impl WorldGen {
             silverwood_log: b("silverwood_log")?,
             silverwood_leaves: b("silverwood_leaves")?,
             star_crystal: b("star_crystal")?,
+            glimmer_moss: b("glimmer_moss")?,
+            skyheart: b("skyheart")?,
             dirt: b("dirt")?,
             water: b("water")?,
             coal: b("coal_ore")?,
@@ -255,6 +260,7 @@ impl WorldGen {
         // The story dungeons, with Sporrow and the castle placed by the Gate.
         wg.search_chain();
         wg.landmarks.aunt = wg.search_aunt_island();
+        wg.landmarks.heart = wg.search_heart_isle();
         wg.landmarks.stones = wg.search_stones();
         Ok(wg)
     }

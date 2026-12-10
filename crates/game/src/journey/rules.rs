@@ -59,6 +59,9 @@ pub struct Region {
     #[serde(default)]
     pub target: Target,
     pub goals: Vec<Goal>,
+    /// An item handed to you when every goal of this region is done (e.g. a vision crystal).
+    #[serde(default)]
+    pub reward: Option<String>,
 }
 
 #[derive(Debug, Clone, Deserialize)]

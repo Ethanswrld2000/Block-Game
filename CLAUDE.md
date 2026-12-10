@@ -820,7 +820,15 @@ This is not a Minecraft clone: original names, art, creatures and systems only.
   theme's boss when you step on; the first one down clears the place (`Delve::clear`, story `Dungeon(n)`), drops its urn and
   frees the prisoner chained at the far side (C08 as before). The circle of lights on the start island, falling off, or the
   spirit falling takes you back. Look: violet starry sunless sky and haze (`sky::ASTRAL_*`), drifting motes, no rain.
-  Story dungeons 3-5 aren't in the vision yet. Screenshots: `BLOCKGAME_VISION=1`, `BLOCKGAME_ASTRAL=2` (`=2:boss`).
+  Screenshots: `BLOCKGAME_VISION=1`, `BLOCKGAME_ASTRAL=2` (`=2:boss`).
+- Vision crystals: places 3-5 in astral.ron (Root-choked Hall, Collapsed Mine, Castle Vault) also need a `crystal` given to
+  Brindlespheimer (reply "I brought a crystal.", service `crystal` in `cast::services`; story flag `crystal:<chain>`,
+  `astral::rules::{crystal_for, crystal_given}`); sealed ones say so in the vision. 3 and 4 take a `vision_crystal`: from
+  journey.ron regions with `reward` (desert, mountains, caves; `journey::count` hands it over) or Gilm's one-time commission
+  (services.ron `once: true`, flag `got:<tree>:<item>`). 5 takes the `heart_crystal`: the `skyheart` block on the Shardfall
+  Isle (`worldgen::landmarks::HeartIsle`, `WorldGen::heart_isle`, once per world, 900-1600 from spawn, `SKY_MIN` + 270, above
+  every other island: a glimmer-moss meadow with star-crystal spires on one long downward spike, floating shards round it,
+  `islands::span` shapes it). Giving the last vision crystal marks it on the map. Main quest step `crystal`.
 - Next: see `docs/GAMEPLAY_LOOP.md`.
 
 ## Testing without a screen

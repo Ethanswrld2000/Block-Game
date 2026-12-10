@@ -3,7 +3,9 @@
 //   kind:     Dungeon (a run of the dungeon's floors, game::delve) or Islands (a field of floating islands, worldgen::astral)
 //   prisoner: who the court keeps there (npcs.ron dialogue key), chained on the first boss island you clear;
 //   found:    the story flag that says they're free (set by their cutscene), so they're not chained again
-// A place opens once the one before it is cleared. Story dungeons 3-5 aren't in the vision yet.
+//   crystal:  an item Brindlespheimer must be brought before the place opens (his "I brought a crystal" reply,
+//             service `crystal` in game::cast::services; sets story flag `crystal:<chain>`)
+// A place opens once the one before it is cleared and, if it asks for one, its crystal has been given.
 (
     areas: [
         (
@@ -19,6 +21,27 @@
             text: "Drowned stone adrift in the plane, bridges between. The court keeps its enemies here. The longer you stay, the more come for you.",
             prisoner: Some("liora"),
             found: Some("liora_found"),
+        ),
+        (
+            chain: 3,
+            kind: Dungeon,
+            title: "The Root-choked Hall",
+            text: "A hall the roots took long ago. They are still taking. Soft floors go down.",
+            crystal: Some("vision_crystal"),
+        ),
+        (
+            chain: 4,
+            kind: Dungeon,
+            title: "The Collapsed Mine",
+            text: "Someone dug too deep and the deep dug back. Four floors of dark, and blades still swinging.",
+            crystal: Some("vision_crystal"),
+        ),
+        (
+            chain: 5,
+            kind: Dungeon,
+            title: "The Castle Vault",
+            text: "The castle's vault, cold the way a held breath is cold. Only the heart of the Shardfall Isle shows the way.",
+            crystal: Some("heart_crystal"),
         ),
     ],
 )

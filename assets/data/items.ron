@@ -199,6 +199,10 @@
         (name: "mold_bloom", title: "Mold Bloom", kind: Material, mass: 0.05, stack: 32),
         (name: "deepstone_shard", title: "Deepstone Shard", kind: Material, mass: 0.3, stack: 32),
         (name: "warden_sigil", title: "Warden's Sigil", kind: Material, mass: 0.1, stack: 8),
+        // Brindlespheimer takes one to open the next place in his vision (astral.ron `crystal`): from region goals
+        // (journey.ron `reward`) and Gilm's commission; the Heart Crystal only from the Shardfall Isle (`skyheart`).
+        (name: "vision_crystal", title: "Vision Crystal", kind: Material, mass: 0.2, stack: 8),
+        (name: "heart_crystal", title: "Heart Crystal", kind: Material, mass: 0.5, stack: 1),
         // Dropped by a dungeon floor's boss; opens the stair down in its arena (game::delve). Gone when you leave the floor.
         (name: "floor_key", title: "Boss Key", kind: Material, mass: 0.1, stack: 1),
         // A weapon.

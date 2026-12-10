@@ -94,19 +94,40 @@ struct Shown<'a> {
     place: &'a rules::Place,
     open: bool,
     cleared: bool,
+    /// The place before it has fallen, but its crystal hasn't been given yet.
+    wants_crystal: bool,
 }
 
-fn places<'a>(data: &'a Data, below: &Below) -> Vec<Shown<'a>> {
+fn places<'a>(data: &'a Data, below: &Below, story: Option<&crate::cutscene::Story>) -> Vec<Shown<'a>> {
     let cleared = below.chain_cleared();
+    let none = std::collections::BTreeSet::new();
+    let flags = story.map_or(&none, |s| &s.flags);
     data.0
         .areas
         .iter()
-        .map(|p| Shown { place: p, open: rules::open(p.chain, cleared), cleared: below.chain_ids.iter().any(|(n, id)| *n == p.chain && below.delve.done(*id)) })
+        .map(|p| {
+            let reached = rules::open(p.chain, cleared);
+            let given = rules::crystal_given(p, flags);
+            Shown {
+                place: p,
+                open: reached && given,
+                cleared: below.chain_ids.iter().any(|(n, id)| *n == p.chain && below.delve.done(*id)),
+                wants_crystal: reached && !given,
+            }
+        })
         .collect()
 }
 
 /// His reply opens it once the talk has closed (`BLOCKGAME_VISION=1` at once).
-fn open(mut vision: ResMut<Vision>, mut talk: ResMut<Talk>, mut menus: ResMut<Menus>, data: Res<Data>, below: Res<Below>, mut sounds: MessageWriter<PlaySound>, mut forced: Local<bool>) {
+#[allow(clippy::too_many_arguments)]
+fn open(
+    mut vision: ResMut<Vision>,
+    mut talk: ResMut<Talk>,
+    mut menus: ResMut<Menus>,
+    (data, below, story): (Res<Data>, Res<Below>, Option<Res<crate::cutscene::Story>>),
+    mut sounds: MessageWriter<PlaySound>,
+    mut forced: Local<bool>,
+) {
     if !*forced {
         *forced = true;
         if std::env::var_os("BLOCKGAME_VISION").is_some() {
@@ -124,7 +145,7 @@ fn open(mut vision: ResMut<Vision>, mut talk: ResMut<Talk>, mut menus: ResMut<Me
     vision.shown = 0.0;
     vision.dirty = true;
     // The newest place you can go first.
-    let list = places(&data, &below);
+    let list = places(&data, &below, story.as_deref());
     vision.selected = list.iter().rposition(|p| p.open && !p.cleared).or_else(|| list.iter().rposition(|p| p.open)).unwrap_or(0);
     menus.open = true;
     sounds.write(PlaySound::new("spell_on").gain(0.6).speed(0.55));
@@ -161,7 +182,7 @@ fn build(
     mut commands: Commands,
     theme: Res<Theme>,
     mut vision: ResMut<Vision>,
-    (data, below): (Res<Data>, Res<Below>),
+    (data, below, story, items): (Res<Data>, Res<Below>, Option<Res<crate::cutscene::Story>>, Res<crate::items::Items>),
     mut root: Query<&mut Visibility, (With<VisionRoot>, Without<VisionPanel>)>,
     panel: Query<(Entity, Option<&Children>), With<VisionPanel>>,
 ) {
@@ -180,7 +201,7 @@ fn build(
     }
     *vis = Visibility::Inherited;
     let theme = &*theme;
-    let list = places(&data, &below);
+    let list = places(&data, &below, story.as_deref());
     let rows = list.len() + HIDDEN;
     let path_h = rows as f32 * ROW;
     let centre = |k: usize| Vec2::new(PATH_W * 0.5, path_h - ROW * (k as f32 + 0.5));
@@ -221,12 +242,15 @@ fn build(
                 if p.place.kind == Kind::Islands && p.place.prisoner.is_some() {
                     d.spawn(text("Someone is held there, behind a boss. Boss islands are rare: you'll have to look.", sizes::SMALL, colors::MUTED));
                 }
-                let (status, color) = if !p.open {
-                    ("Sealed until the place before it falls", colors::FAINT)
+                let crystal = p.place.crystal.as_deref().map_or(String::new(), |c| items.id(c).map_or(c.to_string(), |i| items.get(i).title.clone()));
+                let (status, color) = if p.wants_crystal {
+                    (format!("Sealed. Bring Brindlespheimer a {crystal} to open it"), colors::GOLD)
+                } else if !p.open {
+                    ("Sealed until the place before it falls".to_string(), colors::FAINT)
                 } else if p.cleared {
-                    ("Cleared. You can go back", colors::GOOD)
+                    ("Cleared. You can go back".to_string(), colors::GOOD)
                 } else {
-                    ("Open to you", colors::TEXT)
+                    ("Open to you".to_string(), colors::TEXT)
                 };
                 d.spawn(text(status, sizes::LABEL, color));
                 if p.open {

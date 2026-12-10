@@ -179,4 +179,6 @@
     (name: "moonpetal", top: "moonpetal", solid: false, opaque: false, hardness: 0.05, material: "plant", shape: plant),
     // A teleport stone (`game::waystone`): right click lists the other waystones set down.
     (name: "waystone", top: "waystone_top", side: "waystone", hardness: 4.0, material: "stone", light: 9),
+    // The heart of the Shardfall Isle (`worldgen::landmarks::HeartIsle`): breaks into the Heart Crystal (drops.ron).
+    (name: "skyheart", top: "skyheart", hardness: 3.0, material: "stone", light: 13),
 ]

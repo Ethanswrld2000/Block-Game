@@ -816,6 +816,7 @@
                 say: ["BRINDLESPHEIMER_AGAIN_01", "BRINDLESPHEIMER_AGAIN_02"],
                 choices: [
                     (text: "Show me the vision.", tone: "Ready", goto: "vision"),
+                    (text: "I brought a crystal.", tone: "Ready", service: "crystal"),
                     (text: "Who are you?", tone: "Ask", goto: "who"),
                     (text: "What is the astral plane?", tone: "Ask", goto: "plane"),
                     (text: "How does the dungeon work?", tone: "Ask", goto: "rules"),
@@ -842,6 +843,7 @@
                 say: ["BRINDLESPHEIMER_HUB_01"],
                 choices: [
                     (text: "Show me the vision.", tone: "Ready", goto: "vision"),
+                    (text: "I brought a crystal.", tone: "Ready", service: "crystal"),
                     (text: "Who are you?", tone: "Ask", goto: "who"),
                     (text: "What is the astral plane?", tone: "Ask", goto: "plane"),
                     (text: "How does the dungeon work?", tone: "Ask", goto: "rules"),
@@ -869,6 +871,24 @@
                     (text: "Show me.", tone: "Ready", act: Vision, end: true),
                     (text: "Not yet.", goto: "hub"),
                 ],
+            ),
+            "crystal_taken": (
+                mood: Happy,
+                anim: Nod,
+                say: ["BRINDLESPHEIMER_CRYSTAL_01", "BRINDLESPHEIMER_CRYSTAL_02"],
+                then: "hub",
+            ),
+            "crystal_last": (
+                mood: Happy,
+                anim: Point,
+                say: ["BRINDLESPHEIMER_CRYSTAL_01", "BRINDLESPHEIMER_CRYSTAL_HEART_01", "BRINDLESPHEIMER_CRYSTAL_HEART_02"],
+                then: "hub",
+            ),
+            "crystal_none": (
+                mood: Neutral,
+                anim: Shrug,
+                say: ["BRINDLESPHEIMER_CRYSTAL_NONE_01", "BRINDLESPHEIMER_CRYSTAL_NONE_02"],
+                then: "hub",
             ),
             "here_rotting_bog": (
                 mood: Neutral,
