@@ -9,6 +9,7 @@
     messler_hearing: 16.0,
     // Things people make for you: hand over `needs` and they give you `makes`.
     // only_unknown: offered only while no recipe you've learned makes it.
+    // once: true = a quest, offered until you have had it once (story flag `got:<tree>:<item>`).
     commissions: {
         // Gilm: tools you can't make yet.
         "gilm": (only_unknown: true, list: [
@@ -17,6 +18,8 @@
             (makes: "steel_sword", needs: {"raw_iron": 5, "coal": 3, "stick": 1}),
             (makes: "spirit_pickaxe", needs: {"raw_iron": 4, "spirit_ember": 3, "stick": 1}),
             (makes: "spirit_axe", needs: {"raw_iron": 3, "spirit_ember": 3, "stick": 1}),
+            // A quest, once per world: he cuts a vision crystal for Brindlespheimer's vision.
+            (makes: "vision_crystal", needs: {"deepstone_shard": 2, "raw_iron": 2}, once: true),
         ]),
         // Liora: clothes and armor.
         "liora": (only_unknown: false, list: [

@@ -679,6 +679,7 @@ fn direct(
         let step = &steps[i];
         match step {
             Step::Say(actor, id) => {
+                cast(step, &scene.actors, &mut npcs, &mut commands);
                 let line = npc_book.lines.get(id);
                 let text = npc_book.lines.text(id).to_string();
                 let speaker = line.map_or(actor.as_str(), |l| l.speaker.as_str());
@@ -906,9 +907,20 @@ fn direct(
     }
 }
 
-/// Steps that change an actor for good: follow you, or leave the world. False for other steps.
+/// Steps that change an actor for good: follow you, or leave the world (true), or say a line,
+/// which marks them met (false, so the line still plays). False for other steps.
 fn cast(step: &Step, actors: &HashMap<String, Entity>, npcs: &mut Query<(Entity, &mut Transform, &mut Npc), Without<FlyCamera>>, commands: &mut Commands) -> bool {
     match step {
+        // Someone who speaks in a cutscene has met you: their next talk opens on `again`,
+        // not their first-meeting greeting.
+        Step::Say(a, _) => {
+            if let Some(e) = actors.get(a)
+                && let Ok((_, _, mut npc)) = npcs.get_mut(*e)
+            {
+                npc.flags.insert(crate::npc::dialogue::MET.to_string());
+            }
+            false
+        }
         Step::Follow(a) => {
             if let Some(e) = actors.get(a)
                 && let Ok((_, _, mut npc)) = npcs.get_mut(*e)

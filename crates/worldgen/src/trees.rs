@@ -377,7 +377,7 @@ fn disc(c: &mut Canvas, x: i32, y: i32, z: i32, r: i32, b: BlockId) {
 
 /// A cluster of crystal spires rooted a block into the ground: one tall point
 /// with a few shorter ones round it.
-fn crystal_spire(c: &mut Canvas, x: i32, ground: i32, z: i32, h: u64, crystal: BlockId) {
+pub(crate) fn crystal_spire(c: &mut Canvas, x: i32, ground: i32, z: i32, h: u64, crystal: BlockId) {
     let tall = 3 + (h >> 8) as i32 % 5;
     for y in ground..=ground + tall {
         c.put(x, y, z, crystal);

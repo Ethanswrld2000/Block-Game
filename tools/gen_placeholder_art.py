@@ -755,6 +755,21 @@ def waystone_top(s):
 TILES += [("waystone", waystone), ("waystone_top", waystone_top)]
 
 
+def skyheart(s):
+    # The Shardfall Isle's heart: deep rose crystal with a bright core and white facet lines.
+    img = noisy(s, [(150, 40, 96), (190, 70, 130), (226, 120, 170)], (8, 4))
+    ys, xs = np.mgrid[0:T, 0:T]
+    d = np.sqrt((xs - 15.5) ** 2 + (ys - 15.5) ** 2)
+    img[d < 6, :3] = (250, 190, 220)
+    img[d < 3, :3] = (255, 240, 250)
+    for k in (-1, 1):
+        img[np.abs(ys - 15.5 - k * (xs - 15.5)) < 0.7, :3] = (255, 224, 240)
+    return img
+
+
+TILES += [("skyheart", skyheart)]
+
+
 def main():
     root = os.path.join(os.path.dirname(__file__), "..", "assets", "textures")
     os.makedirs(root, exist_ok=True)

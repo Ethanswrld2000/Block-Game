@@ -66,4 +66,6 @@
     "gravel_layer_6": [("gravel", 1, 1.0)], "gravel_layer_4": [("gravel", 1, 1.0)], "gravel_layer_2": [("gravel", 1, 1.0)],
     "clay_layer_6": [("clay", 1, 1.0)], "clay_layer_4": [("clay", 1, 1.0)], "clay_layer_2": [("clay", 1, 1.0)],
     "peat_layer_6": [("peat", 1, 1.0)], "peat_layer_4": [("peat", 1, 1.0)], "peat_layer_2": [("peat", 1, 1.0)],
+    // The Shardfall Isle's heart.
+    "skyheart": [("heart_crystal", 1, 1.0)],
 }

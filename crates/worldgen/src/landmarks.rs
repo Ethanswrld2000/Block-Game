@@ -11,6 +11,10 @@
 //!   long abandoned, where Brindlespheimer stands (the only one on the island).
 //! - **The aunt's island**: a sky island of its own above the cloud line, with
 //!   her stone cottage (chimney on the back wall) and a broken arch facing its door.
+//! - **The Shardfall Isle**: the highest sky island, a crystal meadow on one long
+//!   downward spike, ringed by floating crystal shards. A `skyheart` block on a
+//!   pedestal in its middle drops the heart crystal (the last place in
+//!   Brindlespheimer's vision needs it).
 
 use crate::dungeons::Aabb;
 use crate::structures::{Hut, Village};
@@ -96,7 +100,7 @@ const ARCH_AHEAD: i32 = 13;
 
 impl AuntIsland {
     pub(crate) fn island(&self) -> crate::islands::Island {
-        crate::islands::Island { x: self.center[0], y: self.center[1], z: self.center[2], radius: self.radius, aunt: true }
+        crate::islands::Island { x: self.center[0], y: self.center[1], z: self.center[2], radius: self.radius, aunt: true, heart: false }
     }
 
     /// No trees here: round the cottage, the path and the arch.
@@ -106,6 +110,47 @@ impl AuntIsland {
         let along = dx * self.door.0 + dz * self.door.1;
         let across = (dx * self.door.1 - dz * self.door.0).abs();
         near(self.cottage, 9) || near(self.arch, 6) || ((0..=ARCH_AHEAD).contains(&along) && across <= 3)
+    }
+}
+
+/// The Shardfall Isle, the one place the heart crystal grows.
+#[derive(Debug, Clone, PartialEq)]
+pub struct HeartIsle {
+    /// Centre of the island and the height its top is shaped around.
+    pub center: [i32; 3],
+    pub radius: f32,
+    /// The `skyheart` block on its pedestal.
+    pub heart: [i32; 3],
+    pub bounds: Aabb,
+}
+
+/// The Shardfall Isle: this radius, its base this far above `SKY_MIN` (over every grid
+/// island and the aunt's), this far from spawn.
+pub const HEART_RADIUS: f32 = 30.0;
+const HEART_BASE: i32 = 270;
+const HEART_FROM_SPAWN: (f32, f32) = (900.0, 1600.0);
+/// Floating shards round the island: how many, and how far out past its edge.
+const SHARDS: i32 = 14;
+const SHARD_OUT: f32 = 14.0;
+
+impl HeartIsle {
+    pub(crate) fn island(&self) -> crate::islands::Island {
+        crate::islands::Island { x: self.center[0], y: self.center[1], z: self.center[2], radius: self.radius, aunt: false, heart: true }
+    }
+
+    /// Where each floating shard hangs (its middle) and how big it is.
+    pub fn shards(&self, seed: u64) -> Vec<([i32; 3], i32)> {
+        (0..SHARDS)
+            .map(|k| {
+                let h = hash2(seed ^ 0x5A_4D, k, 3);
+                let a = (k as f32 + unit(h) * 0.6) / SHARDS as f32 * std::f32::consts::TAU;
+                let r = self.radius + 4.0 + unit(h.rotate_left(13)) * SHARD_OUT;
+                let y = self.center[1] - 6 + (unit(h.rotate_left(29)) * 22.0) as i32;
+                let x = self.center[0] + (a.cos() * r) as i32;
+                let z = self.center[2] + (a.sin() * r) as i32;
+                ([x, y, z], 1 + (h >> 40) as i32 % 3)
+            })
+            .collect()
     }
 }
 
@@ -137,6 +182,11 @@ impl WorldGen {
     /// The aunt's island (one per world).
     pub fn aunt_island(&self) -> Option<&AuntIsland> {
         self.landmarks.aunt.as_ref()
+    }
+
+    /// The Shardfall Isle (one per world).
+    pub fn heart_isle(&self) -> Option<&HeartIsle> {
+        self.landmarks.heart.as_ref()
     }
 
     /// Brindlespheimer's stones (one per world).
@@ -218,9 +268,42 @@ impl WorldGen {
         None
     }
 
+    /// A spot far out over the island, clear of the grid's sky islands and the aunt's.
+    pub(crate) fn search_heart_isle(&self) -> Option<HeartIsle> {
+        let [sx, _, sz] = self.spawn;
+        let reach = HEART_RADIUS + SHARD_OUT + 6.0;
+        let room = reach as i32 + crate::islands::MAX_RADIUS + 24;
+        for k in 0..128u64 {
+            let h = hash2(self.seed ^ 0x4E_A2, k as i32, 11);
+            let a = unit(h) * std::f32::consts::TAU;
+            let r = HEART_FROM_SPAWN.0 + unit(h.rotate_left(17)) * (HEART_FROM_SPAWN.1 - HEART_FROM_SPAWN.0);
+            let (x, z) = (sx + (a.cos() * r) as i32, sz + (a.sin() * r) as i32);
+            let dist = |ix: i32, iz: i32| (((ix - x) as f32).powi(2) + ((iz - z) as f32).powi(2)).sqrt();
+            let crowded = ((x - room).div_euclid(192)..=(x + room).div_euclid(192)).any(|cx| {
+                ((z - room).div_euclid(192)..=(z + room).div_euclid(192))
+                    .any(|cz| crate::islands::island_in_cell(self, cx, cz).is_some_and(|i| dist(i.x, i.z) < reach + i.radius + 24.0))
+            }) || self.aunt_island().is_some_and(|au| dist(au.center[0], au.center[2]) < reach + au.radius + 40.0);
+            if !crowded {
+                return Some(self.build_heart_isle(x, z));
+            }
+        }
+        None
+    }
+
+    fn build_heart_isle(&self, x: i32, z: i32) -> HeartIsle {
+        let center = [x, crate::SKY_MIN + HEART_BASE, z];
+        let isl = crate::islands::Island { x, y: center[1], z, radius: HEART_RADIUS, aunt: false, heart: true };
+        let top = crate::islands::span(self, &isl, x, z).map_or(center[1], |s| s.1);
+        // A three-step pedestal, the heart on top.
+        let heart = [x, top + 4, z];
+        let r = (HEART_RADIUS + SHARD_OUT + 8.0) as i32;
+        let bounds = b_box((x - r, x + r), (center[1] - 12, (heart[1] + 4).max(center[1] + 24)), (z - r, z + r));
+        HeartIsle { center, radius: HEART_RADIUS, heart, bounds }
+    }
+
     fn build_aunt_island(&self, x: i32, z: i32) -> AuntIsland {
         let center = [x, crate::SKY_MIN + AUNT_BASE, z];
-        let isl = crate::islands::Island { x, y: center[1], z, radius: AUNT_RADIUS, aunt: true };
+        let isl = crate::islands::Island { x, y: center[1], z, radius: AUNT_RADIUS, aunt: true, heart: false };
         // The door faces back towards spawn; the cottage sits a little behind the middle.
         let (tx, tz) = (self.spawn[0] - x, self.spawn[2] - z);
         let door = if tx.abs() > tz.abs() { (tx.signum(), 0) } else { (0, tz.signum()) };
@@ -530,6 +613,46 @@ pub(crate) fn draw_stones(wg: &WorldGen, c: &mut Canvas, s: &Stones) {
     }
 }
 
+/// The Shardfall Isle's pedestal (deeprock, three steps) with the skyheart on top, and the
+/// crystal shards floating round the island.
+pub(crate) fn draw_heart_isle(wg: &WorldGen, c: &mut Canvas, h: &HeartIsle) {
+    let ids = wg.ids;
+    let [x, hy, z] = h.heart;
+    for (step, half) in [(3, 2), (2, 1), (1, 0)] {
+        let y = hy - step;
+        for dz in -half..=half {
+            for dx in -half..=half {
+                c.put(x + dx, y, z + dz, ids.deeprock);
+            }
+        }
+    }
+    // Fill under the bottom step down to the ground.
+    for dz in -2..=2 {
+        for dx in -2..=2 {
+            for y in hy - 6..hy - 3 {
+                c.put(x + dx, y, z + dz, ids.deeprock);
+            }
+        }
+    }
+    c.put(x, hy, z, ids.skyheart);
+    for y in hy + 1..=hy + 3 {
+        c.put(x, y, z, BlockId::AIR);
+    }
+    // Shards: small double-pointed crystals hanging in the air.
+    for ([sx, sy, sz], size) in h.shards(wg.seed) {
+        for dy in -size * 2..=size * 2 {
+            let w = size - (dy.abs() + 1) / 2;
+            for dz in -w..=w {
+                for dx in -w..=w {
+                    if dx.abs() + dz.abs() <= w {
+                        c.put(sx + dx, sy + dy, sz + dz, ids.star_crystal);
+                    }
+                }
+            }
+        }
+    }
+}
+
 /// The aunt's cottage (stone, a plank roof, a chimney on the back wall, a lit hearth)
 /// and the broken arch in front of it.
 pub(crate) fn draw_aunt_island(wg: &WorldGen, c: &mut Canvas, a: &AuntIsland) {
@@ -793,5 +916,32 @@ mod tests {
         // Where the aunt stands is on the ground in front of her door.
         let s = a.stand.map(|v| v.floor() as i32);
         assert!(at(s[0], s[1], s[2]).is_air() && !at(s[0], s[1] - 1, s[2]).is_air(), "she has ground to stand on");
+    }
+
+    #[test]
+    fn the_shardfall_isle_holds_the_skyheart_above_every_other_island() {
+        let wg = crate::tests::wg();
+        let h = wg.heart_isle().expect("the Shardfall Isle");
+        let d = (((h.center[0] - wg.spawn[0]).pow(2) + (h.center[2] - wg.spawn[2]).pow(2)) as f32).sqrt();
+        assert!((HEART_FROM_SPAWN.0 - 1.0..HEART_FROM_SPAWN.1 + 1.0).contains(&d), "{d} blocks from spawn");
+        assert!(h.center[1] > crate::SKY_MIN + 220, "above the grid's islands");
+        assert_eq!(wg.island_top(h.center[0], h.center[2]), crate::islands::span(&wg, &h.island(), h.center[0], h.center[2]).map(|s| s.1));
+        let at = |x: i32, y: i32, z: i32| {
+            let p = voxel::BlockPos::new(x, y, z);
+            let chunk = wg.generate(p.chunk());
+            let o = p.chunk().origin();
+            chunk.get((x - o.x) as usize, (y - o.y) as usize, (z - o.z) as usize)
+        };
+        let [x, y, z] = h.heart;
+        assert_eq!(at(x, y, z), wg.ids.skyheart, "the heart on its pedestal");
+        assert_eq!(at(x, y - 1, z), wg.ids.deeprock, "the pedestal");
+        assert!(at(x, y + 1, z).is_air(), "open above the heart");
+        // The shards float: crystal at their middle, air well below them.
+        for ([sx, sy, sz], _) in h.shards(wg.seed) {
+            if crate::islands::span(&wg, &h.island(), sx, sz).is_none() {
+                assert_eq!(at(sx, sy, sz), wg.ids.star_crystal, "shard at {sx},{sy},{sz}");
+                assert!(at(sx, sy - 8, sz).is_air(), "shard at {sx},{sy},{sz} floats");
+            }
+        }
     }
 }

@@ -345,17 +345,9 @@ fn start_here(mut t: Travel, (inv, items): (Res<Inventory>, Res<Items>), mut spi
     }
 }
 
-/// A spirit goes down by the warp (`warp`): straight after Brindlespheimer's
-/// cast, or on touching a door's veil (a spirit already at the entrance). No
-/// dungeon is walked into.
-fn enter(
-    mut below: ResMut<Below>,
-    time: Res<Time>,
-    (mode, player): (Res<MoveMode>, Res<Player>),
-    nearby: Res<Nearby>,
-    mut spirit: ResMut<Spirit>,
-    mut warp: ResMut<warp::Warp>,
-) {
+/// A spirit goes down by the warp (`warp`), straight after Brindlespheimer's
+/// vision casts it. No dungeon is walked into: gates in the world are scenery.
+fn enter(mut below: ResMut<Below>, time: Res<Time>, mut spirit: ResMut<Spirit>, mut warp: ResMut<warp::Warp>) {
     below.cooldown = (below.cooldown - time.delta_secs()).max(0.0);
     below.note = (below.note - time.delta_secs()).max(0.0);
     if std::mem::take(&mut spirit.warp)
@@ -365,14 +357,7 @@ fn enter(
             Some(n) => warp.start_astral(d, n),
             None => warp.start(d),
         }
-        return;
     }
-    if below.run.is_some() || warp.busy() || below.cooldown > 0.0 || *mode != MoveMode::Walk || !player.ready || !spirit.is_spirit() {
-        return;
-    }
-    let at = player.pos.to_array();
-    let Some(d) = nearby.list.iter().find(|d| d.inside(at)).cloned() else { return };
-    warp.start(d);
 }
 
 /// The foe kind (index into foes.ron) for a spawn point, from the theme's foes by role.
@@ -606,12 +591,9 @@ fn ways(
     if let Some(p) = floor.passage
         && Floor::in_box(&p, at)
     {
-        let next = d.chain.and_then(|n| t.generator.0.chain_dungeon(n + 1));
-        let to = next.as_ref().map(|n| Vec3::from_array(n.outside) + Vec3::new(n.veil.out.0 as f32, 0.0, n.veil.out.1 as f32) * 6.0);
-        t.end(to);
-        if let Some(n) = next {
-            cards.write(crate::places::ShowCard { title: n.name.clone(), subtitle: "The passage comes out here".into() });
-        }
+        // Out the way you came: back to the stones (the next place opens in the vision).
+        t.end(None);
+        toast.write(Toast(format!("You leave {} with everything you found", d.name)));
         return;
     }
     if let Some(s) = floor.stair
