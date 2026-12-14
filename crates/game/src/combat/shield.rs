@@ -6,7 +6,10 @@
 //! front reels with its guard broken, and one bashed into a wall slams like a
 //! kick. Better shields (quality) take less and bash harder.
 //!
-//! The pose of the bash is pure (`bash_reach`), tested.
+//! The shield is strapped to the outside of the left forearm (`body_strap`,
+//! `view_strap`): it hangs face out at your side and rolls round the forearm
+//! to face the front as the arm comes up to block. The pose of the bash and
+//! the straps are pure, tested.
 
 use bevy::prelude::*;
 
@@ -43,6 +46,49 @@ pub fn bash_reach(t: f32) -> f32 {
         let x = (t - 0.6) / 0.4;
         1.0 - x * x * (3.0 - 2.0 * x)
     }
+}
+
+/// A shield's turn in its model's own frame (face +Z, top +Y) taken to the
+/// held item's frame (`hands::update_held` lays a sprite model face up +Y,
+/// top -Z).
+fn model_to_held() -> Quat {
+    Quat::from_rotation_x(std::f32::consts::FRAC_PI_2)
+}
+
+/// How far up a body's forearm (from the fist towards the elbow) the shield's
+/// middle sits, and how far out from the forearm's middle line.
+pub const BODY_ALONG: f32 = 0.11;
+pub const BODY_OUT: f32 = 0.055;
+
+/// A shield on a body's left forearm (NPC rig: the fist's frame, the forearm
+/// running up +Y to the elbow, -X the outside of the left arm, -Z the front
+/// of the body), `up` (0..1) of the way to raised. Down, its face looks out
+/// to the side; raised (the forearm stood up before the chest), the forearm
+/// rolls a quarter turn and the face looks to the front. Its top points along
+/// the forearm to the elbow. `scale` is the held item's scale.
+pub fn body_strap(up: f32, scale: f32) -> Transform {
+    let roll = Quat::from_rotation_y(-std::f32::consts::FRAC_PI_2 * (1.0 - up.clamp(0.0, 1.0)));
+    let face = roll * Vec3::Z;
+    Transform::from_translation(Vec3::Y * BODY_ALONG + face * BODY_OUT).with_rotation(roll * model_to_held()).with_scale(Vec3::splat(scale))
+}
+
+/// Where along the first-person sleeve (from the fist back towards the
+/// camera, +Z) the shield's middle sits, how far out from it, and its scale.
+pub const VIEW_ALONG: f32 = 0.17;
+pub const VIEW_OUT: f32 = 0.06;
+pub const VIEW_SCALE: f32 = 1.15;
+
+/// A shield on the first-person left forearm (`hands`: the left hand's own
+/// frame, the sleeve running back +Z, -X the outside of the arm), `up` (0..1)
+/// of the way to raised. `swing::shield_pose` stands the forearm upright, so
+/// rolling a quarter turn round it takes the face from out to the side (-X)
+/// to the front (-Y here). Its top points along the forearm to the elbow.
+pub fn view_strap(up: f32) -> Transform {
+    // Down: face -X, top along the sleeve (+Z).
+    let down = Quat::from_mat3(&Mat3::from_cols(Vec3::NEG_Y, Vec3::Z, Vec3::NEG_X));
+    let rot = Quat::from_rotation_z(std::f32::consts::FRAC_PI_2 * up.clamp(0.0, 1.0)) * down;
+    let face = rot * Vec3::Z;
+    Transform::from_translation(Vec3::Z * VIEW_ALONG + face * VIEW_OUT).with_rotation(rot * model_to_held()).with_scale(Vec3::splat(VIEW_SCALE))
 }
 
 /// Left click behind a raised shield: bash the foe in front.
@@ -126,5 +172,38 @@ mod tests {
         assert!(bash_reach(0.5) == 1.0 && bash_reach(1.0) < 1e-6);
         // Out quicker than it comes back.
         assert!(bash_reach(CONTACT * 0.5) < 0.5);
+    }
+
+    /// The held frame's +Y is the shield's face, -Z its top.
+    fn face_and_top(t: Transform) -> (Vec3, Vec3) {
+        (t.rotation * Vec3::Y, t.rotation * Vec3::NEG_Z)
+    }
+
+    #[test]
+    fn a_body_shield_faces_out_at_the_side_and_front_when_raised() {
+        let (face, top) = face_and_top(body_strap(0.0, 1.0));
+        assert!(face.abs_diff_eq(Vec3::NEG_X, 1e-5), "{face}");
+        assert!(top.abs_diff_eq(Vec3::Y, 1e-5), "{top}");
+        // Raised: the forearm's own +Z is the front once it's stood up.
+        let (face, top) = face_and_top(body_strap(1.0, 1.0));
+        assert!(face.abs_diff_eq(Vec3::Z, 1e-5), "{face}");
+        assert!(top.abs_diff_eq(Vec3::Y, 1e-5), "{top}");
+        // Always on the outside of the forearm, never through it.
+        for up in [0.0, 0.5, 1.0] {
+            let t = body_strap(up, 1.0);
+            let (face, _) = face_and_top(t);
+            assert!((t.translation.dot(face) - BODY_OUT).abs() < 1e-5);
+            assert!((t.translation.y - BODY_ALONG).abs() < 1e-5);
+        }
+    }
+
+    #[test]
+    fn a_view_shield_rolls_round_the_sleeve() {
+        let (face, top) = face_and_top(view_strap(0.0));
+        assert!(face.abs_diff_eq(Vec3::NEG_X, 1e-5), "{face}");
+        assert!(top.abs_diff_eq(Vec3::Z, 1e-5), "{top}");
+        let (face, top) = face_and_top(view_strap(1.0));
+        assert!(face.abs_diff_eq(Vec3::NEG_Y, 1e-5), "{face}");
+        assert!(top.abs_diff_eq(Vec3::Z, 1e-5), "{top}");
     }
 }
