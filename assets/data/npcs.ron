@@ -7,37 +7,6 @@
 // `body: Human | Rat | Mushroom` = the shape of the body and face (default Human; a mushroom's cap is its `hair` colour).
 // urn: asked to follow, it settles by that urn once you lead it there and wanders near it (recruited).
 [
-    (
-        name: "Mossa Tarn",
-        title: "Peddler of the Fen",
-        dialogue: "mossa",
-        voice: (pitch: 1.15, rate: 6.5),
-        walk: 2.4,
-        looks: (
-            skin: (0.80, 0.60, 0.46),
-            hair: (0.20, 0.22, 0.13),
-            shirt: (0.38, 0.44, 0.24),
-            trousers: (0.38, 0.27, 0.18),
-            boots: (0.22, 0.16, 0.11),
-            iris: (0.30, 0.48, 0.30),
-        ),
-    ),
-    // Stands at every dungeon gate (game::dungeon) and casts the spirit spell.
-    (
-        name: "Ysolde Marrow",
-        title: "Keeper of the Ward",
-        dialogue: "warden",
-        voice: (pitch: 0.92, rate: 5.6),
-        walk: 2.0,
-        looks: (
-            skin: (0.72, 0.62, 0.56),
-            hair: (0.78, 0.80, 0.84),
-            shirt: (0.20, 0.26, 0.40),
-            trousers: (0.16, 0.18, 0.26),
-            boots: (0.14, 0.13, 0.15),
-            iris: (0.42, 0.66, 0.92),
-        ),
-    ),
     // The cast (Legacy: Story and Cast).
     (
         name: "Bram Holloway",

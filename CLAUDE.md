@@ -344,7 +344,7 @@ This is not a Minecraft clone: original names, art, creatures and systems only.
   Brindlespheimer's vision at the stones). Only the five story dungeons exist (no scattered ones), placed once per world in order (`search_chain`): 1 the Rotting Gate
   (arch, rotting bog, 1 floor: kept simple, Messler is freed in its boss room), 2-4 gatehouses spaced along the way from the Gate to the castle (flooded crypt 3,
   root-choked hall 3, collapsed mine 4), 5 the vault in the castle court (frozen vault, 4). `Dungeon` has `id`, `name`,
-  `theme`, `floors`, `chain`, `look` (Gatehouse/Arch/Vault), `door` (`inside(p)`), `outside`, `guide`, `veil`, `bounds`;
+  `theme`, `floors`, `chain`, `look` (Gatehouse/Arch/Vault), `door` (`inside(p)`), `outside`, `veil` (the doorway opening), `bounds`;
   `WorldGen::{dungeons_in, dungeon(id), chain_dungeon(n), rotting_gate()}`. Spirit ward: `WorldGen::warded` covers
   entrances, barrows, villages and the whole pocket; `interact` won't break, place or pick there (toast "Dungeons Are
   Protected From Mining"), except `cracked_stone` and `cracked_floor`. Themes and the chain in `assets/data/dungeons.ron` (walls, floor, pillar, growth, pools, foes,
@@ -363,7 +363,7 @@ This is not a Minecraft clone: original names, art, creatures and systems only.
   sealed together in `sections` on floor 2+; `Room.reward` Coin/Boon/Heal/Elite on fight rooms. `generate_pocket` draws it
   in the theme. `world::PocketFloor` makes chunk generation use it there; pocket chunks are never saved
   (`World::forget_pocket`); no height cold or thin air, no creatures or critters there.
-  Game side: `game::dungeon` (`Nearby` gates) and `dungeon::spirit` (Brindlespheimer's spell, `act: Spirit`: the
+  Game side: `game::dungeon` (`Nearby` gates) and `dungeon::spirit` (the spirit form, cast by the vision (`act: Vision`): the
   5.6 s cinematic; a spirit that falls wakes at the stones with its body's health back;
   walking 14+ blocks from the stones ends the form). Nobody walks into a dungeon: `delve::warp` follows the vision's cast: the view stretches and rolls, light streaks rush out, a blue-white glare covers the screen, the run's
   floor is built, then cutscene `D_enter` (cutscenes.ron) drops you from near the start room's ceiling and looks round it
@@ -392,10 +392,8 @@ This is not a Minecraft clone: original names, art, creatures and systems only.
   lamps (right click), timed gate. `delve::boons` + `assets/data/boons.ron`: rewards for cleared fight rooms (coin, boon,
   heal, elite's hoard; no floating marks), boons stack until you leave (Might, Ward, Fleet, Mend, Thirst, Fortune; read by
   `interact`, `survival::take_hits`, `survival::set_body`), Tallow the peddler in shop rooms (trades.ron `shop`, old coin).
-  Chests on a floor roll loot.ron `dungeon_prize/treasure/puzzle/secret`. Brindlespheimer stands at the entrance nearest
-  you (`cast::keep_brindlespheimer`), explains the rules on first talk (dialogue node `rules`, also in C03) and names the
-  dungeon, floors, boss and puzzle hint (`{dungeon}`, `{floors}`, `{boss}`,
-  `{hint}`, extra flags `theme:<name>`, `cleared_here`). Prisoners: Messler in the Rotting Gate's last boss room once its
+  Chests on a floor roll loot.ron `dungeon_prize/treasure/puzzle/secret`. Brindlespheimer stands at his mossy stones
+  (`cast::keep_brindlespheimer`) and explains the rules on first talk (dialogue node `rules`, also in C03). Prisoners: Messler in the Rotting Gate's last boss room once its
   boss is down, Liora on the Flooded Crypt's floor 2. Story beat `Dungeon(n)` = story dungeon n cleared; Orrin and the
   star urn appear on the castle tower only after the vault is cleared. Screenshots: `BLOCKGAME_GATE=1` starts facing the
   Rotting Gate, `BLOCKGAME_DELVE=n[:floor]` starts a run in story dungeon n, `BLOCKGAME_SPIRIT=cast` runs the cinematic,
@@ -460,14 +458,14 @@ This is not a Minecraft clone: original names, art, creatures and systems only.
   dialogue.ron: Bram Holloway, Gilm, Wren Calloway, Liora Vance, Messler, Orrin Vale, Brindlespheimer. NPC looks have
   `scale` (Gilm 0.55 = one block tall), `extras` (boxes on Head/Torso/Hips: caps, ears, hats, robes) and
   `blank` (no expression). Kinds with `urn: Some(..)` move in by that urn (`npc::homes`, see NPC homes below; flag `recruited`). `npc::people` saves every
-  NPC but the gate guides to `people.ron` (order, flags, place). Nothing places the cast in the world yet: Ctrl+Shift+N
+  NPC but those with a post to `people.ron` (order, flags, place). Nothing places the cast in the world yet: Ctrl+Shift+N
   spawns the next kind each press; `BLOCKGAME_NPC=3 BLOCKGAME_NPC_KIND=gilm` for screenshots.
 - Landmarks and cast services (Legacy prompts 10-12): `worldgen::landmarks` (pure, once per world): Sporrow, a village of
   giant mushroom houses (`mushroom_stem`/`mushroom_cap` blocks) 60-110 blocks from the Rotting Gate, a `Village`
   (so `villages_in` and warding include it; empty, no villagers); Gilm's stone hut with a forge just outside it (`gilm_forge`); the castle
   (`castle`): a walled court on a plinth on the highest level-enough mountain ground, a 7x7 tower 20 high with a stair round
-  the inside coming out on the roof. Positions are logged at startup. `game::cast`: Brindlespheimer stands by the gate
-  (`GATE_POST`, not saved); Gilm (at his hut) and Orrin (on the tower roof) are placed once per world, the Star Urn is set
+  the inside coming out on the roof. Positions are logged at startup. `game::cast`: Brindlespheimer stands at his stones
+  (`STONES_POST`, not saved); Gilm (at his hut) and Orrin (on the tower roof) are placed once per world, the Star Urn is set
   on the tower once (`urns.placed["star"]`; the ancestral urn no longer gives it); `cast.ron` remembers what was placed.
   `cast::services` (`assets/data/services.ron`, `trades.ron`): dialogue replies with `service:` are done between picking and
   the next node (`npc::talk::{TalkInput, TalkRun}`, `Talk::take_service`/`go_to`, `{key}` vars, `Talk.extra` flags):
@@ -484,12 +482,11 @@ This is not a Minecraft clone: original names, art, creatures and systems only.
   actors are NPC dialogue keys, brought in (spawned, placed or walked to their mark via `Npc.cue`/`face`) before the steps:
   Say, Camera, CameraMove, Walk, Face, Wait, Fade, Encounter, Flag, Clue, Give, Swap, Place. An NPC that speaks in a cutscene counts as met (its next talk opens on `again`). Draws through the talk's bars
   (`Talk.scene`), locks input, hides the HUD, world keeps running; click ends a line, hold Esc skips (lasting steps still
-  apply). Once per world: `Story { flags, clues, played, made, placed }` saved to `story.ron`. Authored: C02 (Bram, no
-  trigger), C03 (near Brindlespheimer), C15 (airship made; Wren and Liora). `game::encounter` (`assets/data/encounters.ron`,
+  apply). Once per world: `Story { flags, clues, played, made, placed }` saved to `story.ron`. Authored: C03 (near Brindlespheimer), C15 (airship made; Wren and Liora). `game::encounter` (`assets/data/encounters.ron`,
   pure rules in `encounter::rules`): foes + counts, `from` Around(r) / Place(name, r) / Airship(r) (a red drop ship comes
   down, they drop), `then` flag / cutscene. Started by a cutscene's Encounter step or `StartEncounter`; dying resets it
   (foes go, all return when you're back within 48 blocks); the one running saves to `encounter.ron` and starts over on load.
-  Screenshots: `BLOCKGAME_CUTSCENE=C02`, `BLOCKGAME_ENCOUNTER=bog_ambush`.
+  Screenshots: `BLOCKGAME_CUTSCENE=C03`, `BLOCKGAME_ENCOUNTER=bog_ambush`.
 - Story beats, journal, the raid (Legacy prompts 16-17): `game::story` (`assets/data/story.ron`; pure rules in
   `story::beats`): a beat lists conditions (NewWorld, Day, Hours, AtCamp, Urn, Step, Dungeon, Met, Recruited, Flag, Played,
   DayAfter(`flag:`/`played:`/`step:` key, dates in `Story.when`), Near, Area, Made, Placed) and starts one cutscene; it fires
@@ -555,7 +552,7 @@ This is not a Minecraft clone: original names, art, creatures and systems only.
 - Saving what's in the world: `save::{read_ron, write_ron, screenshot_run}`. Items on the ground (`ground_items.ron`, with
   their age), wild creatures and when barrows woke (`creatures.ron`; not villagers or critters), foes (`foes.ron`; not
   tagged encounter/Rotting Gate foes or a dungeon run's foes, which start over), spirit form (`spirit.ron`: dungeon id and
-  the body's waiting health; the run's rooms refill), and what posted NPCs (gate guides, Brindlespheimer, Wren) remember
+  the body's waiting health; the run's rooms refill), and what posted NPCs (Brindlespheimer, Wren) remember
   of your talks (`posts.ron`, by `Npc.post`, given back when they appear).
 - Shelter and campfire: `survival::shelter` (pure). `survival::find_cover` checks once a second: a wall block over your
   head = `Cover::Roof` (half the weather's chill kept off), and if `station::room_at` finds a closed room where you stand,
@@ -660,14 +657,13 @@ This is not a Minecraft clone: original names, art, creatures and systems only.
   a wooden door, a torch, then `house` (`Goal::Home`). The journal shows only the step under way ("Main quest: ...",
   step n of N), then the clues; finished steps aren't listed.
   A proper home = a closed room at least `guide::rules::HOME_MIN` (5 x 3 high x 5) inside, with a door in its walls and a torch (any light) inside
-  (`guide::home_missing`; C01b, Bram explaining it, is unused for now). Doors come from the carpentry bench (6 planks +
+  (`guide::home_missing`). Doors come from the carpentry bench (6 planks +
   2 sticks) and door frame.
 - Early game (Ethan's flow): no house before the Carpentry Urn (Rotting Gate depth 1). Logs, standing or felled, drop
   `raw_wood` (2 each, drops.ron; recipes that took logs take raw wood). Ancestral urn step `block_crafter` (after the camp
   mat: 4 raw wood + 4 sticks) places the Block Crafter (`StationKind::BlockCrafter`, the carpentry bench's board): raw wood
   -> `wood_slats`, the first building block. Sleeping needs a campfire within `camp::FIRE_REACH` (6) or a closed room
-  (`camp::warm_enough`). The first sleep sets story flag `slept`; Bram's C02 (pointing to the gate) plays the next
-  morning at camp.
+  (`camp::warm_enough`). The first sleep sets story flag `slept`.
 - Station textures: `station::skin`. Each `models::Mat` with a tile (`Mat::tile_name`) gets its tile from `stations.png`, cut into
   one repeating texture per material once loaded; boxes are meshed by `skin::box_mesh` with world-scale UVs (one tile per block,
   `TILES_PER_BLOCK`), so the pixel size matches the terrain whatever the box size. Glowing and liquid materials stay flat.

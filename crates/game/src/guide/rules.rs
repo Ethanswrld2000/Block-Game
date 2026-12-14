@@ -220,7 +220,7 @@ mod tests {
         assert_eq!(at("free_messler").goal, Goal::Flag("messler_found".into()), "then free Messler");
         assert_eq!(at("messler_map").goal, Goal::Flag("map_reveal:2".into()), "who tells you about the house at the map table");
         assert_eq!(at("door").goal, Goal::Made("wooden_door".into()));
-        assert_eq!(data.steps.last().unwrap().goal, Goal::Home, "the main quest ends in a house");
+        assert_eq!(at("house").goal, Goal::Home, "Messler's house");
         // Messler's map scene sets the flag the house steps wait on.
         assert!(scenes_has_flag("M_maptable", "map_reveal:2"));
         // Every cutscene a step names exists.
