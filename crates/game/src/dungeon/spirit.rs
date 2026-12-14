@@ -42,7 +42,7 @@ impl Plugin for SpiritPlugin {
             .add_systems(crate::menu::GameStartup, spawn_ui)
             .add_systems(
                 crate::menu::GameUpdate,
-                (take_spell, cast, cast_hands, hide_for_cast, ward_gate, spirit_look)
+                (screenshot_spirit, cast, cast_hands, hide_for_cast, ward_gate, spirit_look)
                     .chain()
                     .in_set(SpiritSet)
                     .after(crate::npc::talk::TalkSet)
@@ -138,7 +138,7 @@ pub struct Spirit {
     pub dungeon: Option<Arc<Dungeon>>,
     /// Your body's health, kept at the gate while the spirit walks.
     body: Option<Health>,
-    /// Asked for in a talk; starts once the talk has closed.
+    /// Asked for (the vision, or a screenshot run); starts once the talk has closed.
     queued: bool,
     /// Seconds into the cast (real time).
     t: f32,
@@ -243,35 +243,31 @@ fn spawn_ui(mut commands: Commands) {
         });
 }
 
-/// The guide's spell, asked for in a talk (or `BLOCKGAME_SPIRIT=cast|1` for screenshots).
-#[allow(clippy::too_many_arguments)]
-fn take_spell(
-    mut talk: ResMut<Talk>,
+/// `BLOCKGAME_SPIRIT=cast|1` for screenshots: run the cast, or start as a spirit, at the
+/// nearest gate (else the Rotting Gate).
+fn screenshot_spirit(
     nearby: Res<Nearby>,
     player: Res<Player>,
     mut spirit: ResMut<Spirit>,
     mut s: ResMut<Survival>,
     generator: Option<Res<crate::world::Generator>>,
-    mut auto_done: Local<bool>,
+    mut done: Local<bool>,
 ) {
-    if talk.take_cast() && spirit.form == Form::Body {
-        spirit.queued = true;
-        spirit.dungeon = nearby.nearest(player.pos);
+    if *done || !player.ready {
+        return;
     }
-    if !*auto_done && player.ready {
-        *auto_done = true;
-        let d = nearby.nearest(player.pos).or_else(|| generator.and_then(|g| g.0.rotting_gate()));
-        match std::env::var("BLOCKGAME_SPIRIT").as_deref() {
-            Ok("cast") => {
-                spirit.queued = true;
-                spirit.dungeon = d;
-            }
-            Ok(_) => {
-                spirit.dungeon = d;
-                spirit.begin(&mut s);
-            }
-            Err(_) => {}
+    *done = true;
+    let d = nearby.nearest(player.pos).or_else(|| generator.and_then(|g| g.0.rotting_gate()));
+    match std::env::var("BLOCKGAME_SPIRIT").as_deref() {
+        Ok("cast") => {
+            spirit.queued = true;
+            spirit.dungeon = d;
         }
+        Ok(_) => {
+            spirit.dungeon = d;
+            spirit.begin(&mut s);
+        }
+        Err(_) => {}
     }
 }
 

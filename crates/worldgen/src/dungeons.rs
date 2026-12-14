@@ -8,9 +8,9 @@
 //! last the castle's vault, a stone house in the corner of its court. There
 //! are no other dungeons.
 //!
-//! Everything is a pure function of the seed. A dungeon lists its `door` (walk
-//! into it to go down), `outside` (where you stand on the path), `guide`
-//! (where Brindlespheimer stands) and `bounds` (the warded box).
+//! Everything is a pure function of the seed. Gates are scenery: the way down is
+//! Brindlespheimer's vision (`game::astral`). A dungeon lists its `door` (the open
+//! doorway), `outside` (where you stand on the path) and `bounds` (the warded box).
 
 use std::sync::Arc;
 
@@ -70,7 +70,7 @@ pub struct SpawnPoint {
     pub elite: bool,
 }
 
-/// The shimmering veil across the doorway: only spirits pass it.
+/// The doorway's opening (where a veil used to hang): drawn open, facing `out`.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct Veil {
     /// Centre of the doorway's opening.
@@ -104,12 +104,10 @@ pub struct Dungeon {
     pub look: Look,
     /// Centre of the entrance's floor (feet height).
     pub gate: [i32; 3],
-    /// Walk into this and you go down.
+    /// The open doorway (kept clear of blocks).
     pub door: Aabb,
     /// Where you stand on the path in front of the door (feet).
     pub outside: [f32; 3],
-    /// Where Brindlespheimer stands beside the path (feet).
-    pub guide: [f32; 3],
     pub veil: Veil,
     /// Everything built: the spirit ward covers it.
     pub bounds: Aabb,
@@ -124,7 +122,7 @@ impl Dungeon {
         self.bounds.contains(x, y, z)
     }
 
-    /// Past the veil: inside the entrance, where the way down starts.
+    /// Inside the entrance's doorway.
     pub fn inside(&self, p: [f32; 3]) -> bool {
         let b = p.map(|v| v.floor() as i32);
         self.door.contains(b[0], b[1], b[2])
@@ -279,8 +277,6 @@ impl WorldGen {
             return None;
         }
         let (ox, oz) = at(-6, 0);
-        let (wx, wz) = at(-6, 3);
-        let guide_y = self.column(wx, wz).height + 1;
         let (vx, vz) = at(-3, 0);
         Some(Dungeon {
             id,
@@ -292,7 +288,6 @@ impl WorldGen {
             gate,
             door: lbox((0, 2), (-1, 1), (g - 4, g + 2)),
             outside: [ox as f32 + 0.5, g as f32, oz as f32 + 0.5],
-            guide: [wx as f32 + 0.5, guide_y as f32, wz as f32 + 0.5],
             veil: Veil { center: [vx as f32 + 0.5, g as f32 + 1.5, vz as f32 + 0.5], out: (-dir.0, -dir.1), width: 3.0, height: 3.0 },
             bounds,
             dir,
@@ -356,9 +351,8 @@ impl WorldGen {
         let (bx, bz) = (x - out.0, z - out.1);
         let door = if out.0 != 0 { b_box((bx, bx - out.0), (g - 1, g + 2), (z - 1, z + 1)) } else { b_box((x - 1, x + 1), (g - 1, g + 2), (bz, bz - out.1)) };
         let outside = [(x + out.0 * 6) as f32 + 0.5, g as f32, (z + out.1 * 6) as f32 + 0.5];
-        let guide = [outside[0] + side.0 as f32 * 2.5 + out.0 as f32, g as f32, outside[2] + side.1 as f32 * 2.5 + out.1 as f32];
         let veil = Veil { center: [(x + out.0 * 3) as f32 + 0.5, g as f32 + 1.5, (z + out.1 * 3) as f32 + 0.5], out, width: 3.0, height: 3.0 };
-        Some(Dungeon { id: 1, name, theme, floors, chain: Some(1), look: Look::Arch, gate: [x, g, z], door, outside, guide, veil, bounds, dir, side })
+        Some(Dungeon { id: 1, name, theme, floors, chain: Some(1), look: Look::Arch, gate: [x, g, z], door, outside, veil, bounds, dir, side })
     }
 
     /// The castle's vault: a small stone house in the court's far corner from the tower.
@@ -370,7 +364,6 @@ impl WorldGen {
         let side = (0, 1);
         let lbox = |u: (i32, i32), v: (i32, i32), y: (i32, i32)| local_box(gate, dir, side, u, v, y);
         let (ox, oz) = frame_world(gate, dir, side, -5, 0);
-        let (wx, wz) = frame_world(gate, dir, side, -5, -3);
         Dungeon {
             id,
             name,
@@ -381,7 +374,6 @@ impl WorldGen {
             gate,
             door: lbox((0, 1), (-1, 1), (fl - 4, fl + 2)),
             outside: [ox as f32 + 0.5, fl as f32, oz as f32 + 0.5],
-            guide: [wx as f32 + 0.5, fl as f32, wz as f32 + 0.5],
             veil: Veil { center: [(gate[0] - 2) as f32 + 0.5, fl as f32 + 1.5, gate[2] as f32 + 0.5], out: (-1, 0), width: 3.0, height: 3.0 },
             bounds: lbox((-2, 2), (-2, 2), (fl - 6, fl + 5)),
             dir,

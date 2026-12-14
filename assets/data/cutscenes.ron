@@ -111,22 +111,6 @@
         ],
     ),
     (
-        // Played by the guide (guide.ron) when your first shelter is next.
-        id: "C01b",
-        title: "A proper home",
-        actors: {
-            "bram": (from: Player, offset: (3.0, 0.0, 7.0)),
-        },
-        steps: [
-            Camera(Actor("bram"), 0.8),
-            Walk("bram", (from: Player, offset: (0.5, 0.0, 2.6))),
-            Face("bram", Player),
-            Say("bram", "C01_10"),
-            Say("bram", "C01_11"),
-            Say("bram", "C01_12"),
-        ],
-    ),
-    (
         // Played by the guide (guide.ron) when this day-one step comes up.
         id: "G_camp",
         title: "Make camp",

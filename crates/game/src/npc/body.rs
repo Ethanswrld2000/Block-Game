@@ -894,7 +894,7 @@ mod spawn_tests {
 
     #[test]
     fn a_spawned_npc_keeps_its_post() {
-        // A gate guide that lost its post looked unguarded, so another spawned on top of it.
+        // An NPC that lost its post looked unguarded, so another spawned on top of it.
         let mut n = Npc::new(1, 0.3);
         n.post = Some(42);
         assert_eq!(clone_npc(&n).post, Some(42));

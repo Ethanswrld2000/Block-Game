@@ -44,7 +44,7 @@ use crate::camera::FlyCamera;
 use crate::combat::data::Role;
 use crate::combat::{Foe, FoeBook, FoeSlain, SpawnFoe};
 use crate::dungeon::spirit::Spirit;
-use crate::dungeon::{LeftDungeon, Nearby};
+use crate::dungeon::LeftDungeon;
 use crate::inventory::grid::Stack;
 use crate::inventory::loot::Loot;
 use crate::inventory::{Inventory, Spill};
@@ -67,7 +67,7 @@ impl Plugin for DelvePlugin {
             .add_systems(crate::menu::GamePostStartup, (load, start_here).chain().in_set(DelveStartup).after(crate::world::setup_generator))
             .add_systems(
                 crate::menu::GameUpdate,
-                (enter, warp::run, walk_floor, boss_falls, open_stair, ways, fell_below, rest, apply_edits, forget_keys, brindle_talk)
+                (enter, warp::run, walk_floor, boss_falls, open_stair, ways, fell_below, rest, apply_edits, forget_keys)
                     .chain()
                     .in_set(DelveSet)
                     .after(crate::player::PlayerSet)
@@ -688,46 +688,6 @@ fn apply_edits(time: Res<Time>, mut tick: Local<f32>, below: Res<Below>, mut wor
                 bursts.write(Burst::new(at, BurstKind::Smoke, 10));
             }
         }
-    }
-}
-
-/// While you talk to Brindlespheimer: what he says of the dungeon at hand.
-fn brindle_talk(
-    mut talk: ResMut<crate::npc::talk::Talk>,
-    below: Res<Below>,
-    nearby: Res<Nearby>,
-    player: Res<Player>,
-    generator: Res<Generator>,
-    book: Res<FoeBook>,
-) {
-    if !talk.active() {
-        return;
-    }
-    let Some(d) = nearby.nearest(player.pos) else { return };
-    let theme = &generator.0.delves.themes[d.theme].def;
-    let boss = book.kinds.iter().find(|k| k.name == theme.boss).map_or(theme.boss.clone(), |k| k.title.clone());
-    let hint: Vec<&str> = theme
-        .puzzles
-        .iter()
-        .map(|p| match p {
-            worldgen::delve::PuzzleKind::Plates => "Plates in the floor want weight. The stone blocks move if you lean on them, or kick them.",
-            worldgen::delve::PuzzleKind::Levers => "Lamps over a gate, levers on the far wall. Each lever flips more than one lamp. Count before you pull.",
-            worldgen::delve::PuzzleKind::Timed => "Some gates only stay open while you run for them. So run.",
-        })
-        .collect();
-    let vars = [("dungeon", d.name.clone()), ("floors", d.floors.to_string()), ("boss", boss), ("hint", hint.join(" "))];
-    for (k, v) in vars {
-        if talk.vars.get(k) != Some(&v) {
-            talk.vars.insert(k.into(), v);
-        }
-    }
-    let want = format!("theme:{}", theme.name);
-    talk.extra.retain(|f| !f.starts_with("theme:") || *f == want);
-    talk.extra.insert(want);
-    if below.delve.done(d.id) {
-        talk.extra.insert("cleared_here".into());
-    } else {
-        talk.extra.remove("cleared_here");
     }
 }
 

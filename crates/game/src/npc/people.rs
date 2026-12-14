@@ -1,7 +1,7 @@
-//! Saving the people in the world (`people.ron`): every NPC but the gate
-//! guides (those stand at their posts again on their own), with its order,
+//! Saving the people in the world (`people.ron`): every NPC but those who keep
+//! a post (they stand at their posts again on their own), with its order,
 //! its dialogue flags (who is recruited: flag `recruited`) and where it is.
-//! People who keep a post (gate guides, Brindlespheimer, the visiting Wren)
+//! People who keep a post (Brindlespheimer at his stones, the visiting Wren)
 //! are put back by their own code, but what they remember of your talks is
 //! kept per post in `posts.ron` and given back whenever they appear.
 //! Saved every 30 s and on exit, not in screenshot runs.
@@ -84,7 +84,7 @@ pub enum SavedOrder {
     Wander([f32; 3]),
 }
 
-/// An NPC to save (`None` for the gate guides, which aren't saved).
+/// An NPC to save (`None` for one that keeps a post, which isn't saved).
 pub fn to_saved(npc: &Npc, kind: &str, pos: Vec3) -> Option<Saved> {
     if npc.post.is_some() {
         return None;
@@ -202,8 +202,8 @@ mod tests {
         // One leaving isn't saved.
         npc.order = Order::Leave;
         assert!(to_saved(&npc, "Gilm", home).is_none());
-        // Gate guides aren't saved.
+        // One that keeps a post isn't saved.
         npc.post = Some(7);
-        assert!(to_saved(&npc, "Ysolde Marrow", home).is_none());
+        assert!(to_saved(&npc, "Brindlespheimer", home).is_none());
     }
 }
