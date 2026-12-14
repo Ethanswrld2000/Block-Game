@@ -3,8 +3,8 @@
 //! Look at an NPC within reach and press E. Black bars slide in from the top
 //! and bottom, game time stops (`Time<Virtual>` is paused: the clock, weather,
 //! creatures and you all hold still, while faces keep moving on real time),
-//! the HUD and your arms step aside, and the camera eases round to frame the
-//! speaker with a slight zoom.
+//! the HUD and your arms step aside, and the camera eases out over your right
+//! shoulder to frame you and the speaker, with a slight zoom.
 //!
 //! Each line is typed out in step with the voice: one talking sound per
 //! syllable at the NPC's pitch, the mouth opening on each one. Click, Space,
@@ -58,6 +58,10 @@ const LEAD_IN: f32 = 0.45;
 const ZOOM: f32 = 0.86;
 /// The speaker sits a little right of centre (radians), clear of the replies.
 const FRAME_YAW: f32 = 0.10;
+/// Over-the-shoulder camera during a talk: blocks behind, to the right of and above your eyes.
+const SHOULDER_BACK: f32 = 1.9;
+const SHOULDER_SIDE: f32 = 0.9;
+const SHOULDER_UP: f32 = 0.2;
 const MAX_REPLIES: usize = 8;
 
 #[derive(Resource, Default)]
@@ -588,15 +592,19 @@ fn run(
     }
 }
 
-/// Ease the view round to frame the speaker and zoom in a little.
+/// Ease the view round over your shoulder to frame you and the speaker, and zoom in a little.
 #[allow(clippy::type_complexity)]
 fn camera(
     real: Res<Time<Real>>,
     mut talk: ResMut<Talk>,
+    mut view: ResMut<crate::camera::View>,
     npcs: Query<(&Transform, Option<&super::body::Rig>), (With<Npc>, Without<FlyCamera>)>,
     globals: Query<&GlobalTransform>,
     cam: Single<(&mut Transform, &mut FlyCamera, &mut Projection)>) {
-    let Some(e) = talk.with else { return };
+    let Some(e) = talk.with else {
+        view.shoulder = None;
+        return;
+    };
     let dt = real.delta_secs().min(0.05);
     let (mut tf, mut fly, mut proj) = cam.into_inner();
     let bars = talk.bars.x;
@@ -605,11 +613,19 @@ fn camera(
     {
         p.fov = base * (1.0 + (ZOOM - 1.0) * bars);
     }
-    let Ok((at, rig)) = npcs.get(e) else { return };
-    if talk.leaving {
+    let Ok((at, rig)) = npcs.get(e) else {
+        view.shoulder = None;
         return;
-    }
-    let d = super::focus(at, rig, &globals) - tf.translation;
+    };
+    // The camera stays at the eyes for gameplay; `camera::pull_back` moves it
+    // out over your right shoulder for drawing, eased in and out with the bars.
+    let target = super::focus(at, rig, &globals);
+    let eye = tf.translation;
+    let ahead = Vec3::new(target.x - eye.x, 0.0, target.z - eye.z).normalize_or(Vec3::NEG_Z);
+    let right = ahead.cross(Vec3::Y);
+    let offset = (-ahead * SHOULDER_BACK + right * SHOULDER_SIDE + Vec3::Y * SHOULDER_UP) * bars.clamp(0.0, 1.0);
+    view.shoulder = Some(crate::camera::Shoulder { offset, toward: target });
+    let d = target - (eye + offset);
     let yaw = super::yaw_of(d) + FRAME_YAW;
     let pitch = d.y.atan2(Vec2::new(d.x, d.z).length()).clamp(-1.2, 1.2);
     let y = talk.cam[0].step_angle(yaw, 0.4, dt);

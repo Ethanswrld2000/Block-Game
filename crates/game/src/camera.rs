@@ -49,10 +49,19 @@ pub struct View {
     /// The camera is pulled back this frame (third person and not at a bench
     /// or in a talk, which place the camera themselves).
     pub pulled: bool,
+    /// A talk (`npc::talk`) puts the camera over your shoulder: this far from
+    /// the eyes, with your body shown facing `toward`.
+    pub shoulder: Option<Shoulder>,
     /// How far behind the eyes, eased.
     back: f32,
     /// Where the eyes are while the camera is pulled back.
     eye: Option<Vec3>,
+}
+
+#[derive(Clone, Copy, Debug)]
+pub struct Shoulder {
+    pub offset: Vec3,
+    pub toward: Vec3,
 }
 
 /// Blocks behind the head in third person.
@@ -75,6 +84,27 @@ fn back_to_eyes(mut view: ResMut<View>, mut cam: Query<&mut Transform, With<FlyC
 
 fn pull_back(time: Res<Time<Real>>, menus: Res<Menus>, world: Res<crate::world::World>, blocks: Res<crate::blocks::Blocks>, mut view: ResMut<View>, mut cam: Query<&mut Transform, With<FlyCamera>>) {
     let Ok(mut tf) = cam.single_mut() else { return };
+    let solid = |p: Vec3| world.block(voxel::BlockPos::from_world(p.to_array())).is_some_and(|b| blocks.registry.get(b).solid);
+    if let Some(s) = view.shoulder {
+        // Over the shoulder: stop short of the first solid block on the way out.
+        view.pulled = true;
+        view.back = 0.0;
+        let eye = tf.translation;
+        let len = s.offset.length();
+        let dir = s.offset.normalize_or_zero();
+        let mut room = len;
+        let mut d = 0.1;
+        while d <= len {
+            if solid(eye + dir * d) {
+                room = (d - 0.3).max(0.0);
+                break;
+            }
+            d += 0.1;
+        }
+        view.eye = Some(eye);
+        tf.translation = eye + dir * room;
+        return;
+    }
     view.pulled = view.third && !menus.still;
     if !view.pulled {
         view.back = 0.0;
@@ -83,7 +113,6 @@ fn pull_back(time: Res<Time<Real>>, menus: Res<Menus>, world: Res<crate::world::
     let eye = tf.translation;
     let back = tf.back().as_vec3();
     // Stop short of the first solid block behind the head.
-    let solid = |p: Vec3| world.block(voxel::BlockPos::from_world(p.to_array())).is_some_and(|b| blocks.registry.get(b).solid);
     let mut room = THIRD_PERSON_BACK;
     let mut d = 0.1;
     while d <= THIRD_PERSON_BACK {

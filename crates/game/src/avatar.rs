@@ -93,7 +93,7 @@ fn animate(
 ) {
     let Ok((mut tf, mut rig, mut vis)) = body.single_mut() else { return };
     // A cutscene that stood you somewhere shows you while its camera is away.
-    let staged = playing.staged();
+    let staged = playing.staged().or(view.shoulder.map(|s| s.toward));
     let shown = view.pulled || staged.is_some();
     let want = if shown { Visibility::Inherited } else { Visibility::Hidden };
     if *vis != want {
