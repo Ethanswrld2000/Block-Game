@@ -27,7 +27,7 @@ use crate::hands::Held;
 use crate::interact::{Hand, Wielded};
 use crate::item_art::ItemArt;
 use crate::items::{ItemId, WearSlot};
-use crate::npc::body::{self, Anchors, Drive, Parts, Rig};
+use crate::npc::body::{self, Anchors, Bone, Drive, Parts, Rig};
 use crate::npc::dialogue::Mood;
 use crate::npc::motion::wrap;
 use crate::swing::Limbs;
@@ -226,30 +226,34 @@ impl Dressed {
 #[derive(Component)]
 struct WornPart(Entity);
 
-/// Where a worn piece goes: (which joint, box size, box centre), in the rig's frame.
-fn pieces(slot: WearSlot, a: &Anchors) -> Vec<(Entity, Vec3, Vec3)> {
-    let both = |j: [Entity; 2], size: Vec3, at: Vec3| j.into_iter().map(move |e| (e, size, at));
+/// Where a worn piece goes: (which joint, box size, box centre), in the rig's
+/// frame. `Leg`, `Knee` and `Shoulder` pieces go on both sides. Every box sits
+/// clear of the body's own (`body::clashes`, tested), so nothing flickers.
+fn pieces(slot: WearSlot) -> Vec<(Bone, Vec3, Vec3)> {
+    use Bone::*;
     match slot {
-        WearSlot::Head => vec![(a.head, Vec3::new(0.56, 0.05, 0.52), Vec3::new(0.0, 0.44, 0.0)), (a.head, Vec3::new(0.40, 0.14, 0.38), Vec3::new(0.0, 0.52, 0.02))],
+        WearSlot::Head => vec![(Head, Vec3::new(0.56, 0.05, 0.52), Vec3::new(0.0, 0.46, 0.0)), (Head, Vec3::new(0.40, 0.14, 0.38), Vec3::new(0.0, 0.54, 0.02))],
         WearSlot::HeadArmor => vec![
-            (a.head, Vec3::new(0.52, 0.20, 0.48), Vec3::new(0.0, 0.41, 0.0)),
-            (a.head, Vec3::new(0.05, 0.22, 0.36), Vec3::new(-0.25, 0.24, 0.05)),
-            (a.head, Vec3::new(0.05, 0.22, 0.36), Vec3::new(0.25, 0.24, 0.05)),
-            (a.head, Vec3::new(0.06, 0.14, 0.03), Vec3::new(0.0, 0.26, -0.235)),
+            (Head, Vec3::new(0.54, 0.20, 0.50), Vec3::new(0.0, 0.42, 0.0)),
+            (Head, Vec3::new(0.05, 0.22, 0.36), Vec3::new(-0.265, 0.24, 0.05)),
+            (Head, Vec3::new(0.05, 0.22, 0.36), Vec3::new(0.265, 0.24, 0.05)),
+            (Head, Vec3::new(0.06, 0.14, 0.03), Vec3::new(0.0, 0.26, -0.255)),
         ],
-        WearSlot::Body => {
-            let mut v = vec![(a.torso, Vec3::new(0.54, 0.52, 0.32), Vec3::new(0.0, 0.30, 0.0))];
-            v.extend(both(a.shoulders, Vec3::new(0.17, 0.30, 0.18), Vec3::new(0.0, -0.11, 0.0)));
-            v
-        }
-        WearSlot::BodyArmor => {
-            let mut v = vec![(a.torso, Vec3::new(0.58, 0.40, 0.36), Vec3::new(0.0, 0.34, 0.0))];
-            v.extend(both(a.shoulders, Vec3::new(0.21, 0.11, 0.22), Vec3::new(0.0, 0.0, 0.0)));
-            v
-        }
-        WearSlot::Legs => both(a.legs, Vec3::new(0.23, 0.42, 0.25), Vec3::new(0.0, -0.20, 0.0)).chain(both(a.knees, Vec3::new(0.22, 0.26, 0.24), Vec3::new(0.0, -0.12, 0.0))).collect(),
-        WearSlot::Feet => both(a.knees, Vec3::new(0.25, 0.13, 0.33), Vec3::new(0.0, -0.31, -0.035)).collect(),
-        WearSlot::Back => vec![(a.torso, Vec3::new(0.38, 0.40, 0.16), Vec3::new(0.0, 0.30, 0.23))],
+        WearSlot::Body => vec![(Torso, Vec3::new(0.54, 0.54, 0.32), Vec3::new(0.0, 0.30, 0.0)), (Shoulder, Vec3::new(0.17, 0.30, 0.18), Vec3::new(0.0, -0.11, 0.0))],
+        WearSlot::BodyArmor => vec![(Torso, Vec3::new(0.58, 0.40, 0.36), Vec3::new(0.0, 0.34, 0.0)), (Shoulder, Vec3::new(0.21, 0.11, 0.22), Vec3::new(0.0, 0.0, 0.0))],
+        WearSlot::Legs => vec![(Leg, Vec3::new(0.23, 0.42, 0.25), Vec3::new(0.0, -0.20, 0.0)), (Knee, Vec3::new(0.22, 0.26, 0.24), Vec3::new(0.0, -0.11, 0.0))],
+        WearSlot::Feet => vec![(Knee, Vec3::new(0.25, 0.13, 0.33), Vec3::new(0.0, -0.31, -0.035))],
+        WearSlot::Back => vec![(Torso, Vec3::new(0.38, 0.40, 0.16), Vec3::new(0.0, 0.30, 0.23))],
+    }
+}
+
+fn joints_of(bone: Bone, a: &Anchors) -> Vec<Entity> {
+    match bone {
+        Bone::Head => vec![a.head],
+        Bone::Leg => a.legs.to_vec(),
+        Bone::Knee => a.knees.to_vec(),
+        Bone::Shoulder => a.shoulders.to_vec(),
+        _ => vec![a.torso],
     }
 }
 
@@ -293,8 +297,10 @@ fn dress(
             }
         }
         for (slot, id) in &inv.worn {
-            for (joint, size, at) in pieces(*slot, &d.anchors) {
-                commands.spawn((WornPart(owner), Mesh3d(meshes.add(Cuboid::from_size(size))), MeshMaterial3d(mats[id].clone()), Transform::from_translation(at), ChildOf(joint)));
+            for (bone, size, at) in pieces(*slot) {
+                for joint in joints_of(bone, &d.anchors) {
+                    commands.spawn((WornPart(owner), Mesh3d(meshes.add(Cuboid::from_size(size))), MeshMaterial3d(mats[id].clone()), Transform::from_translation(at), ChildOf(joint)));
+                }
             }
         }
         d.showing = Some(inv.worn.clone());
@@ -307,10 +313,16 @@ mod tests {
 
     #[test]
     fn every_slot_has_pieces() {
-        let e = Entity::PLACEHOLDER;
-        let a = Anchors { head: e, torso: e, legs: [e; 2], knees: [e; 2], shoulders: [e; 2] };
         for s in WearSlot::ALL {
-            assert!(!pieces(s, &a).is_empty(), "{s:?}");
+            assert!(!pieces(s).is_empty(), "{s:?}");
         }
+    }
+
+    #[test]
+    fn worn_pieces_sit_clear_of_the_body_and_each_other() {
+        // Any mix of slots can be worn at once, so check them all together.
+        let worn: Vec<_> = WearSlot::ALL.into_iter().flat_map(|s| pieces(s).into_iter().map(move |(b, size, at)| (format!("{s:?}"), b, size, at))).collect();
+        let bad = crate::npc::body::clashes(crate::npc::data::Species::Human, &worn);
+        assert!(bad.is_empty(), "{}", bad.join("\n"));
     }
 }
