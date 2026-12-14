@@ -10,6 +10,8 @@
 //!   pockets, bag, left hand and weapon slot (clothes stay on).
 //! - NPCs: one button per kind in npcs.ron; it stands in front of you and
 //!   follows you (`npc::SpawnKind`).
+//! - World: jump to a season; Build house puts a plank cube (5 x 3 x 5 inside,
+//!   door facing you, torch inside: a proper home) a few blocks ahead.
 //!
 //! `BLOCKGAME_DEVMENU=1` (or `=urns|items|npcs`) opens it for screenshots.
 
@@ -20,6 +22,7 @@ use bevy::window::{CursorGrabMode, CursorOptions, PrimaryWindow};
 use super::urns::State;
 use super::{placed_facing, StepDone, UrnBook, Urns};
 use crate::camera::{FlyCamera, Menus};
+use voxel::{BlockId, BlockPos};
 use crate::clock::{Seasons, WorldClock};
 use crate::inventory::grid::Stack;
 use crate::inventory::{Inventory, Spill};
@@ -140,6 +143,7 @@ enum Press {
     Empty,
     Npc(usize),
     Season(usize),
+    House,
 }
 
 /// How a button is drawn: plain, hovered, and when it is the chosen one (or held down).
@@ -258,6 +262,7 @@ pub(super) fn dev_click(
     (mut inv, mut urns): (ResMut<Inventory>, ResMut<Urns>),
     (mut done, mut spill, mut toast, mut npc): (MessageWriter<StepDone>, MessageWriter<Spill>, MessageWriter<Toast>, MessageWriter<SpawnKind>),
     (npcs, seasons, mut clock): (Res<NpcBook>, Res<Seasons>, ResMut<WorldClock>),
+    (mut world, blocks): (ResMut<crate::world::World>, Res<crate::blocks::Blocks>),
 ) {
     let scrolled: f32 = wheel.read().map(|w| w.y).sum();
     let Some(book) = book else { return };
@@ -370,6 +375,13 @@ pub(super) fn dev_click(
             clock.day = seasons.next_start(clock.day, k);
             dev.dirty = true;
             toast.write(Toast(format!("Dev: it is now {} (day {})", seasons.list[k].title, clock.day + 1)));
+        }
+        Press::House => {
+            let line = match build_house(&mut world, &blocks, player.pos, cam.forward().as_vec3()) {
+                Ok(()) => "Dev: built a house in front of you".to_string(),
+                Err(missing) => format!("Dev: can't build a house, no block \"{missing}\""),
+            };
+            toast.write(Toast(line));
         }
         Press::Urn(i, act) => urn_act(i, act, &book, &mut urns, &mut inv, &mut give, &player, &cam, &mut done, &mut toast),
     }
@@ -583,4 +595,103 @@ fn world_tab(c: &mut ChildSpawnerCommands, theme: &Theme, seasons: &Seasons, clo
             labelled(r, theme, button(Press::Season(k), Look::Button, k == now), &s.title, 130.0);
         }
     });
+    c.spawn(text("Build house: a plank cube with a door facing you and a torch inside, a few blocks ahead.", sizes::SMALL, colors::MUTED));
+    labelled(c, theme, button(Press::House, Look::Button, false), "Build house", 200.0);
+}
+
+/// What goes in one cell of the dev house.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Part {
+    Wall,
+    Air,
+    Door,
+    Torch,
+}
+
+/// Inside size of the dev house (x, y, z): `guide::rules::HOME_MIN`, so it counts as a home.
+const HOUSE_INSIDE: IVec3 = IVec3::new(5, 3, 5);
+/// Blocks between your feet and the house's front wall.
+const HOUSE_GAP: i32 = 2;
+
+/// The dev house's cells, relative to the cell at your feet, for someone looking
+/// along `forward` (snapped to x or z): floor one below your feet, walls and roof
+/// of planks, everything inside cleared, a two-high door in the middle of the
+/// wall facing you and a torch on the floor at the back. Pure.
+fn house_cells(forward: Vec3) -> Vec<(IVec3, Part)> {
+    let (w, h, d) = (HOUSE_INSIDE.x + 2, HOUSE_INSIDE.y + 2, HOUSE_INSIDE.z + 2);
+    // "ahead" and "right" as whole-block steps.
+    let ahead = if forward.x.abs() > forward.z.abs() { IVec3::new(forward.x.signum() as i32, 0, 0) } else { IVec3::new(0, 0, if forward.z < 0.0 { -1 } else { 1 }) };
+    let right = IVec3::new(-ahead.z, 0, ahead.x);
+    let mid = w / 2;
+    let mut cells = Vec::with_capacity((w * h * d) as usize);
+    for a in 0..d {
+        for s in 0..w {
+            for y in 0..h {
+                let edge = a == 0 || a == d - 1 || s == 0 || s == w - 1 || y == 0 || y == h - 1;
+                let part = if a == 0 && s == mid && (y == 1 || y == 2) {
+                    Part::Door
+                } else if a == d - 2 && s == mid && y == 1 {
+                    Part::Torch
+                } else if edge {
+                    Part::Wall
+                } else {
+                    Part::Air
+                };
+                let at = ahead * (HOUSE_GAP + 1 + a) + right * (s - mid) + IVec3::Y * (y - 1);
+                cells.push((at, part));
+            }
+        }
+    }
+    cells
+}
+
+/// Build the dev house in front of `feet`. Walls first, then the door and torch,
+/// so they have something to stand against. Errs with the name of a missing block.
+fn build_house(world: &mut crate::world::World, blocks: &crate::blocks::Blocks, feet: Vec3, forward: Vec3) -> Result<(), &'static str> {
+    let id = |name: &'static str| blocks.registry.id(name).ok_or(name);
+    let (wall, door, torch) = (id("planks")?, id("wooden_door")?, id("torch")?);
+    let base = BlockPos::from_world(feet.to_array());
+    let cells = house_cells(forward);
+    for pass in [Part::Wall, Part::Air, Part::Door, Part::Torch] {
+        for &(at, part) in cells.iter().filter(|c| c.1 == pass) {
+            let b = match part {
+                Part::Wall => wall,
+                Part::Air => BlockId::AIR,
+                Part::Door => door,
+                Part::Torch => torch,
+            };
+            world.set_block(BlockPos::new(base.x + at.x, base.y + at.y, base.z + at.z), b);
+        }
+    }
+    Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn house_is_a_closed_cube_with_a_door_toward_you() {
+        let cells = house_cells(Vec3::NEG_Z);
+        let n = |p: Part| cells.iter().filter(|c| c.1 == p).count();
+        let (w, h, d) = (HOUSE_INSIDE.x + 2, HOUSE_INSIDE.y + 2, HOUSE_INSIDE.z + 2);
+        assert_eq!(cells.len() as i32, w * h * d);
+        assert_eq!(n(Part::Door), 2);
+        assert_eq!(n(Part::Torch), 1);
+        assert_eq!(n(Part::Air) + 1, (HOUSE_INSIDE.x * HOUSE_INSIDE.y * HOUSE_INSIDE.z) as usize);
+        // The door is in the near wall, straight ahead, at foot and head height.
+        for (at, _) in cells.iter().filter(|c| c.1 == Part::Door) {
+            assert_eq!((at.x, at.z), (0, -(HOUSE_GAP + 1)));
+            assert!(at.y == 0 || at.y == 1);
+        }
+        // Floor sits one below your feet.
+        assert_eq!(cells.iter().map(|c| c.0.y).min(), Some(-1));
+    }
+
+    #[test]
+    fn house_turns_with_the_view() {
+        let east = house_cells(Vec3::X);
+        let door = east.iter().find(|c| c.1 == Part::Door).unwrap().0;
+        assert_eq!((door.x, door.z), (HOUSE_GAP + 1, 0));
+    }
 }
