@@ -7,7 +7,8 @@
 //!
 //! The inventory and hotbar draw the sprite at 2x. In 3D (held in your
 //! hand, lying on the ground) each opaque pixel becomes a little slab, so
-//! repainting a sprite also changes the model.
+//! repainting a sprite also changes the model; tools and weapons get real
+//! thickness per part from `item_model` (`icons/models.ron`).
 
 use std::collections::HashMap;
 
@@ -180,13 +181,15 @@ fn build_models(art: Option<ResMut<ItemArt>>, images: Res<Assets<Image>>, mut me
         return;
     }
     let Some(sheets) = art.sheets.iter().map(|h| images.get(h)).collect::<Option<Vec<_>>>() else { return };
+    let forms = crate::item_model::forms();
     let models = art
         .sprites
         .iter()
         .enumerate()
         .map(|(i, s)| {
             let (sheet, r) = (*s)?;
-            let shield = art.items.get(ItemId(i as u16)).shield.is_some();
+            let item = art.items.get(ItemId(i as u16));
+            let shield = item.shield.is_some();
             let img = sheets[Sheet::ALL.iter().position(|&x| x == sheet).unwrap()];
             let size = img.size();
             let solid = |x: i32, y: i32| {
@@ -196,8 +199,23 @@ fn build_models(art: Option<ResMut<ItemArt>>, images: Res<Assets<Image>>, mut me
                     && (y as u32) < r.height()
                     && img.get_color_at(r.min.x + x as u32, r.min.y + y as u32).is_ok_and(|c| c.alpha() > 0.5)
             };
-            // A shield is a real round shield with its picture on the face.
-            Some(meshes.add(if shield { shield_mesh(r, size) } else { extrude(r, size, solid) }))
+            // A shield is a real round shield with its picture on the face;
+            // tools and weapons in models.ron are shaped in 3D.
+            if shield {
+                return Some(meshes.add(shield_mesh(r, size)));
+            }
+            if let Some(form) = forms.get(&item.name) {
+                let depth = |x: i32, y: i32| if solid(x, y) { form.thickness(x as u32, y as u32) } else { 0.0 };
+                let dark = |x: i32, y: i32| {
+                    solid(x, y)
+                        && img.get_color_at(r.min.x + x as u32, r.min.y + y as u32).is_ok_and(|c| {
+                            let s = c.to_srgba();
+                            s.red.max(s.green).max(s.blue) < crate::item_model::DARK
+                        })
+                };
+                return Some(meshes.add(crate::item_model::build(r, size, depth, dark).mesh()));
+            }
+            Some(meshes.add(extrude(r, size, solid)))
         })
         .collect();
     art.models = models;

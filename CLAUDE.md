@@ -136,7 +136,9 @@ This is not a Minecraft clone: original names, art, creatures and systems only.
   `inventory::ui::icon` draws sprites at 2x (turned with `UiTransform` when the item is rotated) in
   grids, hotbar, worn slots and crafting rows. Held items and dropped non-blocks use the extruded
   sprite; blocks stay textured cubes. items.ron has no `model`/`color` any more; a test checks every
-  item has a sprite of its size.
+  item has a sprite of its size. Tools and weapons are real 3D models (`game::item_model`): each sprite pixel is a column as thick as
+  `assets/textures/icons/models.ron` says for its part (`Box`, `Wedge` thinning to an edge, `Ridge` for blades; whole pixels),
+  sides coloured from inside the dark outline; same frame as the extrusion, so hands, bodies, foes, drops and benches all use it.
 - Exposure: `survival::exposure` (stages in `assets/data/exposure.ron`: cold, heat, air; each drains
   Fatigue down to the mortal line, the last stage deals Damage). Air meter = oxygen where you stand
   (`Vitals.air`; `Vitals.oxygen` is what the body gets after skills or a held breath, `breath` under

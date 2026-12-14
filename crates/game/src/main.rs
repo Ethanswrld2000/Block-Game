@@ -41,6 +41,7 @@ mod chop;
 mod interact;
 mod inventory;
 mod item_art;
+mod item_model;
 mod items;
 mod quality;
 mod journey;
