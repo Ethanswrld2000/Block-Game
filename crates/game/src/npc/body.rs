@@ -363,12 +363,7 @@ pub fn build(c: &mut Commands, meshes: &mut Assets<Mesh>, materials: &mut Assets
     for x in &l.extras {
         let mat = kit.mats.len();
         kit.mats.push(materials.add(flat(x.color, 0.9)));
-        let parent = match x.on {
-            On::Head => head,
-            On::Torso => torso,
-            On::Hips => hips,
-        };
-        kit.part(c, parent, Vec3::new(x.size.0, x.size.1, x.size.2), Vec3::new(x.at.0, x.at.1, x.at.2), mat);
+        place(c, &mut kit, &joints, &[(Bone::of(x.on), Vec3::new(x.size.0, x.size.1, x.size.2), Vec3::new(x.at.0, x.at.1, x.at.2), mat, false)]);
     }
 
     let seed = (at.x.to_bits() as u64) << 32 ^ at.z.to_bits() as u64 ^ 0x9E37_79B9;
@@ -442,6 +437,17 @@ pub(crate) enum Bone {
     Knee,
     Shoulder,
     Elbow,
+}
+
+impl Bone {
+    /// The joint an extra (`npcs.ron` / `foes.ron` looks) sits on.
+    pub(crate) fn of(on: On) -> Self {
+        match on {
+            On::Head => Bone::Head,
+            On::Torso => Bone::Torso,
+            On::Hips => Bone::Hips,
+        }
+    }
 }
 
 /// One box of a body: joint, size, centre (in the joint's frame), material,
@@ -1018,12 +1024,7 @@ mod spawn_tests {
             .iter()
             .enumerate()
             .map(|(i, x)| {
-                let bone = match x.on {
-                    On::Head => Bone::Head,
-                    On::Torso => Bone::Torso,
-                    On::Hips => Bone::Hips,
-                };
-                (format!("extra {i}"), bone, Vec3::new(x.size.0, x.size.1, x.size.2), Vec3::new(x.at.0, x.at.1, x.at.2))
+                (format!("extra {i}"), Bone::of(x.on), Vec3::new(x.size.0, x.size.1, x.size.2), Vec3::new(x.at.0, x.at.1, x.at.2))
             })
             .collect()
     }
