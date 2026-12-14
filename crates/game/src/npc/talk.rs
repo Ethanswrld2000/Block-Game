@@ -59,9 +59,9 @@ const ZOOM: f32 = 0.86;
 /// The speaker sits a little right of centre (radians), clear of the replies.
 const FRAME_YAW: f32 = 0.10;
 /// Over-the-shoulder camera during a talk: blocks behind, to the right of and above your eyes.
-const SHOULDER_BACK: f32 = 1.9;
-const SHOULDER_SIDE: f32 = 0.9;
-const SHOULDER_UP: f32 = 0.2;
+const SHOULDER_BACK: f32 = 2.4;
+const SHOULDER_SIDE: f32 = 1.1;
+const SHOULDER_UP: f32 = 0.45;
 const MAX_REPLIES: usize = 8;
 
 #[derive(Resource, Default)]
