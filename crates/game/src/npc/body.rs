@@ -363,12 +363,7 @@ pub fn build(c: &mut Commands, meshes: &mut Assets<Mesh>, materials: &mut Assets
     for x in &l.extras {
         let mat = kit.mats.len();
         kit.mats.push(materials.add(flat(x.color, 0.9)));
-        let parent = match x.on {
-            On::Head => head,
-            On::Torso => torso,
-            On::Hips => hips,
-        };
-        kit.part(c, parent, Vec3::new(x.size.0, x.size.1, x.size.2), Vec3::new(x.at.0, x.at.1, x.at.2), mat);
+        place(c, &mut kit, &joints, &[(Bone::of(x.on), Vec3::new(x.size.0, x.size.1, x.size.2), Vec3::new(x.at.0, x.at.1, x.at.2), mat, false)]);
     }
 
     let seed = (at.x.to_bits() as u64) << 32 ^ at.z.to_bits() as u64 ^ 0x9E37_79B9;
@@ -431,27 +426,82 @@ struct Joints {
 }
 
 /// A person: shirt, trousers, boots, hair round the head.
+/// Which joint a body box hangs on (`Leg`..`Elbow`: on both sides).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Bone {
+    Hips,
+    Torso,
+    Neck,
+    Head,
+    Leg,
+    Knee,
+    Shoulder,
+    Elbow,
+}
+
+impl Bone {
+    /// The joint an extra (`npcs.ron` / `foes.ron` looks) sits on.
+    pub(crate) fn of(on: On) -> Self {
+        match on {
+            On::Head => Bone::Head,
+            On::Torso => Bone::Torso,
+            On::Hips => Bone::Hips,
+        }
+    }
+}
+
+/// One box of a body: joint, size, centre (in the joint's frame), material,
+/// and whether it is a small face part (`Kit::detail`).
+type BodyBox = (Bone, Vec3, Vec3, usize, bool);
+
+fn place(c: &mut Commands, kit: &mut Kit, j: &Joints, boxes: &[BodyBox]) {
+    for &(bone, size, at, mat, detail) in boxes {
+        let on: Vec<Entity> = match bone {
+            Bone::Hips => vec![j.hips],
+            Bone::Torso => vec![j.torso],
+            Bone::Neck => vec![j.neck],
+            Bone::Head => vec![j.head],
+            Bone::Leg => j.legs.to_vec(),
+            Bone::Knee => j.knees.to_vec(),
+            Bone::Shoulder => j.shoulders.to_vec(),
+            Bone::Elbow => j.elbows.to_vec(),
+        };
+        for e in on {
+            if detail {
+                kit.detail(c, e, size, at, mat);
+            } else {
+                kit.part(c, e, size, at, mat);
+            }
+        }
+    }
+}
+
 fn human(c: &mut Commands, kit: &mut Kit, j: &Joints) {
-    for i in 0..2 {
-        kit.part(c, j.legs[i], Vec3::new(0.21, 0.40, 0.23), Vec3::Y * -0.20, TROUSERS);
-        kit.part(c, j.knees[i], Vec3::new(0.20, 0.30, 0.22), Vec3::Y * -0.14, TROUSERS);
-        kit.part(c, j.knees[i], Vec3::new(0.22, 0.10, 0.30), Vec3::new(0.0, -0.31, -0.03), BOOTS);
-        kit.part(c, j.shoulders[i], Vec3::new(0.15, 0.28, 0.16), Vec3::Y * -0.11, SHIRT);
-        kit.part(c, j.elbows[i], Vec3::new(0.13, 0.22, 0.14), Vec3::Y * -0.10, SKIN);
-        kit.part(c, j.elbows[i], Vec3::new(0.14, 0.10, 0.15), Vec3::Y * -0.25, SKIN);
-    }
-    kit.part(c, j.torso, Vec3::new(0.50, 0.56, 0.28), Vec3::Y * 0.28, SHIRT);
-    kit.part(c, j.torso, Vec3::new(0.52, 0.06, 0.30), Vec3::Y * 0.08, BOOTS);
-    kit.part(c, j.neck, Vec3::new(0.16, 0.08, 0.16), Vec3::Y * 0.02, SKIN);
-    let head = j.head;
-    kit.part(c, head, Vec3::new(0.46, 0.42, 0.42), Vec3::Y * 0.21, SKIN);
-    kit.part(c, head, Vec3::new(0.48, 0.08, 0.44), Vec3::new(0.0, 0.43, 0.0), HAIR);
-    kit.part(c, head, Vec3::new(0.48, 0.30, 0.08), Vec3::new(0.0, 0.28, 0.20), HAIR);
+    place(c, kit, j, &human_boxes());
+}
+
+fn human_boxes() -> Vec<BodyBox> {
+    use Bone::*;
+    let mut v = vec![
+        (Leg, Vec3::new(0.21, 0.40, 0.23), Vec3::Y * -0.20, TROUSERS, false),
+        (Knee, Vec3::new(0.20, 0.30, 0.22), Vec3::Y * -0.14, TROUSERS, false),
+        (Knee, Vec3::new(0.22, 0.10, 0.30), Vec3::new(0.0, -0.31, -0.03), BOOTS, false),
+        (Shoulder, Vec3::new(0.15, 0.28, 0.16), Vec3::Y * -0.11, SHIRT, false),
+        (Elbow, Vec3::new(0.13, 0.22, 0.14), Vec3::Y * -0.10, SKIN, false),
+        (Elbow, Vec3::new(0.14, 0.10, 0.15), Vec3::Y * -0.25, SKIN, false),
+        (Torso, Vec3::new(0.50, 0.56, 0.28), Vec3::Y * 0.28, SHIRT, false),
+        (Torso, Vec3::new(0.52, 0.06, 0.30), Vec3::Y * 0.08, BOOTS, false),
+        (Neck, Vec3::new(0.16, 0.08, 0.16), Vec3::Y * 0.02, SKIN, false),
+        (Head, Vec3::new(0.46, 0.42, 0.42), Vec3::Y * 0.21, SKIN, false),
+        (Head, Vec3::new(0.48, 0.08, 0.44), Vec3::new(0.0, 0.43, 0.0), HAIR, false),
+        (Head, Vec3::new(0.48, 0.30, 0.08), Vec3::new(0.0, 0.28, 0.20), HAIR, false),
+    ];
     for side in [-1.0f32, 1.0] {
-        kit.part(c, head, Vec3::new(0.03, 0.20, 0.30), Vec3::new(0.235 * side, 0.31, 0.06), HAIR);
+        v.push((Head, Vec3::new(0.03, 0.20, 0.30), Vec3::new(0.235 * side, 0.31, 0.06), HAIR, false));
     }
-    kit.detail(c, head, Vec3::new(0.46, 0.05, 0.03), Vec3::new(0.0, 0.385, -0.215), HAIR);
-    kit.detail(c, head, Vec3::new(0.08, 0.10, 0.05), Vec3::new(0.0, 0.18, -0.235), SKIN);
+    v.push((Head, Vec3::new(0.46, 0.05, 0.03), Vec3::new(0.0, 0.385, -0.215), HAIR, true));
+    v.push((Head, Vec3::new(0.08, 0.10, 0.05), Vec3::new(0.0, 0.18, -0.235), SKIN, true));
+    v
 }
 
 /// A small creature on four legs (`Species::Small`): hind legs with thick
@@ -513,24 +563,28 @@ fn small(c: &mut Commands, kit: &mut Kit, j: &Joints, b: &Small) -> Option<Entit
 /// Mushroom folk: stubby legs, a stem of a body, a pale stem head with no
 /// hair under a wide cap (`hair` colour) with gills beneath it.
 fn mushroom(c: &mut Commands, kit: &mut Kit, j: &Joints) {
-    for i in 0..2 {
-        kit.part(c, j.legs[i], Vec3::new(0.22, 0.22, 0.24), Vec3::Y * -0.11, TROUSERS);
-        kit.part(c, j.knees[i], Vec3::new(0.21, 0.10, 0.22), Vec3::Y * -0.05, TROUSERS);
-        kit.part(c, j.knees[i], Vec3::new(0.24, 0.09, 0.30), Vec3::new(0.0, -0.135, -0.03), BOOTS);
-        kit.part(c, j.shoulders[i], Vec3::new(0.14, 0.22, 0.15), Vec3::Y * -0.10, SHIRT);
-        kit.part(c, j.elbows[i], Vec3::new(0.12, 0.16, 0.13), Vec3::Y * -0.08, SKIN);
-        kit.part(c, j.elbows[i], Vec3::new(0.13, 0.09, 0.14), Vec3::Y * -0.20, SKIN);
-    }
-    kit.part(c, j.torso, Vec3::new(0.56, 0.48, 0.40), Vec3::Y * 0.26, SHIRT);
-    kit.part(c, j.torso, Vec3::new(0.62, 0.08, 0.46), Vec3::Y * 0.04, TROUSERS);
-    kit.part(c, j.torso, Vec3::new(0.58, 0.05, 0.42), Vec3::Y * 0.12, BOOTS);
-    kit.part(c, j.neck, Vec3::new(0.34, 0.08, 0.30), Vec3::Y * 0.02, SKIN);
-    let head = j.head;
-    kit.part(c, head, Vec3::new(0.44, 0.40, 0.40), Vec3::Y * 0.20, SKIN);
-    kit.detail(c, head, Vec3::new(0.08, 0.08, 0.04), Vec3::new(0.0, 0.15, -0.22), SKIN);
-    kit.part(c, head, Vec3::new(0.74, 0.03, 0.70), Vec3::Y * 0.42, GILLS);
-    kit.part(c, head, Vec3::new(0.84, 0.22, 0.80), Vec3::Y * 0.54, HAIR);
-    kit.part(c, head, Vec3::new(0.66, 0.10, 0.62), Vec3::Y * 0.70, HAIR);
+    place(c, kit, j, &mushroom_boxes());
+}
+
+fn mushroom_boxes() -> Vec<BodyBox> {
+    use Bone::*;
+    vec![
+        (Leg, Vec3::new(0.22, 0.22, 0.24), Vec3::Y * -0.11, TROUSERS, false),
+        (Knee, Vec3::new(0.21, 0.10, 0.22), Vec3::Y * -0.05, TROUSERS, false),
+        (Knee, Vec3::new(0.24, 0.09, 0.30), Vec3::new(0.0, -0.135, -0.03), BOOTS, false),
+        (Shoulder, Vec3::new(0.14, 0.22, 0.15), Vec3::Y * -0.10, SHIRT, false),
+        (Elbow, Vec3::new(0.12, 0.16, 0.13), Vec3::Y * -0.08, SKIN, false),
+        (Elbow, Vec3::new(0.13, 0.09, 0.14), Vec3::Y * -0.20, SKIN, false),
+        (Torso, Vec3::new(0.56, 0.48, 0.40), Vec3::Y * 0.26, SHIRT, false),
+        (Torso, Vec3::new(0.62, 0.08, 0.46), Vec3::Y * 0.04, TROUSERS, false),
+        (Torso, Vec3::new(0.58, 0.05, 0.42), Vec3::Y * 0.12, BOOTS, false),
+        (Neck, Vec3::new(0.34, 0.08, 0.30), Vec3::Y * 0.02, SKIN, false),
+        (Head, Vec3::new(0.44, 0.40, 0.40), Vec3::Y * 0.20, SKIN, false),
+        (Head, Vec3::new(0.08, 0.08, 0.04), Vec3::new(0.0, 0.15, -0.22), SKIN, true),
+        (Head, Vec3::new(0.74, 0.03, 0.70), Vec3::Y * 0.42, GILLS, false),
+        (Head, Vec3::new(0.84, 0.22, 0.80), Vec3::Y * 0.54, HAIR, false),
+        (Head, Vec3::new(0.66, 0.10, 0.62), Vec3::Y * 0.70, HAIR, false),
+    ]
 }
 
 fn clone_npc(n: &Npc) -> Npc {
@@ -888,6 +942,71 @@ pub fn talk_box(at: Vec3) -> (Vec3, Vec3) {
     (at - Vec3::new(0.35, 0.0, 0.35), at + Vec3::new(0.35, super::HEIGHT, 0.35))
 }
 
+/// Boxes worn over a body (armor, clothes, extras: name, joint, size, centre)
+/// that would flicker against it or let a face part poke through: a face of
+/// one lying within `FLUSH` of a face of a body box (or another worn box)
+/// pointing the same way where they overlap (boxes that only touch are fine), or a box over the face that isn't `FACE_CLEAR` in
+/// front of every eye, brow, lid and mouth part behind it (through their
+/// whole range of motion). Human and mushroom bodies; small ones are skipped.
+#[cfg(test)]
+pub(crate) fn clashes(body: Species, worn: &[(String, Bone, Vec3, Vec3)]) -> Vec<String> {
+    const FLUSH: f32 = 0.006;
+    const FACE_CLEAR: f32 = 0.01;
+    let boxes = match body {
+        Species::Human => human_boxes(),
+        Species::Mushroom => mushroom_boxes(),
+        Species::Small(_) => return Vec::new(),
+    };
+    let f = Frame::of(body);
+    // The torso joint sits on the hips: the same place at rest.
+    let same = |a: Bone, b: Bone| a == b || matches!((a, b), (Bone::Hips, Bone::Torso) | (Bone::Torso, Bone::Hips));
+    let aabb = |size: Vec3, at: Vec3| (at - size * 0.5, at + size * 0.5);
+    let flush = |a: (Vec3, Vec3), b: (Vec3, Vec3)| {
+        (0..3).any(|k| {
+            let (o1, o2) = ((k + 1) % 3, (k + 2) % 3);
+            let overlap = |o: usize| a.1[o].min(b.1[o]) - a.0[o].max(b.0[o]) > 0.001;
+            overlap(o1) && overlap(o2) && ((a.0[k] - b.0[k]).abs() < FLUSH || (a.1[k] - b.1[k]).abs() < FLUSH)
+        })
+    };
+    // Face parts in the head's frame, grown by how far they move.
+    let mut face: Vec<(&str, (Vec3, Vec3))> = Vec::new();
+    for side in [-1.0f32, 1.0] {
+        let x = f.eye.x * side;
+        face.push(("eye", aabb(Vec3::new(0.13, 0.10, 0.012), Vec3::new(x, f.eye.y, f.face - 0.006))));
+        face.push(("pupil", aabb(Vec3::new(0.06 + 2.0 * PUPIL_X, 0.07 + 2.0 * PUPIL_Y, 0.004), Vec3::new(x, f.eye.y, f.face - 0.013))));
+        face.push(("lid", aabb(Vec3::new(0.14, 0.106, 0.006), Vec3::new(x, f.eye.y, f.face - 0.019))));
+        // Brows lift -0.012..+0.042 (with the left extra) and tilt their ends by ~0.025.
+        let (lo, hi) = (f.brow_y - 0.015 - 0.012 - 0.025, f.brow_y + 0.015 + 0.042 + 0.025);
+        face.push(("brow", (Vec3::new(x - 0.07, lo, f.face - 0.017), Vec3::new(x + 0.07, hi, f.face - 0.001))));
+    }
+    let top = f.mouth.x;
+    face.push(("mouth", (Vec3::new(-0.085, top - MOUTH_OPEN - 0.02, f.mouth.y - 0.012), Vec3::new(0.085, top, f.mouth.y))));
+
+    let mut out = Vec::new();
+    for (i, (name, bone, size, at)) in worn.iter().enumerate() {
+        let w = aabb(*size, *at);
+        for (b, bs, ba, _, _) in &boxes {
+            if same(*bone, *b) && flush(w, aabb(*bs, *ba)) {
+                out.push(format!("{name}: flush with the body's {bs} box at {ba}"));
+            }
+        }
+        for (other, ob, os, oa) in &worn[i + 1..] {
+            if same(*bone, *ob) && flush(w, aabb(*os, *oa)) {
+                out.push(format!("{name}: flush with {other}"));
+            }
+        }
+        if *bone == Bone::Head {
+            for (part, p) in &face {
+                let over = w.0.x < p.1.x && w.1.x > p.0.x && w.0.y < p.1.y && w.1.y > p.0.y;
+                if over && w.0.z > p.0.z - FACE_CLEAR && w.0.z < p.1.z + FACE_CLEAR {
+                    out.push(format!("{name}: front at z {} meets the {part} (z {}..{})", w.0.z, p.0.z, p.1.z));
+                }
+            }
+        }
+    }
+    out
+}
+
 #[cfg(test)]
 mod spawn_tests {
     use super::*;
@@ -898,6 +1017,37 @@ mod spawn_tests {
         let mut n = Npc::new(1, 0.3);
         n.post = Some(42);
         assert_eq!(clone_npc(&n).post, Some(42));
+    }
+
+    fn extras(l: &Looks) -> Vec<(String, Bone, Vec3, Vec3)> {
+        l.extras
+            .iter()
+            .enumerate()
+            .map(|(i, x)| {
+                (format!("extra {i}"), Bone::of(x.on), Vec3::new(x.size.0, x.size.1, x.size.2), Vec3::new(x.at.0, x.at.1, x.at.2))
+            })
+            .collect()
+    }
+
+    #[test]
+    fn foe_and_npc_extras_sit_clear_of_the_body() {
+        // Helmets flickered against the brows (Ethan).
+        let mut bad = Vec::new();
+        for k in crate::combat::data::load(include_str!("../../../../assets/data/foes.ron")).unwrap() {
+            bad.extend(clashes(k.looks.body, &extras(&k.looks)).into_iter().map(|c| format!("foes.ron {}: {c}", k.name)));
+        }
+        for k in super::super::data::load(include_str!("../../../../assets/data/npcs.ron")).unwrap() {
+            bad.extend(clashes(k.looks.body, &extras(&k.looks)).into_iter().map(|c| format!("npcs.ron {}: {c}", k.name)));
+        }
+        assert!(bad.is_empty(), "{}", bad.join("\n"));
+    }
+
+    #[test]
+    fn clashes_finds_a_helmet_on_the_brows() {
+        let helm = ("helm".to_string(), Bone::Head, Vec3::new(0.50, 0.24, 0.46), Vec3::new(0.0, 0.36, 0.0));
+        assert!(!clashes(Species::Human, &[helm]).is_empty());
+        let clear = ("helm".to_string(), Bone::Head, Vec3::new(0.52, 0.24, 0.50), Vec3::new(0.0, 0.37, 0.0));
+        assert!(clashes(Species::Human, &[clear]).is_empty());
     }
 }
 
