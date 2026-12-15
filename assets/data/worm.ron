@@ -1,0 +1,37 @@
+// The giant burrowing worm (`game::worm`). One kind for now.
+// Sizes and distances in blocks, speeds in blocks per second, turn in degrees per second.
+(
+    name: "Mire Borer",
+    segments: 16,
+    // Head size; segments shrink towards the tail to `taper` of it.
+    size: 1.5,
+    taper: 0.55,
+    // Gap between segment centres, as a share of the bigger one's size.
+    spacing: 0.85,
+    head_health: 40.0,
+    segment_health: 24.0,
+    // A piece shorter than this after a split crumbles away.
+    min_segments: 3,
+    wander_speed: 3.0,
+    burrow_speed: 9.0,
+    turn: 140.0,
+    // How far it wanders from where it started.
+    roam: 14.0,
+    // Notices you within this, loses you past twice it.
+    sense: 36.0,
+    // Leaps when it's within this (flat distance) and at least `leap_depth` under you.
+    leap_range: 9.0,
+    leap_depth: 5.0,
+    // How far above you the leap's top is, and seconds between leaps.
+    leap_over: 3.0,
+    leap_cooldown: 4.0,
+    leap_speed: 16.0,
+    bite: 9.0,
+    body_damage: 4.0,
+    // Seconds between hurting you.
+    hit_every: 0.8,
+    head_color: (0.42, 0.20, 0.17),
+    body_color: (0.55, 0.33, 0.27),
+    ring_color: (0.33, 0.18, 0.15),
+    fang_color: (0.86, 0.80, 0.66),
+)
