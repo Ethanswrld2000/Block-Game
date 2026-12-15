@@ -244,10 +244,50 @@ pub(crate) fn blocks_in(min: Vec3, max: Vec3) -> impl Iterator<Item = BlockPos> 
     (a.y..=b.y).flat_map(move |y| (a.z..=b.z).flat_map(move |z| (a.x..=b.x).map(move |x| BlockPos::new(x, y, z))))
 }
 
-fn hits(world: &World, blocks: &Blocks, pos: Vec3, height: f32, water: Option<voxel::BlockId>) -> bool {
+/// How high you stand on a block, 0..1 of its cell; `None` = you pass through it.
+/// Solid blocks are whole; dug-down soil (`dirt_layer_6`, `sand_layer_2`, ...) is
+/// as high as its level. Snow layers, puddles, oil and plates stay walk-through.
+pub fn stand_height(def: &voxel::BlockDef) -> Option<f32> {
+    if def.solid {
+        return Some(1.0);
+    }
+    let firm_layer = def.shape == voxel::Shape::Layer
+        && !def.translucent
+        && def.hardness > 0.0
+        && !def.name.starts_with("snow_layer");
+    firm_layer.then(|| def.level as f32 / 8.0)
+}
+
+/// Top of what you'd stand on in a cell, as a world height; `None` = nothing.
+/// Unloaded cells count as whole blocks so nobody falls out of the world.
+fn top_of(world: &World, blocks: &Blocks, p: BlockPos, water: Option<voxel::BlockId>) -> Option<f32> {
+    match world.block(p) {
+        None => Some(p.y as f32 + 1.0),
+        Some(b) if Some(b) == water => None,
+        Some(b) => stand_height(blocks.registry.get(b)).map(|h| p.y as f32 + h),
+    }
+}
+
+/// Tops of the cells that stop a box with its feet at `pos`.
+fn blocking_tops(world: &World, blocks: &Blocks, pos: Vec3, height: f32, water: Option<voxel::BlockId>) -> impl Iterator<Item = f32> {
     let min = pos - Vec3::new(HALF_WIDTH, 0.0, HALF_WIDTH);
     let max = pos + Vec3::new(HALF_WIDTH, height, HALF_WIDTH);
-    blocks_in(min, max).any(|b| matches!(cell(world, blocks, b, water), Cell::Solid | Cell::Unknown))
+    blocks_in(min, max).filter_map(move |b| top_of(world, blocks, b, water).filter(|top| min.y < *top))
+}
+
+fn hits(world: &World, blocks: &Blocks, pos: Vec3, height: f32, water: Option<voxel::BlockId>) -> bool {
+    blocking_tops(world, blocks, pos, height, water).next().is_some()
+}
+
+/// Highest ledge (in blocks) you walk up without jumping: a dug-down layer's edge.
+const STEP_UP: f32 = 0.5;
+
+/// Walking into a low ledge at `pos`: the height to stand at on top of it, if
+/// everything in the way is at most `STEP_UP` above the feet and there's room.
+fn step_up(world: &World, blocks: &Blocks, pos: Vec3, height: f32, water: Option<voxel::BlockId>) -> Option<f32> {
+    let top = blocking_tops(world, blocks, pos, height, water).fold(None, |m: Option<f32>, t| Some(m.map_or(t, |m| m.max(t))))?;
+    let y = top + 1e-3;
+    (y - pos.y <= STEP_UP && !hits(world, blocks, Vec3::new(pos.x, y, pos.z), height, water)).then_some(y)
 }
 
 /// Move along one axis, stopping flush against blocks. Returns true if blocked.
@@ -270,7 +310,17 @@ fn move_axis(world: &World, blocks: &Blocks, p: &mut Player, axis: usize, amount
         -HALF_WIDTH
     };
     let edge = p.pos[axis] + extent + amount;
-    let face = if amount > 0.0 { edge.floor() } else { edge.floor() + 1.0 };
+    let face = if axis == 1 && amount < 0.0 {
+        // Landing: on the highest top in the way (a dug layer is lower than its cell).
+        blocking_tops(world, blocks, next, p.height(), water)
+            .filter(|t| *t <= p.pos.y + 1e-3)
+            .fold(None, |m: Option<f32>, t| Some(m.map_or(t, |m| m.max(t))))
+            .unwrap_or(edge.floor() + 1.0)
+    } else if amount > 0.0 {
+        edge.floor()
+    } else {
+        edge.floor() + 1.0
+    };
     let flush = face - extent - amount.signum() * 1e-3;
     let mut snapped = p.pos;
     snapped[axis] = flush;
@@ -427,7 +477,13 @@ fn walk(
         for axis in [0, 2] {
             let before = p.pos;
             if move_axis(&world, &blocks, p, axis, step[axis], water) {
-                p.vel[axis] = 0.0;
+                // A low ledge (the edge of dug-down soil): walk up onto it.
+                let mut ahead = before;
+                ahead[axis] += step[axis];
+                match step_up(&world, &blocks, ahead, p.height(), water).filter(|_| was_on_ground && !p.in_water) {
+                    Some(y) => p.pos = Vec3::new(ahead.x, y, ahead.z),
+                    None => p.vel[axis] = 0.0,
+                }
             }
             // Crouching on solid ground: don't step off an edge.
             if p.crouching && was_on_ground && !p.in_water {
@@ -536,6 +592,23 @@ mod tests {
         assert!(of("snow_layer_2").drag() > of("snow_layer_6+fern").drag(), "deeper snow is slower");
         assert!(of("snow_layer_4").drag() < of("puddle_4").drag(), "snow slows more than water");
         assert!(of("snow_layer_7").drag() >= 0.3);
+    }
+
+    #[test]
+    fn dug_soil_is_as_high_as_its_level() {
+        let tiles = voxel::TileSheet::from_ron(include_str!("../../../assets/textures/blocks.ron")).unwrap();
+        let reg = voxel::BlockRegistry::from_ron(include_str!("../../../assets/data/blocks.ron"), &tiles).unwrap();
+        let h = |n: &str| stand_height(reg.get(reg.expect(n)));
+        assert_eq!(h("dirt"), Some(1.0));
+        assert_eq!(h("dirt_layer_6"), Some(0.75));
+        assert_eq!(h("dirt_layer_4"), Some(0.5));
+        assert_eq!(h("dirt_layer_2"), Some(0.25));
+        assert_eq!(h("sand_layer_2"), Some(0.25));
+        assert_eq!(h("air"), None);
+        assert_eq!(h("snow_layer_4"), None, "snow is waded through");
+        assert_eq!(h("puddle_4"), None);
+        assert_eq!(h("pressure_plate"), None);
+        assert_eq!(h("tall_grass"), None);
     }
 
     #[test]
