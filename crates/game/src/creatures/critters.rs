@@ -88,6 +88,34 @@ impl Critter {
     }
 }
 
+/// One critter of this kind put down at `feet` on purpose (the dev menu):
+/// where it starts and its state. Birds start circling over the spot.
+pub(super) fn critter_at(spec: &CritterSpec, feet: Vec3, rng: &mut Rng) -> (Vec3, Critter) {
+    let mut c = match spec.motion {
+        Motion::Bird => {
+            let mut c = Critter::new(State::Fly, feet, rng.unit());
+            c.radius = rng.range(8.0, 14.0);
+            c.angle = rng.range(0.0, std::f32::consts::TAU);
+            c.turn = if rng.unit() < 0.5 { 1.0 } else { -1.0 };
+            c.alt = rng_in(rng, spec.height);
+            c.timer = rng.range(8.0, 25.0);
+            c
+        }
+        Motion::Hopper => {
+            let mut c = Critter::new(State::Rest, feet, rng.unit());
+            c.timer = rng_in(rng, spec.rest);
+            c
+        }
+        Motion::Drifter => {
+            let at = feet + Vec3::Y * rng_in(rng, spec.height);
+            Critter::new(State::Fly, at, rng.unit())
+        }
+    };
+    c.call = rng_in(rng, spec.call_every);
+    let pos = if spec.motion == Motion::Bird { orbit_point(c.home, c.radius, c.angle, c.alt) } else { c.home };
+    (pos, c)
+}
+
 /// Is a critter at home in these conditions? (Pure, for tests.)
 pub fn welcome(spec: &CritterSpec, spawn: &Spawn, night: bool, temperature: f32, precipitation: f32) -> bool {
     data::time_ok(spawn.when, night) && spec.min_temp.is_none_or(|m| temperature >= m) && !(spec.fair_weather && precipitation > WET)
