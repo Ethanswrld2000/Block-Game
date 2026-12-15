@@ -212,13 +212,6 @@ pub(crate) fn place(wg: &WorldGen, pos: ChunkPos, dense: &mut [BlockId]) {
     if let Some(k) = wg.castle().filter(|k| near(&k.bounds)) {
         crate::landmarks::draw_castle(wg, &mut canvas, k);
     }
-    // Dungeon entrances last (the castle's vault stands in its court).
-    for d in wg.dungeons_in(x0, z0, x1, z1) {
-        if d.bounds.max[1] + 2 < lo || d.bounds.min[1] - 40 > hi {
-            continue;
-        }
-        crate::dungeons::draw(wg, &mut canvas, &d);
-    }
 }
 
 /// Is this column inside any village (trees keep out)?

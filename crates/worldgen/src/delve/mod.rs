@@ -12,7 +12,6 @@
 mod draw;
 pub mod floor;
 
-pub(crate) use draw::fill;
 
 use serde::Deserialize;
 use voxel::{BlockId, BlockRegistry};

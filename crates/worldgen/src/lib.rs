@@ -33,7 +33,7 @@ mod util;
 pub use astral::{in_astral, Area, Isle, IsleKind, ASTRAL};
 pub use biome::{Biome, Biomes, Guaranteed, Region, TreeKind};
 pub use delve::{in_old_pocket, in_pocket, Delves, Floor, FloorPlan, RoomType, POCKET};
-pub use dungeons::{Aabb, Dungeon, Look, SpawnKind, SpawnPoint, Veil};
+pub use dungeons::{Aabb, Dungeon, Look, SpawnKind, SpawnPoint};
 pub use floating::{Land, MAIN_RADIUS};
 pub use landmarks::{AuntIsland, Castle, Forge, HeartIsle, Stones, AUNT_RADIUS, HEART_RADIUS, SPORROW_RADIUS, STONES_RADIUS};
 pub use structures::{Barrow, Hut, Village};

@@ -1,6 +1,7 @@
 // Brindlespheimer's vision of the astral plane (game::astral): the places it can send your spirit, in story order.
 //   chain:    the story dungeon it stands for (dungeons.ron `chain`, 1 = the Rotting Gate)
-//   kind:     Dungeon (a run of the dungeon's floors, game::delve) or Islands (a field of floating islands, worldgen::astral)
+//   kind:     Islands (a field of floating islands, worldgen::astral) or Dungeon (a run of the dungeon's floors,
+//             game::delve; kept for testing with BLOCKGAME_DELVE, no place uses it)
 //   prisoner: who the court keeps there (npcs.ron dialogue key), chained on the first boss island you clear;
 //   found:    the story flag that says they're free (set by their cutscene), so they're not chained again
 //   crystal:  an item Brindlespheimer must be brought before the place opens (his "I brought a crystal" reply,
@@ -10,9 +11,11 @@
     areas: [
         (
             chain: 1,
-            kind: Dungeon,
+            kind: Islands,
             title: "The Rotting Gate",
-            text: "Old stone sunk in the bog. Rooms that lock behind you, and something at the bottom.",
+            text: "Rotten stone adrift in the plane, moss and mud on every island. The court keeps someone here. The longer you stay, the more come for you.",
+            prisoner: Some("messler"),
+            found: Some("messler_found"),
         ),
         (
             chain: 2,
@@ -24,23 +27,23 @@
         ),
         (
             chain: 3,
-            kind: Dungeon,
+            kind: Islands,
             title: "The Root-choked Hall",
-            text: "A hall the roots took long ago. They are still taking. Soft floors go down.",
+            text: "Islands the roots took long ago, still being taken. Something old sleeps on one of them.",
             crystal: Some("vision_crystal"),
         ),
         (
             chain: 4,
-            kind: Dungeon,
+            kind: Islands,
             title: "The Collapsed Mine",
-            text: "Someone dug too deep and the deep dug back. Four floors of dark, and blades still swinging.",
+            text: "Broken rock and old tunnels torn loose into the plane. Someone dug too deep and the deep dug back.",
             crystal: Some("vision_crystal"),
         ),
         (
             chain: 5,
-            kind: Dungeon,
+            kind: Islands,
             title: "The Castle Vault",
-            text: "The castle's vault, cold the way a held breath is cold. Only the heart of the Shardfall Isle shows the way.",
+            text: "The castle's vault, cold the way a held breath is cold, scattered across the plane. Only the heart of the Shardfall Isle shows the way.",
             crystal: Some("heart_crystal"),
         ),
     ],

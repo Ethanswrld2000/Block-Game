@@ -117,10 +117,7 @@ pub const PRISON_POST: u64 = crate::story::PRISON_POST;
 
 /// Where you wake after the plane: Brindlespheimer's stones (or the spawn).
 fn home(below: &Below, generator: &Generator) -> Vec3 {
-    below.home.or_else(|| generator.0.brindle_stones().map(|s| Vec3::from_array(s.stand) + Vec3::new(2.5, 0.0, 0.0))).unwrap_or_else(|| {
-        let [x, y, z] = generator.0.find_spawn();
-        Vec3::new(x as f32 + 0.5, y as f32 + 1.0, z as f32 + 0.5)
-    })
+    crate::delve::wake_spot(below.home, &generator.0)
 }
 
 fn put_at(player: &mut Player, cam: &mut Query<(&mut Transform, &mut FlyCamera)>, to: Vec3, look: Option<Vec3>) {

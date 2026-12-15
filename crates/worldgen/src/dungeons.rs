@@ -14,10 +14,7 @@
 
 use std::sync::Arc;
 
-use voxel::BlockId;
 
-use crate::delve::fill;
-use crate::trees::Canvas;
 use crate::util::{hash2, unit};
 use crate::{Land, WorldGen, SEA_LEVEL};
 
@@ -70,17 +67,6 @@ pub struct SpawnPoint {
     pub elite: bool,
 }
 
-/// The doorway's opening (where a veil used to hang): drawn open, facing `out`.
-#[derive(Debug, Clone, Copy, PartialEq)]
-pub struct Veil {
-    /// Centre of the doorway's opening.
-    pub center: [f32; 3],
-    /// Unit step pointing out of the dungeon (x, z).
-    pub out: (i32, i32),
-    pub width: f32,
-    pub height: f32,
-}
-
 /// How the entrance looks.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Look {
@@ -108,7 +94,6 @@ pub struct Dungeon {
     pub door: Aabb,
     /// Where you stand on the path in front of the door (feet).
     pub outside: [f32; 3],
-    pub veil: Veil,
     /// Everything built: the spirit ward covers it.
     pub bounds: Aabb,
     /// Local frame: u runs along `dir` (into the entrance), v along `side`.
@@ -128,9 +113,6 @@ impl Dungeon {
         self.door.contains(b[0], b[1], b[2])
     }
 
-    fn world(&self, u: i32, v: i32) -> (i32, i32) {
-        frame_world(self.gate, self.dir, self.side, u, v)
-    }
 }
 
 fn frame_world(gate: [i32; 3], dir: (i32, i32), side: (i32, i32), u: i32, v: i32) -> (i32, i32) {
@@ -149,6 +131,36 @@ fn b_box(x: (i32, i32), y: (i32, i32), z: (i32, i32)) -> Aabb {
 }
 
 impl WorldGen {
+    /// Gates are no longer built. A chunk saved by an older world can still hold one:
+    /// put the land back inside every gate's old warded box (nothing in it could be
+    /// edited then), reaching a little lower for its foundations.
+    pub fn strip_old_gates(&self, pos: voxel::ChunkPos, mut chunk: voxel::Chunk) -> voxel::Chunk {
+        let o = pos.origin();
+        let n = voxel::CHUNK_SIZE_I32 - 1;
+        let here = Aabb { min: [o.x, o.y, o.z], max: [o.x + n, o.y + n, o.z + n] };
+        let boxes: Vec<Aabb> = self
+            .dungeons_in(o.x, o.z, o.x + n, o.z + n)
+            .iter()
+            .map(|d| Aabb { min: [d.bounds.min[0], d.bounds.min[1] - 8, d.bounds.min[2]], max: d.bounds.max })
+            .filter(|b| b.intersects(&here))
+            .collect();
+        if boxes.is_empty() {
+            return chunk;
+        }
+        let fresh = self.generate(pos);
+        for b in &boxes {
+            for y in b.min[1].max(here.min[1])..=b.max[1].min(here.max[1]) {
+                for z in b.min[2].max(here.min[2])..=b.max[2].min(here.max[2]) {
+                    for x in b.min[0].max(here.min[0])..=b.max[0].min(here.max[0]) {
+                        let (lx, ly, lz) = ((x - o.x) as usize, (y - o.y) as usize, (z - o.z) as usize);
+                        chunk.set(lx, ly, lz, fresh.get(lx, ly, lz));
+                    }
+                }
+            }
+        }
+        chunk
+    }
+
     /// Dungeons whose warded area touches the rectangle (inclusive block coordinates).
     pub fn dungeons_in(&self, x0: i32, z0: i32, x1: i32, z1: i32) -> Vec<Arc<Dungeon>> {
         let touches = |d: &Dungeon| d.bounds.min[0] <= x1 && d.bounds.max[0] >= x0 && d.bounds.min[2] <= z1 && d.bounds.max[2] >= z0;
@@ -170,11 +182,10 @@ impl WorldGen {
         self.chain_dungeon(1)
     }
 
-    /// Is this block protected by a spirit ward (a dungeon entrance, a barrow,
+    /// Is this block protected by a spirit ward (a barrow,
     /// a village, or anywhere in the pocket)?
     pub fn warded(&self, x: i32, y: i32, z: i32) -> bool {
-        self.dungeons_in(x, z, x, z).iter().any(|d| d.warded(x, y, z))
-            || self.barrows_in(x, z, x, z).iter().any(|b| b.warded(x, y, z))
+        self.barrows_in(x, z, x, z).iter().any(|b| b.warded(x, y, z))
             || self.villages_in(x, z, x, z).iter().any(|v| v.warded(x, y, z))
             || crate::delve::in_pocket(x, z)
             || crate::astral::in_astral(x, z)
@@ -277,7 +288,6 @@ impl WorldGen {
             return None;
         }
         let (ox, oz) = at(-6, 0);
-        let (vx, vz) = at(-3, 0);
         Some(Dungeon {
             id,
             name,
@@ -288,7 +298,6 @@ impl WorldGen {
             gate,
             door: lbox((0, 2), (-1, 1), (g - 4, g + 2)),
             outside: [ox as f32 + 0.5, g as f32, oz as f32 + 0.5],
-            veil: Veil { center: [vx as f32 + 0.5, g as f32 + 1.5, vz as f32 + 0.5], out: (-dir.0, -dir.1), width: 3.0, height: 3.0 },
             bounds,
             dir,
             side,
@@ -351,8 +360,7 @@ impl WorldGen {
         let (bx, bz) = (x - out.0, z - out.1);
         let door = if out.0 != 0 { b_box((bx, bx - out.0), (g - 1, g + 2), (z - 1, z + 1)) } else { b_box((x - 1, x + 1), (g - 1, g + 2), (bz, bz - out.1)) };
         let outside = [(x + out.0 * 6) as f32 + 0.5, g as f32, (z + out.1 * 6) as f32 + 0.5];
-        let veil = Veil { center: [(x + out.0 * 3) as f32 + 0.5, g as f32 + 1.5, (z + out.1 * 3) as f32 + 0.5], out, width: 3.0, height: 3.0 };
-        Some(Dungeon { id: 1, name, theme, floors, chain: Some(1), look: Look::Arch, gate: [x, g, z], door, outside, veil, bounds, dir, side })
+        Some(Dungeon { id: 1, name, theme, floors, chain: Some(1), look: Look::Arch, gate: [x, g, z], door, outside, bounds, dir, side })
     }
 
     /// The castle's vault: a small stone house in the court's far corner from the tower.
@@ -374,129 +382,10 @@ impl WorldGen {
             gate,
             door: lbox((0, 1), (-1, 1), (fl - 4, fl + 2)),
             outside: [ox as f32 + 0.5, fl as f32, oz as f32 + 0.5],
-            veil: Veil { center: [(gate[0] - 2) as f32 + 0.5, fl as f32 + 1.5, gate[2] as f32 + 0.5], out: (-1, 0), width: 3.0, height: 3.0 },
             bounds: lbox((-2, 2), (-2, 2), (fl - 6, fl + 5)),
             dir,
             side,
         }
-    }
-}
-
-/// Draw the parts of an entrance that fall in this chunk.
-pub(crate) fn draw(wg: &WorldGen, c: &mut Canvas, d: &Dungeon) {
-    match d.look {
-        Look::Gatehouse => draw_gatehouse(wg, c, d),
-        Look::Arch => draw_arch(wg, c, d),
-        Look::Vault => draw_vault(wg, c, d),
-    }
-}
-
-fn draw_gatehouse(wg: &WorldGen, c: &mut Canvas, d: &Dungeon) {
-    let ids = &wg.ids;
-    let g = d.gate[1];
-    let lbox = |u: (i32, i32), v: (i32, i32), y: (i32, i32)| local_box(d.gate, d.dir, d.side, u, v, y);
-    // Stone walls on a foundation down to the ground, a roof, and two tall
-    // deeprock pillars by the door.
-    for u in -3..=3 {
-        for v in -3..=3 {
-            let (x, z) = d.world(u, v);
-            let ground = wg.column(x, z).height;
-            for y in ground.min(g - 2)..g - 1 {
-                c.put(x, y, z, ids.cobblestone);
-            }
-        }
-    }
-    fill(c, &lbox((-3, 3), (-3, 3), (g - 1, g + 4)), ids.cobblestone);
-    fill(c, &lbox((-4, 4), (-4, 4), (g + 5, g + 5)), ids.deeprock);
-    for v in [-2, 2] {
-        fill(c, &lbox((-4, -4), (v, v), (g - 1, g + 6)), ids.deeprock);
-    }
-    // The path to the door: cleared, paved, filled underneath.
-    for u in -8..=-4 {
-        for v in -2..=2 {
-            let (x, z) = d.world(u, v);
-            let ground = wg.column(x, z).height;
-            for y in ground.min(g - 2)..g - 1 {
-                c.put(x, y, z, ids.cobblestone);
-            }
-            c.put(x, g - 1, z, ids.cobblestone);
-            for y in g..=g + 4 {
-                c.put(x, y, z, BlockId::AIR);
-            }
-        }
-    }
-    // Inside: the chamber, the doorway (where the veil hangs), and a dark
-    // stairwell at the back going down.
-    fill(c, &lbox((-2, 2), (-2, 2), (g, g + 3)), BlockId::AIR);
-    fill(c, &lbox((-3, -3), (-1, 1), (g, g + 2)), BlockId::AIR);
-    fill(c, &lbox((0, 2), (-1, 1), (g - 5, g - 1)), BlockId::AIR);
-    fill(c, &lbox((-1, 3), (-2, 2), (g - 6, g - 6)), ids.deeprock);
-    for k in 0..3 {
-        fill(c, &lbox((k, k), (-1, 1), (g - 5, g - 2 - k)), ids.deeprock);
-    }
-    for v in [-2, 2] {
-        let (x, z) = d.world(-2, v);
-        c.put(x, g, z, ids.torch);
-    }
-}
-
-/// The Rotting Gate: a squat mossy arch with a dark hole at the back.
-fn draw_arch(wg: &WorldGen, c: &mut Canvas, d: &Dungeon) {
-    let ids = &wg.ids;
-    let [x, y, z] = d.gate;
-    for dz in -4..=4 {
-        for dx in -4..=4 {
-            let ground = wg.column(x + dx, z + dz).height;
-            for yy in ground.min(y - 2)..y {
-                c.put(x + dx, yy, z + dz, ids.cobblestone);
-            }
-        }
-    }
-    fill(c, &b_box((x - 3, x + 3), (y, y + 4), (z - 3, z + 3)), ids.cobblestone);
-    fill(c, &b_box((x - 1, x + 1), (y, y + 2), (z - 1, z + 1)), BlockId::AIR);
-    let (ox, oz) = d.veil.out;
-    for k in 2..=3 {
-        let (dx, dz) = (x + ox * k, z + oz * k);
-        let b = if ox != 0 { b_box((dx, dx), (y, y + 2), (z - 1, z + 1)) } else { b_box((x - 1, x + 1), (y, y + 2), (dz, dz)) };
-        fill(c, &b, BlockId::AIR);
-    }
-    // A dark hole in the floor at the back, rimmed in deeprock.
-    fill(c, &b_box((x - 1, x + 1), (y - 1, y - 1), (z - 1, z + 1)), ids.deeprock);
-    fill(c, &d.door, BlockId::AIR);
-    fill(c, &b_box((x - 2, x + 2), (y - 3, y - 3), (z - 2, z + 2)), ids.deeprock);
-    // Mold over everything: moss on the roof and running down the walls.
-    fill(c, &b_box((x - 4, x + 4), (y + 5, y + 5), (z - 4, z + 4)), ids.moss);
-    fill(c, &b_box((x - 2, x + 2), (y + 6, y + 6), (z - 2, z + 2)), ids.moss);
-    for dz in -3..=3 {
-        for dx in -3..=3 {
-            for yy in y..=y + 4 {
-                if c.is_air(x + dx, yy, z + dz) == Some(false) && unit(hash2(wg.seed ^ 0x601D ^ yy as u64, x + dx, z + dz)) < 0.4 {
-                    c.put(x + dx, yy, z + dz, if yy % 2 == 0 { ids.moss } else { ids.mud });
-                }
-            }
-        }
-    }
-    // Two torches flank the doorway.
-    let (sx, sz) = (-oz, ox);
-    for s in [-2, 2] {
-        c.put(x + ox * 4 + sx * s, y, z + oz * 4 + sz * s, ids.torch);
-    }
-}
-
-/// The castle's vault house, in the court.
-fn draw_vault(wg: &WorldGen, c: &mut Canvas, d: &Dungeon) {
-    let ids = &wg.ids;
-    let g = d.gate[1];
-    let lbox = |u: (i32, i32), v: (i32, i32), y: (i32, i32)| local_box(d.gate, d.dir, d.side, u, v, y);
-    fill(c, &lbox((-2, 2), (-2, 2), (g, g + 3)), ids.cobblestone);
-    fill(c, &lbox((-2, 2), (-2, 2), (g + 4, g + 4)), ids.deeprock);
-    fill(c, &lbox((-1, 1), (-1, 1), (g, g + 2)), BlockId::AIR);
-    fill(c, &lbox((-2, -2), (-1, 1), (g, g + 2)), BlockId::AIR);
-    fill(c, &d.door, BlockId::AIR);
-    fill(c, &lbox((0, 1), (-1, 1), (g - 5, g - 5)), ids.deeprock);
-    for v in [-1, 1] {
-        let (x, z) = d.world(-1, v);
-        c.put(x, g, z, ids.torch);
     }
 }
 
@@ -522,7 +411,7 @@ mod tests {
             let d = g.chain_dungeon(n).unwrap_or_else(|| panic!("story dungeon {n}"));
             assert_eq!(d.chain, Some(n));
             assert_eq!(g.dungeon(d.id).as_deref(), Some(&*d));
-            assert!(g.warded(d.gate[0], d.gate[1] + 1, d.gate[2]));
+            assert!(!g.warded(d.gate[0], d.gate[1] + 1, d.gate[2]), "gates are gone");
             assert!(d.inside([d.door.min[0] as f32 + 0.5, d.door.min[1] as f32 + 1.0, d.door.min[2] as f32 + 0.5]));
             assert!(!d.inside(d.outside));
             eprintln!("{} ({}) at {:?}", d.name, g.delves.themes[d.theme].def.title, d.gate);
@@ -543,14 +432,24 @@ mod tests {
         let all = g.dungeons_in(cx - r, cz - r, cx + r, cz + r);
         assert!(all.iter().all(|d| d.chain.is_some()), "a scattered dungeon");
         assert_eq!(all.len(), 5);
-        // Blocks: the Rotting Gate's arch stands, its doorway is open.
+    }
+
+    #[test]
+    fn old_gates_are_cleared_from_saved_chunks() {
+        let g = wg();
         let d = g.rotting_gate().unwrap();
-        let block = |x: i32, y: i32, z: i32| {
-            let p = voxel::BlockPos::new(x, y, z);
-            let l = p.local();
-            g.generate(p.chunk()).get(l[0], l[1], l[2])
-        };
-        let door = d.veil.center.map(|v| v.floor() as i32);
-        assert_eq!(block(door[0], d.gate[1], door[2]), BlockId::AIR, "doorway");
+        let p = voxel::BlockPos::new(d.gate[0], d.gate[1] + 1, d.gate[2]);
+        let fresh = g.generate(p.chunk());
+        // A chunk saved from an older world, with gate stone where the arch stood.
+        let mut old = fresh.clone();
+        let l = p.local();
+        old.set(l[0], l[1], l[2], g.ids.cobblestone);
+        let back = g.strip_old_gates(p.chunk(), old);
+        assert_eq!(back.get(l[0], l[1], l[2]), fresh.get(l[0], l[1], l[2]));
+        // Chunks away from any gate are left alone.
+        let far = voxel::BlockPos::new(d.gate[0] + 200, d.gate[1], d.gate[2] + 200).chunk();
+        let mut mine = g.generate(far);
+        mine.set(1, 1, 1, g.ids.cobblestone);
+        assert_eq!(g.strip_old_gates(far, mine.clone()).get(1, 1, 1), g.ids.cobblestone);
     }
 }

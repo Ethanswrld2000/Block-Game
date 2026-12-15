@@ -153,7 +153,7 @@
         (
             id: "free_messler",
             title: "Through the Rotting Gate",
-            text: "Talk to Brindlespheimer at the mossy stones and pick the Rotting Gate in his vision. Your spirit goes in: fight through every floor and beat the last boss. Someone is held prisoner there.",
+            text: "Talk to Brindlespheimer at the mossy stones and pick the Rotting Gate in his vision. Your spirit lands on its islands: hold off the waves, find the boss island and beat what guards it. Someone is held prisoner there.",
             goal: Flag("messler_found"),
             place: "stones",
         ),

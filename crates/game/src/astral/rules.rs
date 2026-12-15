@@ -121,10 +121,12 @@ mod tests {
     }
 
     #[test]
-    fn the_vision_lists_the_gate_then_the_crypt_islands() {
+    fn every_place_in_the_vision_is_an_island_field() {
         let d = load(include_str!("../../../../assets/data/astral.ron")).unwrap();
         assert_eq!(d.areas[0].chain, 1);
-        assert_eq!(d.areas[0].kind, Kind::Dungeon);
+        assert!(d.areas.iter().all(|a| a.kind == Kind::Islands), "no place sends you to the old floors");
+        assert_eq!(d.areas[0].prisoner.as_deref(), Some("messler"));
+        assert_eq!(d.areas[0].found.as_deref(), Some("messler_found"));
         let crypt = d.areas.iter().find(|a| a.chain == 2).unwrap();
         assert_eq!(crypt.kind, Kind::Islands);
         assert_eq!(crypt.prisoner.as_deref(), Some("liora"));
