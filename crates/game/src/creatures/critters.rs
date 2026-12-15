@@ -590,7 +590,7 @@ fn animate(time: Res<Time>, kinds: Option<Res<Kinds>>, critters: Query<(&Creatur
             let pivot = Vec3::new(offset.x - side * b.size.0 * 0.5, offset.y, offset.z);
             let rot = Quat::from_rotation_z(angle * side);
             tf.translation = pivot + rot * (offset - pivot);
-            tf.rotation = rot;
+            tf.rotation = rot * super::tilt_of(b);
         }
         if b.glow {
             // Slow pulses, each firefly on its own beat.

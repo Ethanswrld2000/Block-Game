@@ -238,14 +238,14 @@ fn water_slope(p: vec2<f32>, t: f32, foot: f32) -> vec2<f32> {
     return s * min(1.0, 0.55 / max(length(s), 1e-4));
 }
 
-// Rings spreading from where the player waded or splashed (`wakes::Wakes`).
+// Rings spreading from where the player or a creature waded or splashed (`wakes::Wakes`).
 // Each ring travels outwards at a ripple's speed, widens and dies away; a line
 // of them behind a moving body adds up to a V-shaped wake.
-@group(constants::MATERIAL_BIND_GROUP) @binding(108) var<uniform> wakes: array<vec4<f32>, 48>;
+@group(constants::MATERIAL_BIND_GROUP) @binding(108) var<uniform> wakes: array<vec4<f32>, 64>;
 
 fn wake_slope(world: vec3<f32>) -> vec2<f32> {
     var slope = vec2<f32>(0.0);
-    for (var i = 0; i < 24; i++) {
+    for (var i = 0; i < 32; i++) {
         let d = wakes[i * 2];
         if d.w <= 0.0 {
             continue;

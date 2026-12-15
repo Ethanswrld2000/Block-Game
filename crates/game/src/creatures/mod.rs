@@ -117,6 +117,12 @@ pub struct Creature {
     repath: f32,
     /// Distance walked, in blocks: drives the legs.
     pub stride: f32,
+    /// A shy grazer's mood (`brain::shy_step`); unused by other tempers.
+    pub shy: brain::Shy,
+    /// 0..1 how far the head is lowered to graze (below 0: held high, alert).
+    pub graze: f32,
+    /// The head's turn from the body (radians), to keep an eye on you.
+    pub look: f32,
 }
 
 impl Creature {
@@ -141,6 +147,9 @@ impl Creature {
             way_to: None,
             repath: 0.0,
             stride: 0.0,
+            shy: brain::Shy::default(),
+            graze: 0.0,
+            look: 0.0,
         }
     }
 }
@@ -154,6 +163,12 @@ pub(crate) struct Part {
     pub index: usize,
 }
 
+/// A box's own turn (`tilt` in creatures.ron).
+pub fn tilt_of(b: &skin::CreatureBox) -> Quat {
+    let r = |d: f32| d.to_radians();
+    Quat::from_euler(EulerRot::XYZ, r(b.tilt.0), r(b.tilt.1), r(b.tilt.2))
+}
+
 /// One box ready to spawn: mesh, materials, offset from the creature's feet.
 #[derive(Clone)]
 struct ModelPart {
@@ -161,6 +176,7 @@ struct ModelPart {
     normal: Handle<StandardMaterial>,
     hurt: Handle<StandardMaterial>,
     offset: Vec3,
+    rot: Quat,
 }
 
 /// Meshes and materials for each kind's model: one look per skin (or one in flat colours).
@@ -222,7 +238,7 @@ fn setup(
                             None if b.glow => StandardMaterial { base_color: color, emissive: LinearRgba::from(color) * 6.0, unlit: true, ..default() },
                             None => StandardMaterial { base_color: color, perceptual_roughness: 0.95, ..default() },
                         };
-                        ModelPart { mesh: meshes.add(Cuboid::new(b.size.0, b.size.1, b.size.2)), normal: materials.add(mat), hurt: flat_hurt.clone(), offset: offset(b) }
+                        ModelPart { mesh: meshes.add(Cuboid::new(b.size.0, b.size.1, b.size.2)), normal: materials.add(mat), hurt: flat_hurt.clone(), offset: offset(b), rot: tilt_of(b) }
                     })
                     .collect();
                 return vec![parts];
@@ -263,7 +279,7 @@ fn setup(
                                 Some(g) if b.glow => g.clone(),
                                 _ => normal.clone(),
                             };
-                            ModelPart { mesh: mesh.clone(), normal, hurt: hurt.clone(), offset: offset(b) }
+                            ModelPart { mesh: mesh.clone(), normal, hurt: hurt.clone(), offset: offset(b), rot: tilt_of(b) }
                         })
                         .collect()
                 })
@@ -321,7 +337,7 @@ pub fn spawn_creature(commands: &mut Commands, kinds: &Kinds, assets: &CreatureA
             let mut e = p.spawn((
                 Mesh3d(part.mesh.clone()),
                 MeshMaterial3d(part.normal.clone()),
-                Transform::from_translation(part.offset),
+                Transform::from_translation(part.offset).with_rotation(part.rot),
                 Part { normal: part.normal.clone(), hurt: part.hurt.clone(), index },
                 NotShadowCaster,
             ));
@@ -585,6 +601,12 @@ fn think(
     let dt = time.delta_secs();
     // Nobody hunts a flying or dead player.
     let target = (*mode == MoveMode::Walk && s.dead_for.is_none() && player.ready).then_some(player.pos);
+    // Where the shy grazers are, and which are running (they keep together and spook together).
+    let herd: Vec<(usize, Vec3, bool)> = q
+        .iter()
+        .filter(|(_, c)| kinds.get(c.kind).temper == Temper::Skittish)
+        .map(|(tf, c)| (c.kind, tf.translation, c.shy.mood == brain::Mood::Flee))
+        .collect();
     for (tf, mut c) in &mut q {
         let k = kinds.get(c.kind);
         c.hurt = (c.hurt - dt).max(0.0);
@@ -604,7 +626,18 @@ fn think(
             Temper::Neutral => c.angry > 0.0 && dist < 30.0,
             _ => false,
         } && to.is_some_and(|v| v.y.abs() < 6.0);
-        let fleeing = c.scared > 0.0 || (k.temper == Temper::Skittish && (dist < 4.0 || (dist < 11.0 && !player.crouching)));
+        if k.temper == Temper::Skittish {
+            let see = brain::Senses {
+                dist: if to.is_some_and(|v| v.y.abs() < 12.0) { dist } else { f32::MAX },
+                crouching: player.crouching,
+                sprinting: player.sprinting,
+                herd_fleeing: herd.iter().any(|&(kind, p, f)| f && kind == c.kind && (0.01..HERD_ALARM).contains(&flat(p - pos).length())),
+                scared: c.scared > 0.0,
+            };
+            graze(&mut c, k, pos, to, see, &herd, dt, &mut dice.0, &world, &blocks);
+            continue;
+        }
+        let fleeing = c.scared > 0.0;
         if fleeing && let Some(to) = to {
             c.want = -flat(to).normalize_or_zero() * k.run;
             c.goal = None;
@@ -631,6 +664,115 @@ fn think(
             }
         }
     }
+}
+
+/// A herd mate running this close (blocks) spooks the rest.
+const HERD_ALARM: f32 = 16.0;
+/// Grazers amble to spots this near the herd's middle.
+const HERD_SPREAD: f32 = 7.0;
+/// How far the head goes down to graze, and up when alert (radians).
+const GRAZE_DIP: f32 = 1.45;
+const ALERT_LIFT: f32 = 0.3;
+/// Upward speed of each bound while fleeing.
+const BOUND: f32 = 5.2;
+
+/// A shy grazer (`Temper::Skittish`): grazes head down, ambles to new patches near
+/// its herd, looks up and stares when you come near, and bounds away (round
+/// walls and cliffs) when you come too close, sprint at it, hit it or a herd
+/// mate bolts. Its mood is the pure `brain::shy_step`.
+#[allow(clippy::too_many_arguments)]
+fn graze(c: &mut Creature, k: &data::Kind, pos: Vec3, to: Option<Vec3>, see: brain::Senses, herd: &[(usize, Vec3, bool)], dt: f32, rng: &mut Rng, world: &World, blocks: &Blocks) {
+    use brain::Mood;
+    let before = c.shy.mood;
+    c.shy = brain::shy_step(c.shy, see, dt, rng.unit());
+    if c.shy.mood != before {
+        c.goal = None;
+        c.way.clear();
+        c.think = 0.0;
+    }
+    // Where you are relative to where it faces.
+    let rel = to.map(|v| wrap_angle((-v.x).atan2(-v.z) - c.yaw));
+    let (head, look) = match c.shy.mood {
+        Mood::Graze => {
+            c.want = Vec3::ZERO;
+            (1.0, 0.0)
+        }
+        Mood::Amble => {
+            if c.goal.is_none() && c.think <= 0.0 {
+                // A new patch near the middle of the herd.
+                let mates: Vec<Vec3> = herd.iter().filter(|&&(kind, p, _)| kind == c.kind && flat(p - pos).length() < 32.0).map(|h| h.1).collect();
+                let middle = mates.iter().sum::<Vec3>() / mates.len().max(1) as f32;
+                let a = rng.range(0.0, std::f32::consts::TAU);
+                let goal = middle + Vec3::new(a.cos(), 0.0, a.sin()) * rng.range(2.0, HERD_SPREAD);
+                c.goal = ground_near(world, blocks, goal.x.floor() as i32, goal.z.floor() as i32, pos.y as i32 + 4, pos.y as i32 - 6, true)
+                    .map(|y| Vec3::new(goal.x.floor() + 0.5, y as f32, goal.z.floor() + 0.5));
+                c.think = 1.0;
+            }
+            let had = c.goal.is_some();
+            match c.goal {
+                Some(g) => c.want = steer(c, world, blocks, pos, g, k.speed * 0.7, dt),
+                None => c.want = Vec3::ZERO,
+            }
+            if had && c.goal.is_none() {
+                // Got there (or nowhere to go): graze.
+                c.shy = brain::Shy { mood: Mood::Graze, timer: rng.range(4.0, 12.0) };
+            }
+            (0.0, 0.0)
+        }
+        Mood::Alert => {
+            c.want = Vec3::ZERO;
+            // Watch you: the head turns first, the body follows if you're far round.
+            if let Some(r) = rel
+                && r.abs() > 1.1
+            {
+                c.yaw = wrap_angle(c.yaw + (r.abs() - 1.1).min(2.0 * dt) * r.signum());
+            }
+            (-ALERT_LIFT / GRAZE_DIP, rel.unwrap_or(0.0).clamp(-1.1, 1.1))
+        }
+        Mood::Flee => {
+            if c.think <= 0.0 {
+                c.think = 0.35;
+                let away = to.map_or(-c.want, |v| -flat(v)).normalize_or(Vec3::NEG_Z);
+                let dir = flee_dir(world, blocks, pos, k, away, flat(c.want).normalize_or(away));
+                c.want = dir * k.run;
+            }
+            (0.0, 0.0)
+        }
+    };
+    // Ease the head down and up, and round.
+    c.graze += (head - c.graze) * (3.0 * dt).min(1.0);
+    c.look += (look - c.look) * (5.0 * dt).min(1.0);
+}
+
+/// An angle wrapped to -π..π.
+fn wrap_angle(a: f32) -> f32 {
+    let t = std::f32::consts::TAU;
+    (a + std::f32::consts::PI).rem_euclid(t) - std::f32::consts::PI
+}
+
+/// Which way to run: the most open way within a wide fan round straight away from
+/// you, preferring the way it's already going (so it doesn't jitter).
+fn flee_dir(world: &World, blocks: &Blocks, pos: Vec3, k: &data::Kind, away: Vec3, going: Vec3) -> Vec3 {
+    let mut best = (f32::MIN, away);
+    for turn in [0.0f32, 0.35, -0.35, 0.7, -0.7, 1.05, -1.05, 1.4, -1.4] {
+        let dir = Quat::from_rotation_y(turn) * away;
+        // How far it can bound that way: over one-block steps, not off cliffs or into deep water.
+        let mut open = 0.0;
+        for step in 1..=7 {
+            let p = pos + dir * step as f32;
+            let (x, z) = (p.x.floor() as i32, p.z.floor() as i32);
+            let Some(y) = ground_near(world, blocks, x, z, pos.y as i32 + 2, pos.y as i32 - 3, true) else { break };
+            if blocked(world, blocks, Vec3::new(p.x, y as f32, p.z), k.half, k.height) {
+                break;
+            }
+            open = step as f32;
+        }
+        let score = open * 1.0 - turn.abs() * 1.6 + dir.dot(going) * 1.2;
+        if score > best.0 {
+            best = (score, dir);
+        }
+    }
+    best.1
 }
 
 /// Seconds between new searches while chasing a moving target.
@@ -670,13 +812,15 @@ fn steer(c: &mut Creature, world: &World, blocks: &Blocks, pos: Vec3, goal: Vec3
 }
 
 /// How far a leg or tail swings, and at which beat, from its box's name:
-/// legs swing in diagonal pairs (front right with back left), tails sway.
+/// legs swing in diagonal pairs (front right with back left), or front pair and
+/// back pair together when `bound` (a running grazer); tails sway.
 /// `None` = the box doesn't move.
-pub fn limb_swing(name: &str, stride: f32, pace: f32, leg_len: f32) -> Option<Quat> {
+pub fn limb_swing(name: &str, stride: f32, pace: f32, leg_len: f32, bound: bool) -> Option<Quat> {
     let cycle = std::f32::consts::TAU * stride / (1.0 + leg_len * 2.0);
     if name.starts_with("leg") {
-        let off = (name.contains("left") != name.contains("back")) as u8 as f32 * std::f32::consts::PI;
-        Some(Quat::from_rotation_x((cycle + off).sin() * 0.6 * pace))
+        let off = if bound { name.contains("back") } else { name.contains("left") != name.contains("back") };
+        let reach = if bound { 0.85 } else { 0.6 };
+        Some(Quat::from_rotation_x((cycle + off as u8 as f32 * std::f32::consts::PI).sin() * reach * pace))
     } else if name.starts_with("tail") {
         Some(Quat::from_rotation_y((cycle * 0.5).sin() * 0.35 * pace))
     } else {
@@ -684,7 +828,18 @@ pub fn limb_swing(name: &str, stride: f32, pace: f32, leg_len: f32) -> Option<Qu
     }
 }
 
-/// Walking creatures move their legs (from the top) and tails (from the body end).
+/// The leg a box belongs to: `leg_front_right_hoof` swings with `leg_front_right`.
+fn leg_of(name: &str) -> &str {
+    name.match_indices('_').nth(2).map_or(name, |(i, _)| &name[..i])
+}
+
+/// Boxes that move with the head when a grazer lowers or turns it.
+fn in_head(name: &str) -> bool {
+    ["neck", "head", "snout", "nose", "ear", "eye", "antler", "jaw"].iter().any(|p| name.starts_with(p))
+}
+
+/// Walking creatures move their legs (from the hip, with whatever hangs off them),
+/// tails (from the body end) and, grazers, the head (from the neck's root).
 fn animate(kinds: Option<Res<Kinds>>, creatures: Query<&Creature>, mut parts: Query<(&ChildOf, &Part, &mut Transform)>) {
     let Some(kinds) = kinds else { return };
     for (parent, part, mut tf) in &mut parts {
@@ -694,17 +849,32 @@ fn animate(kinds: Option<Res<Kinds>>, creatures: Query<&Creature>, mut parts: Qu
             continue;
         }
         let b = &k.model[part.index];
-        let pace = (flat(c.vel).length() / 1.5).min(1.0);
-        let Some(rot) = limb_swing(&b.name, c.stride, pace, b.size.1) else { continue };
-        let offset = Vec3::new(b.offset.0, b.offset.1, b.offset.2);
-        // Legs hang from their top, tails from the end nearest the body.
-        let pivot = if b.name.starts_with("leg") {
-            offset + Vec3::Y * (b.size.1 * 0.5)
+        let v = |b: &skin::CreatureBox| Vec3::new(b.offset.0, b.offset.1, b.offset.2);
+        let offset = v(b);
+        let base = tilt_of(b);
+        if in_head(&b.name) && k.temper == Temper::Skittish {
+            // Pivot where the neck meets the body (its lower end, as tilted).
+            let Some(neck) = k.model.iter().find(|n| n.name == "neck") else { continue };
+            let pivot = v(neck) + tilt_of(neck) * (Vec3::NEG_Y * neck.size.1 * 0.45);
+            let rot = Quat::from_rotation_y(c.look) * Quat::from_rotation_x(-c.graze * GRAZE_DIP);
+            tf.translation = pivot + rot * (offset - pivot);
+            tf.rotation = rot * base;
+            continue;
+        }
+        let speed = flat(c.vel).length();
+        let pace = (speed / 1.5).min(1.0);
+        let bound = k.temper == Temper::Skittish && speed > k.speed * 1.6;
+        // Legs hang from the top of their main box, tails from the end nearest the body.
+        let (rot, pivot) = if b.name.starts_with("leg") {
+            let main = k.model.iter().find(|m| m.name == leg_of(&b.name)).unwrap_or(b);
+            let Some(rot) = limb_swing(&b.name, c.stride, pace, main.size.1, bound) else { continue };
+            (rot, v(main) + Vec3::Y * (main.size.1 * 0.5))
         } else {
-            offset - Vec3::Z * (b.size.2 * 0.5 * offset.z.signum())
+            let Some(rot) = limb_swing(&b.name, c.stride, pace, b.size.1, bound) else { continue };
+            (rot, offset - Vec3::Z * (b.size.2 * 0.5 * offset.z.signum()))
         };
         tf.translation = pivot + rot * (offset - pivot);
-        tf.rotation = rot;
+        tf.rotation = rot * base;
     }
 }
 
@@ -873,6 +1043,9 @@ fn walk(time: Res<Time>, kinds: Option<Res<Kinds>>, world: Res<World>, blocks: R
         // Ran into a step: hop up it.
         if bumped && (c.on_ground || swimming) && c.want.length_squared() > 0.01 {
             c.vel.y = HOP;
+        } else if c.on_ground && c.shy.mood == brain::Mood::Flee && k.temper == Temper::Skittish && flat(c.vel).length() > k.run * 0.5 {
+            // A grazer runs in bounds.
+            c.vel.y = BOUND;
         }
         c.stride += flat(pos - tf.translation).length();
         tf.translation = pos;
@@ -880,7 +1053,9 @@ fn walk(time: Res<Time>, kinds: Option<Res<Kinds>>, world: Res<World>, blocks: R
         if face.length_squared() > 0.01 && c.angry <= 0.0 {
             c.yaw = (-face.x).atan2(-face.z);
         }
-        tf.rotation = tf.rotation.slerp(Quat::from_rotation_y(c.yaw), (dt * 8.0).min(1.0));
+        // Nose up going up a bound or a step, down coming down.
+        let pitch = if c.on_ground || swimming || k.critter.is_some() { 0.0 } else { (c.vel.y * 0.045).clamp(-0.22, 0.22) };
+        tf.rotation = tf.rotation.slerp(Quat::from_rotation_y(c.yaw) * Quat::from_rotation_x(pitch), (dt * 8.0).min(1.0));
     }
 }
 
@@ -948,7 +1123,7 @@ fn lineup(
     for (parts, pos) in models.into_iter().zip(spots) {
         commands.spawn((Transform::from_translation(pos).with_rotation(face), Visibility::default())).with_children(|p| {
             for part in parts {
-                p.spawn((Mesh3d(part.mesh.clone()), MeshMaterial3d(part.normal.clone()), Transform::from_translation(part.offset), NotShadowCaster));
+                p.spawn((Mesh3d(part.mesh.clone()), MeshMaterial3d(part.normal.clone()), Transform::from_translation(part.offset).with_rotation(part.rot), NotShadowCaster));
             }
         });
     }
@@ -970,11 +1145,23 @@ mod tests {
 
     #[test]
     fn legs_swing_in_diagonal_pairs_and_rest_when_still() {
-        let a = |n: &str| limb_swing(n, 0.4, 1.0, 0.3).unwrap().to_euler(EulerRot::XYZ).0;
+        let a = |n: &str| limb_swing(n, 0.4, 1.0, 0.3, false).unwrap().to_euler(EulerRot::XYZ).0;
         assert!((a("leg_front_right") - a("leg_back_left")).abs() < 1e-5);
         assert!((a("leg_front_right") + a("leg_front_left")).abs() < 1e-5);
         assert!((a("leg_right") + a("leg_left")).abs() < 1e-5);
-        assert!(limb_swing("leg_right", 0.4, 0.0, 0.3).unwrap().angle_between(Quat::IDENTITY) < 1e-5);
-        assert!(limb_swing("head", 0.4, 1.0, 0.3).is_none());
+        assert!(limb_swing("leg_right", 0.4, 0.0, 0.3, false).unwrap().angle_between(Quat::IDENTITY) < 1e-5);
+        assert!(limb_swing("head", 0.4, 1.0, 0.3, false).is_none());
+    }
+
+    #[test]
+    fn running_grazers_bound_front_pair_then_back_pair() {
+        let a = |n: &str| limb_swing(n, 0.4, 1.0, 0.7, true).unwrap().to_euler(EulerRot::XYZ).0;
+        assert!((a("leg_front_right") - a("leg_front_left")).abs() < 1e-5);
+        assert!((a("leg_back_right") - a("leg_back_left")).abs() < 1e-5);
+        assert!((a("leg_front_right") + a("leg_back_right")).abs() < 1e-5);
+        // Hooves and thighs swing with their leg.
+        assert_eq!(leg_of("leg_back_left_hoof"), "leg_back_left");
+        assert_eq!(leg_of("leg_back_left"), "leg_back_left");
+        assert!(in_head("antler_right_tine") && in_head("neck") && !in_head("body"));
     }
 }

@@ -46,6 +46,10 @@ pub struct CreatureBox {
     /// Glows by itself (a firefly's tail): drawn unlit and bright.
     #[serde(default)]
     pub glow: bool,
+    /// Turned about its own middle (degrees about x, y, z, in that order): a neck leaning
+    /// forward, an antler tine, a cricket's folded hind leg. The skin doesn't change.
+    #[serde(default)]
+    pub tilt: (f32, f32, f32),
 }
 
 /// The six faces, in the order of [`Net::faces`].
@@ -203,7 +207,7 @@ mod tests {
     use super::*;
 
     fn b(size: (f32, f32, f32)) -> CreatureBox {
-        CreatureBox { size, offset: (0.0, 0.0, 0.0), color: (1.0, 1.0, 1.0), name: String::new(), uv: None, glow: false }
+        CreatureBox { size, offset: (0.0, 0.0, 0.0), color: (1.0, 1.0, 1.0), name: String::new(), uv: None, glow: false, tilt: (0.0, 0.0, 0.0) }
     }
 
     fn sub(a: [f32; 3], b: [f32; 3]) -> [f32; 3] {
