@@ -286,6 +286,10 @@ fn brush(world: &World, blocks: &Blocks, cells: [BlockPos; 2]) -> f32 {
     cells.iter().filter_map(|c| world.block(*c)).map(|b| blocks.registry.get(b).slows).fold(1.0, f32::min)
 }
 
+/// Speed kept while you swing a weapon (or it bounces back off a guard):
+/// cuts have weight.
+pub const ATTACK_SLOW: f32 = 0.5;
+
 fn walk(
     time: Res<Time>,
     keys: Res<ButtonInput<KeyCode>>,
@@ -293,7 +297,7 @@ fn walk(
     blocks: Res<Blocks>,
     cam: Query<&FlyCamera>,
     body: Res<Body>,
-    (wind, menus): (Res<crate::wind::Wind>, Res<crate::camera::Menus>),
+    (wind, menus, anim): (Res<crate::wind::Wind>, Res<crate::camera::Menus>, Res<crate::interact::HandAnim>),
     mut player: ResMut<Player>,
     mut damage: MessageWriter<Damage>,
 ) {
@@ -348,6 +352,8 @@ fn walk(
     if keys.pressed(crate::controls::key(crate::controls::Action::Right)) { wish += right; }
     if keys.pressed(crate::controls::key(crate::controls::Action::Left)) { wish -= right; }
     let wish = wish.normalize_or_zero();
+    // Stepping into a cut (`HandAnim::lunge`): carried forward, on the ground.
+    let lunging = anim.lunge.0 > 0.0 && p.on_ground && !p.in_water;
     p.sprinting = keys.pressed(crate::controls::key(crate::controls::Action::Sprint)) && keys.pressed(crate::controls::key(crate::controls::Action::Forward)) && !p.crouching;
     let speed = if p.in_water {
         SWIM
@@ -358,6 +364,7 @@ fn walk(
     } else {
         WALK
     } * body.speed
+        * if anim.attacking() && !lunging { ATTACK_SLOW } else { 1.0 }
         * brush(&world, &blocks, [feet, mid])
         * p.wading.drag();
     // Quick to start and stop on the ground; little control in the air.
@@ -372,6 +379,8 @@ fn walk(
     let push = if sheltered { Vec2::ZERO } else { wind.dir() * gust };
     let target = Vec2::new(wish.x, wish.z) * speed + push;
     let new = horiz.move_towards(target, accel * dt);
+    // The step into a cut sets the pace outright (forwards, keeping any sideways step).
+    let new = if lunging { Vec2::new(forward.x, forward.z) * anim.lunge.1 + Vec2::new(wish.x, wish.z) * speed * ATTACK_SLOW * 0.5 } else { new };
     p.vel.x = new.x;
     p.vel.z = new.y;
 
@@ -487,11 +496,11 @@ fn ride_camera(time: Res<Time>, player: Res<Player>, body: Res<Body>, kick: Opti
     let t = time.elapsed_secs();
     let dizzy_roll = (t * 0.9).sin() * 0.09 * body.dizzy;
     let dizzy_yaw = (t * 0.6).sin() * 0.05 * body.dizzy;
-    let (kick_pitch, kick_roll) = kick.map_or((0.0, 0.0), |k| (k.pitch, k.roll));
+    let (kick_pitch, kick_roll, kick_yaw) = kick.map_or((0.0, 0.0, 0.0), |k| (k.pitch + k.jolt.x, k.roll, k.yaw + k.jolt.y));
     // Cold: quick trembling.
     let (shiver_pitch, shiver_yaw, shiver_roll) = crate::survival::shiver::offset(t, body.shiver);
     let kick_pitch = kick_pitch + shiver_pitch;
-    let dizzy_yaw = dizzy_yaw + shiver_yaw;
+    let dizzy_yaw = dizzy_yaw + shiver_yaw + kick_yaw;
     let roll = (p.bob_phase * 0.5).sin() * 0.012 * b + dizzy_roll + kick_roll + shiver_roll;
     // Landing nods the view down with the dip, then it springs back.
     let land_nod = p.dip * 0.15;

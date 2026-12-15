@@ -22,9 +22,17 @@ pub struct HandsPlugin;
 
 impl Plugin for HandsPlugin {
     fn build(&self, app: &mut App) {
-        app.add_systems(crate::menu::GameUpdate, (spawn_hands, update_held, pose_hands).chain().after(crate::interact::InteractSet).after(crate::player::PlayerSet));
+        app.add_systems(crate::menu::GameUpdate, (spawn_hands, update_held, pose_hands, strap_shields).chain().in_set(HandsSet).after(crate::interact::InteractSet).after(crate::player::PlayerSet));
     }
 }
+
+/// Posing the hands and what they hold.
+#[derive(SystemSet, Debug, Clone, PartialEq, Eq, Hash)]
+pub struct HandsSet;
+
+/// Marks your body's (third person) right-hand `Held` (`swing_trail`).
+#[derive(Component)]
+pub(crate) struct BodyHand;
 
 #[derive(Component)]
 pub(crate) struct HandRoot(Hand);
@@ -38,16 +46,27 @@ pub(crate) struct Held {
     /// Always this item, whatever you wield (a foe's sword).
     fixed: Option<ItemId>,
     showing: Option<Option<ItemId>>,
+    /// Its own transform from when it was built, put back when a shield
+    /// (which `strap_shields` moves onto the forearm) leaves the hand.
+    home: Option<Transform>,
 }
 
 impl Held {
     pub(crate) fn new(hand: Hand) -> Self {
-        Self { hand, fixed: None, showing: None }
+        Self { hand, fixed: None, showing: None, home: None }
+    }
+
+    pub(crate) fn hand(&self) -> Hand {
+        self.hand
+    }
+
+    pub(crate) fn fixed(&self) -> Option<ItemId> {
+        self.fixed
     }
 
     /// A fist that always holds `item` (foes' weapons).
     pub(crate) fn holding(item: ItemId) -> Self {
-        Self { hand: Hand::Right, fixed: Some(item), showing: None }
+        Self { hand: Hand::Right, fixed: Some(item), showing: None, home: None }
     }
 }
 
@@ -88,7 +107,7 @@ fn spawn_hands(
                 h.spawn((Mesh3d(fist.clone()), MeshMaterial3d(skin_mat.clone()), Transform::default(), NotShadowCaster));
                 // Items are held tilted up and forward.
                 h.spawn((
-                    Held { hand, fixed: None, showing: None },
+                    Held::new(hand),
                     // Items are life-size; at arm's length in front of the
                     // eye they read better a bit smaller.
                     Transform::from_xyz(0.0, 0.03, -0.02).with_rotation(Quat::from_rotation_x(0.9)).with_scale(Vec3::splat(0.42)),
@@ -206,6 +225,35 @@ fn update_held(
     }
 }
 
+/// A shield in your left hand is strapped to the outside of the forearm, on
+/// the first-person arm and on your body: face out at your side, rolled to
+/// the front as you raise it (`combat::shield::{view_strap, body_strap}`).
+/// Anything else is held in the fist as built.
+fn strap_shields(
+    off: Res<OffHand>,
+    items: Res<Items>,
+    guard: Res<crate::combat::Guard>,
+    roots: Query<(), With<HandRoot>>,
+    mut held: Query<(&mut Held, &ChildOf, &mut Transform)>,
+) {
+    let shield = off.0.is_some_and(|i| items.get(i).shield.is_some());
+    let up = if guard.shield.is_some() { guard.blend } else { 0.0 };
+    for (mut h, parent, mut tf) in &mut held {
+        if h.hand != Hand::Left || h.fixed.is_some() {
+            continue;
+        }
+        let home = *h.home.get_or_insert(*tf);
+        let want = match (shield, roots.contains(parent.parent())) {
+            (false, _) => home,
+            (true, true) => crate::combat::shield::view_strap(up),
+            (true, false) => crate::combat::shield::body_strap(up, home.scale.x),
+        };
+        if *tf != want {
+            *tf = want;
+        }
+    }
+}
+
 /// `BLOCKGAME_SWING=0.55` holds the right arm still that far through a
 /// swing of what it holds, for screenshots of the swing.
 pub(crate) fn frozen_swing() -> Option<f32> {
@@ -252,6 +300,11 @@ pub(crate) fn pose_hands(
         };
         // Wind up, strike, bounce off, back to rest (see `swing`).
         let (mut swing_pos, mut swing_rot) = t.map_or((Vec3::ZERO, Quat::IDENTITY), |t| style.pose(t));
+        // A cut that bounced off a guard: knocked back, shuddering, home.
+        let recoil = if hand == Hand::Right && t.is_none() { anim.recoil } else { None };
+        if let Some((r, style, at)) = recoil {
+            (swing_pos, swing_rot) = crate::swing::recoil_pose(style, at, r);
+        }
         // Charging a heavy cut: the sword hauled up over the head and held.
         let charging = if hand == Hand::Right && t.is_none() { anim.charge_level() } else { None };
         if let Some((heavy, k)) = charging {
@@ -283,7 +336,7 @@ pub(crate) fn pose_hands(
         let to_mouth = Vec3::new(-side * 0.2, 0.12 + chew, 0.12) * e;
         // Motion feel (`pov`), eased out while the hand is busy (a swing,
         // a guard, eating) so those poses stay as they are.
-        let busy = if t.is_some() || charging.is_some() || e > 0.0 || (hand == Hand::Right && guard.blend > 0.001 && guard.shield.is_none()) || (shielding && guard.shield.is_some() && guard.blend > 0.001) { 1.0 } else { 0.0 };
+        let busy = if t.is_some() || recoil.is_some() || charging.is_some() || e > 0.0 || (hand == Hand::Right && guard.blend > 0.001 && guard.shield.is_none()) || (shielding && guard.shield.is_some() && guard.blend > 0.001) { 1.0 } else { 0.0 };
         let calm = 1.0 - busy;
         // Sprint carry: low, pulled in and tipped down, pumping with the stride.
         let k = pov.sprint * calm;

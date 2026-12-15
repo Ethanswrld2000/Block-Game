@@ -38,14 +38,28 @@ pub struct HitStop {
     slowed: bool,
 }
 
-/// Camera kick: pitch and roll offsets (radians) on a damped spring, added by `player::ride_camera`.
+/// Camera kick: pitch, yaw and roll offsets (radians) on a damped spring,
+/// plus a short shake on a hard hit, added by `player::ride_camera`.
 #[derive(Resource, Default, Debug, Clone, Copy)]
 pub struct Kick {
     pub pitch: f32,
     pub roll: f32,
+    pub yaw: f32,
     pitch_vel: f32,
     roll_vel: f32,
+    yaw_vel: f32,
+    /// Seconds of shake left, and how long it's been going.
+    shake: f32,
+    shake_t: f32,
+    /// The shake's offsets now (pitch, yaw).
+    pub jolt: Vec2,
 }
+
+/// Seconds a hard hit shakes the view, and how far (radians) at its start.
+pub const SHAKE_FOR: f32 = 0.22;
+const SHAKE: f32 = 0.012;
+/// Impacts at least this strong shake the view (a wound, a guard break, a kill).
+pub const SHAKE_FROM: f32 = 0.55;
 
 impl Kick {
     pub fn push(&mut self, pitch: f32, roll: f32) {
@@ -53,13 +67,29 @@ impl Kick {
         self.roll_vel += roll;
     }
 
-    /// Springs back to rest.
+    /// Nudges the view sideways (+ turns it left).
+    pub fn push_yaw(&mut self, yaw: f32) {
+        self.yaw_vel += yaw;
+    }
+
+    /// A short shake, `strength` (0..1) of the full.
+    pub fn shake(&mut self, strength: f32) {
+        self.shake = self.shake.max(SHAKE_FOR * strength.clamp(0.0, 1.0));
+        self.shake_t = 0.0;
+    }
+
+    /// Springs back to rest; the shake dies away.
     pub fn step(&mut self, dt: f32) {
         let dt = dt.min(0.05);
-        for (x, v) in [(&mut self.pitch, &mut self.pitch_vel), (&mut self.roll, &mut self.roll_vel)] {
+        for (x, v) in [(&mut self.pitch, &mut self.pitch_vel), (&mut self.roll, &mut self.roll_vel), (&mut self.yaw, &mut self.yaw_vel)] {
             *v += (-260.0 * *x - 24.0 * *v) * dt;
             *x = (*x + *v * dt).clamp(-0.08, 0.08);
         }
+        self.shake = (self.shake - dt).max(0.0);
+        self.shake_t += dt;
+        let a = SHAKE * (self.shake / SHAKE_FOR).min(1.0).powi(2);
+        let t = self.shake_t;
+        self.jolt = Vec2::new((t * 71.0).sin() + 0.5 * (t * 113.0).sin(), (t * 89.0).cos() + 0.5 * (t * 137.0).sin()) * a / 1.5;
     }
 }
 
@@ -80,6 +110,7 @@ fn feel(
     mut impacts: MessageReader<Impact>,
     mut hurts: MessageReader<Damage>,
     mut slows: MessageReader<SlowMo>,
+    mut swung: MessageReader<crate::interact::Swung>,
     mut flip: Local<bool>,
 ) {
     let dt = real.delta_secs();
@@ -90,6 +121,16 @@ fn feel(
         stop.left = stop.left.max(stop_for(i.strength));
         *flip = !*flip;
         kick.push(-0.35 * i.strength, if *flip { 0.15 } else { -0.15 } * i.strength);
+        if i.strength >= SHAKE_FROM {
+            kick.shake(i.strength);
+        }
+    }
+    // Your swing pulls the view a little the way the blade goes.
+    for s in swung.read() {
+        let (pitch, yaw, roll) = s.style.nudge();
+        let k = if s.heavy { 1.5 } else { 1.0 };
+        kick.push(pitch * k, roll * k);
+        kick.push_yaw(yaw * k);
     }
     for d in hurts.read() {
         let s = (d.amount / 10.0).clamp(0.2, 1.0);
@@ -157,5 +198,29 @@ mod tests {
         }
         assert!(peak > 0.01 && peak <= 0.08);
         assert!(k.pitch.abs() < 1e-3 && k.roll.abs() < 1e-3);
+    }
+
+    #[test]
+    fn a_hard_hit_shakes_briefly() {
+        let mut k = Kick::default();
+        k.shake(1.0);
+        let mut most: f32 = 0.0;
+        for _ in 0..6 {
+            k.step(1.0 / 60.0);
+            most = most.max(k.jolt.length());
+        }
+        assert!(most > 0.002 && most <= SHAKE * 1.5);
+        for _ in 0..30 {
+            k.step(1.0 / 60.0);
+        }
+        assert_eq!(k.jolt, Vec2::ZERO);
+        // A swing's nudge to the side springs back too.
+        k.push_yaw(0.6);
+        k.step(1.0 / 60.0);
+        assert!(k.yaw > 0.0);
+        for _ in 0..120 {
+            k.step(1.0 / 60.0);
+        }
+        assert!(k.yaw.abs() < 1e-3);
     }
 }

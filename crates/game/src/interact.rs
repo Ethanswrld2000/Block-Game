@@ -352,7 +352,16 @@ pub struct HandAnim {
     /// carry it on.
     combo: u8,
     combo_window: f32,
+    /// A cut that bounced off a guard (`rebound`): how far through the
+    /// recoil (0..1), the swing, and how far through it the guard met it.
+    pub recoil: Option<(f32, Swing, f32)>,
+    /// A step forward into a cut: seconds of it left and its speed
+    /// (blocks/s), `player::walk` carries you.
+    pub lunge: (f32, f32),
 }
+
+/// Seconds the step into a cut takes (`Swing::step` says how far).
+pub const LUNGE_TIME: f32 = 0.12;
 
 impl HandAnim {
     pub fn arm(&self, hand: Hand) -> &Arm {
@@ -373,6 +382,29 @@ impl HandAnim {
     pub fn charge_level(&self) -> Option<(Swing, f32)> {
         let c = self.charge?;
         (c > TAP && self.right.t.is_none()).then(|| (self.charging, ((c - TAP) / RAISE).min(1.0)))
+    }
+
+    /// The cut under way met a raised guard: it stops there and the weapon is
+    /// knocked back (`swing::recoil_pose`); nothing else swings until it settles.
+    pub fn rebound(&mut self) {
+        if let Some(t) = self.right.t.filter(|_| self.right.striking) {
+            self.recoil = Some((0.0, self.right.style, t));
+            self.right.t = None;
+            self.queued = false;
+        }
+    }
+
+    /// Starts the step forward into `style` (nothing if it doesn't step).
+    fn step_in(&mut self, style: Swing, heavy: bool) {
+        let d = style.step(heavy);
+        if d > 0.0 {
+            self.lunge = (LUNGE_TIME, d / LUNGE_TIME);
+        }
+    }
+
+    /// A cut under way or bouncing back off a guard (you move slower).
+    pub fn attacking(&self) -> bool {
+        self.right.striking() || self.recoil.is_some()
     }
 
     /// Starts a plain swing of `hand` (no blow) unless one is under way.
@@ -663,6 +695,11 @@ fn use_hands(
     let dt = time.delta_secs();
     anim.place_cooldown -= dt;
     anim.strike_cooldown -= dt;
+    anim.lunge.0 -= dt;
+    if let Some((r, style, at)) = anim.recoil {
+        let r = r + dt / swing::RECOIL_TIME;
+        anim.recoil = (r < 1.0).then_some((r, style, at));
+    }
     let hand = Hand::Right;
     let (striking, heavy, mult) = (anim.right.striking, anim.right.heavy, anim.right.mult);
     let landed = anim.arm_mut(hand).advance(dt);
@@ -1012,7 +1049,7 @@ pub struct Wield<'a> {
 pub fn sword(anim: &mut HandAnim, input: SwordInput, wield: Wield, health: &mut crate::survival::health::Health, dt: f32) {
     use crate::combat::stamina::{self, HEAVY, LIGHT};
     anim.charging = wield.moves.heavy;
-    let busy = anim.right.t.is_some();
+    let busy = anim.right.t.is_some() || anim.recoil.is_some();
     if busy {
         anim.combo_window = COMBO_WINDOW;
     } else {
@@ -1041,6 +1078,7 @@ pub fn sword(anim: &mut HandAnim, input: SwordInput, wield: Wield, health: &mut 
                 let power = ((c - TAP) / CHARGE).min(1.0);
                 let heavy = wield.moves.heavy;
                 anim.right = Arm::fight(heavy.windup() * raised, heavy, true, heavy_mult(power), wield.speed);
+                anim.step_in(heavy, true);
                 // The next light cut starts a fresh combo.
                 anim.combo = 2;
             }
@@ -1052,6 +1090,7 @@ pub fn sword(anim: &mut HandAnim, input: SwordInput, wield: Wield, health: &mut 
             let (step, style, mult) = combo_cut(&wield.moves.light, anim.combo, anim.combo_window > 0.0);
             anim.combo = step;
             anim.right = Arm::fight(0.0, style, false, mult, wield.speed);
+            anim.step_in(style, false);
         }
     }
 }

@@ -427,11 +427,11 @@ fn spawn(
             commands.spawn((Held::holding(weapon), Transform::from_scale(Vec3::splat(HELD_SCALE)), Visibility::default(), ChildOf(rig.hands[1])));
         }
         if let Some(off) = k.offhand.as_deref().and_then(|n| items.id(n)) {
-            // A shield on the forearm (`hold_shields` turns it as the arm comes up).
+            // A shield strapped to the forearm (`hold_shields` rolls it as the arm comes up).
             commands.spawn((
                 Held::holding(off),
                 ShieldArm(root),
-                Transform::from_scale(Vec3::splat(HELD_SCALE)).with_rotation(shield_turn(0.0)),
+                shield::body_strap(0.0, HELD_SCALE),
                 Visibility::default(),
                 ChildOf(rig.hands[0]),
             ));
@@ -624,9 +624,12 @@ fn take_swings(
     mut sound: MessageWriter<PlaySound>,
     mut bursts: MessageWriter<Burst>,
     mut impact: MessageWriter<feel::Impact>,
+    mut anim: ResMut<crate::interact::HandAnim>,
 ) {
     let quals = items.qualities();
     for s in swung.read() {
+        // Met only raised guards: your weapon bounces back off them.
+        let (mut blocked, mut through) = (false, false);
         sound.write(PlaySound::new("swing").speed(if s.heavy { 0.8 } else { 1.25 }).gain(0.7));
         let it = s.weapon.map(|i| items.get(i));
         let blow = weapon_blow(s, it, quals, guard.since_parry);
@@ -658,6 +661,10 @@ fn take_swings(
                 bursts.write(Burst::new(mid + Vec3::Y * 0.3, BurstKind::Sparkle, 4));
             }
             let (strength, took, dealt) = hit_foe(tf, &mut foe, k, s.origin, &blow, &mut dice.0, &mut sound, &mut bursts);
+            match took {
+                Took::Blocked => blocked = true,
+                _ => through = true,
+            }
             if slam.is_some() {
                 // Knocked off its feet.
                 foe.brain.kicked(&traits(k));
@@ -674,6 +681,9 @@ fn take_swings(
                 }
             }
             impact.write(feel::Impact { strength: if s.heavy { strength.max(0.7) } else { strength } });
+        }
+        if blocked && !through && slam.is_none() {
+            anim.rebound();
         }
         // A kill sparks to the next foe.
         for (from, at, d) in sparks {
@@ -985,26 +995,12 @@ fn walk(time: Res<Time>, world: Res<World>, blocks: Res<Blocks>, mut q: Query<(&
 #[derive(Component)]
 pub struct ShieldArm(Entity);
 
-/// How far a shield's grip sits out from the fist, so the arm stays behind it.
-const SHIELD_OUT: f32 = 0.07;
-
-/// A foe's shield in its fist's frame, `up` (0..1) of the way from down at its
-/// side (face out to the left, the arm hanging behind it) to raised before it
-/// (face to the front). The held model's face is the fist's +Y, its top -Z.
-fn shield_turn(up: f32) -> Quat {
-    // At its side: face to the left (-X), top up (+Y, the forearm hangs down -Y).
-    let down = Quat::from_mat3(&Mat3::from_cols(Vec3::Z, Vec3::NEG_X, Vec3::NEG_Y));
-    // Raised (the forearm stood up before the chest): face to the front.
-    let raised = Quat::from_rotation_x(1.45);
-    down.slerp(raised, up.clamp(0.0, 1.0))
-}
-
-/// Foes' shields follow their guard: down at the side, raised to block.
+/// Foes' shields follow their guard: strapped to the forearm, face out at
+/// the side, rolled to the front as the arm comes up (`shield::body_strap`).
 fn hold_shields(foes: Query<&Foe>, mut shields: Query<(&ShieldArm, &mut Transform)>) {
     for (arm, mut tf) in &mut shields {
         let Ok(foe) = foes.get(arm.0) else { continue };
-        tf.rotation = shield_turn(foe.guard);
-        tf.translation = tf.rotation * Vec3::Y * SHIELD_OUT;
+        *tf = shield::body_strap(foe.guard, HELD_SCALE);
     }
 }
 

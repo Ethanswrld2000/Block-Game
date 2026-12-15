@@ -67,7 +67,7 @@ fn spawn_body(
         return;
     }
     let (root, rig) = body::build(&mut commands, &mut meshes, &mut materials, &looks.0, player.pos, 0.0);
-    commands.spawn((Held::new(Hand::Right), Transform::from_scale(Vec3::splat(HELD_SCALE)), Visibility::default(), ChildOf(rig.hands[1])));
+    commands.spawn((Held::new(Hand::Right), crate::hands::BodyHand, Transform::from_scale(Vec3::splat(HELD_SCALE)), Visibility::default(), ChildOf(rig.hands[1])));
     commands.spawn((Held::new(Hand::Left), Transform::from_scale(Vec3::splat(HELD_SCALE)), Visibility::default(), ChildOf(rig.hands[0])));
     let dressed = crate::inventory::preview::Dressed::new(rig.anchors());
     commands.entity(root).insert((PlayerBody, Name::new("Player body"), rig, dressed, Visibility::Hidden));
@@ -111,6 +111,7 @@ fn animate(
     let arms = match (frozen, arm.t) {
         (Some(t), _) => Some(held.unwrap_or(Swing::Jab).limbs(t)),
         (None, Some(t)) => Some(arm.style.limbs(t)),
+        (None, None) if anim.recoil.is_some() => anim.recoil.map(|(r, style, at)| crate::swing::recoil_limbs(style, at, r)),
         (None, None) => match anim.charge_level() {
             Some((heavy, k)) => Some(crate::swing::charge_limbs(heavy, k)),
             None if guard.shield.is_some() => Some(Limbs::hold().lerp(Limbs::shield(), guard.blend)),

@@ -453,6 +453,14 @@ This is not a Minecraft clone: original names, art, creatures and systems only.
   the nearest foe within 2.6 blocks in a 50° arc is booted back (4 damage, staggered, guard broken); hitting a wall within
   `SLAM_WINDOW` slams it (8 more, longer stagger). First person shows a shin and boot (`LegView`); third person kicks the
   body's right leg (`Drive::kick`, `kick::leg_body`).
+- Strapped shields and swing weight: shields sit on the outside of the left forearm, not in the fist
+  (`combat::shield::{body_strap, view_strap}`, pure, tested; `hands::strap_shields` for your arms, `hold_shields` for foes):
+  face out at your side when down, rolled a quarter turn round the forearm to face the front when raised. A cut that only
+  meets raised guards bounces off (`HandAnim::rebound`, `swing::recoil_pose`/`recoil_limbs`, `RECOIL_TIME`); nothing swings
+  until it settles. `game::swing_trail`: a pale additive ribbon behind the blade while a cut is under way (camera space in
+  first person). You move at `player::ATTACK_SLOW` (half) while cutting or recoiling, after a short step in (`Swing::step`:
+  slashes 0.35, heavy moves 0.7, `interact::LUNGE_TIME`). Camera: `Swing::nudge` turns the view a little the way the blade
+  goes when a cut lands (`feel::Kick.yaw`), impacts from `feel::SHAKE_FROM` shake it briefly (`Kick.jolt`).
 - Dungeon foes in foes.ron: `sporecaster` (ranged: `ranged: Some((speed, color))` shoots bolts a raised guard blocks),
   `rot_brute` (slow, heavy), `mire_skitter` (fast). Place name banners are off (`places::PLACE_CARDS`).
 - Boss urns and the cast (Legacy prompts 8-9): story dungeons' last bosses drop the urns (see Dungeons); the ancestral

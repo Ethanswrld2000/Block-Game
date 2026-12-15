@@ -17,6 +17,7 @@ mod controls;
 mod creatures;
 mod farming;
 mod lightning;
+mod swing_trail;
 mod lod;
 mod map;
 mod menu;
@@ -109,6 +110,7 @@ fn main() {
             precipitation::PrecipitationPlugin,
             cover::CoverPlugin,
             lightning::LightningPlugin,
+            swing_trail::SwingTrailPlugin,
             lod::LodPlugin,
         ))
         .add_plugins((

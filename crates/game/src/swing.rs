@@ -395,10 +395,12 @@ const BODY_GUARD: [f32; 10] = [0.3, 0.06, 1.55, 0.12, 0.85, 1.25, 0.4, 0.9, -0.3
 /// right held back ready.
 const BODY_SHIELD: [f32; 10] = [-0.15, 0.08, 0.35, 0.1, 0.0, 0.9, 1.45, 1.4, 0.0, 0.0];
 
-/// A shield held at your side: stood upright, its face out to the left.
-const SHIELD_REST: [f32; 6] = [0.02, -0.02, 0.0, 1.35, 0.35, 0.0];
-/// A shield raised: up in the middle of the view, its face to the front.
-const SHIELD_UP: [f32; 6] = [-0.17, 0.12, -0.02, 1.5, 0.05, 0.0];
+/// A shield down: the forearm low at your side, the shield strapped to it
+/// (`combat::shield::view_strap`) at the bottom left, its face out to the left.
+const SHIELD_REST: [f32; 6] = [0.074, 0.051, -0.17, 0.574, 0.0, -0.387];
+/// A shield raised: the forearm stood up before you, the shield across the
+/// lower middle of the view (its top just under the crosshair), face to the front.
+const SHIELD_UP: [f32; 6] = [-0.169, 0.163, 0.006, 1.491, -0.119, -0.01];
 
 impl Limbs {
     fn from_array(v: [f32; 10]) -> Self {
@@ -435,6 +437,55 @@ impl Limbs {
 pub fn guard_pose() -> (Vec3, Quat) {
     let v = GUARD;
     (Vec3::new(v[0], v[1], v[2]), Quat::from_euler(EulerRot::XYZ, v[3], v[4], v[5]))
+}
+
+/// Seconds a blow that bounced off a guard takes to settle back to rest.
+pub const RECOIL_TIME: f32 = 0.55;
+
+/// How far the weapon is thrown back, `r` (0..1) through a recoil: snapped
+/// back at once, then eased home.
+pub fn recoil_kick(r: f32) -> f32 {
+    let r = r.clamp(0.0, 1.0);
+    if r < 0.1 {
+        let x = r / 0.1;
+        x * (2.0 - x)
+    } else {
+        let x = 1.0 - (r - 0.1) / 0.9;
+        x * x
+    }
+}
+
+/// The shudder of the weapon as it rings off the guard, dying away.
+fn recoil_shake(r: f32) -> f32 {
+    let r = r.clamp(0.0, 1.0);
+    (r * 48.0).sin() * (1.0 - r).powi(3)
+}
+
+/// A blow that bounced off a guard: the hand's offset and turn `r` (0..1)
+/// through the recoil, from where the swing (`style`, `at` through it) met
+/// the guard. The weapon is knocked back up and away, shudders, and comes
+/// home to rest.
+pub fn recoil_pose(style: Swing, at: f32, r: f32) -> (Vec3, Quat) {
+    let (pos, rot) = style.pose(at);
+    let r = r.clamp(0.0, 1.0);
+    let home = r * r * (3.0 - 2.0 * r);
+    let k = recoil_kick(r);
+    let shake = recoil_shake(r);
+    let knock = Quat::from_rotation_x(1.0 * k + 0.12 * shake) * Quat::from_rotation_z(-0.45 * k + 0.08 * shake);
+    (pos.lerp(Vec3::ZERO, home) + Vec3::new(0.07, 0.1, 0.16) * k, knock * rot.slerp(Quat::IDENTITY, home))
+}
+
+/// The body's arms in a recoil (third person), on the same timing.
+pub fn recoil_limbs(style: Swing, at: f32, r: f32) -> Limbs {
+    let r = r.clamp(0.0, 1.0);
+    let home = r * r * (3.0 - 2.0 * r);
+    let (k, shake) = (recoil_kick(r), recoil_shake(r));
+    let mut l = style.limbs(at).lerp(Limbs::hold(), home);
+    l.shoulder += 0.7 * k + 0.08 * shake;
+    l.elbow += 0.5 * k;
+    l.twist -= 0.25 * k;
+    l.lean -= 0.12 * k;
+    l
 }
 
 /// The left hand's offset and turn holding a shield, `up` (0..1) of the way
@@ -525,6 +576,30 @@ impl Swing {
         (Vec3::new(v[0], v[1], v[2]), Quat::from_euler(EulerRot::XYZ, v[3], v[4], v[5]))
     }
 
+    /// How the view is nudged (pitch, yaw, roll kick, radians/s) when this
+    /// move lands: towards where the blade goes (a slash right to left turns
+    /// it left, an overhead nods it down, a thrust leans in).
+    pub fn nudge(self) -> (f32, f32, f32) {
+        match self {
+            Swing::Slash => (-0.1, 0.55, 0.25),
+            Swing::SlashBack => (-0.1, -0.55, -0.25),
+            Swing::Heavy | Swing::Smash | Swing::Slam | Swing::Overhead | Swing::Chop => (-0.7, 0.0, 0.1),
+            Swing::Thrust | Swing::Lunge | Swing::Jab | Swing::Dig => (-0.3, 0.0, 0.0),
+            Swing::Spin => (0.0, 0.8, 0.2),
+        }
+    }
+
+    /// How far (blocks) you step forward into this move, a light cut or a
+    /// heavy one: slashes and every heavy move carry you in.
+    pub fn step(self, heavy: bool) -> f32 {
+        match (self, heavy) {
+            (Swing::Lunge, _) => 0.9,
+            (_, true) => 0.7,
+            (Swing::Slash | Swing::SlashBack, false) => 0.35,
+            _ => 0.0,
+        }
+    }
+
     /// A fighting swing (a weapon's move): it hits foes in its arc and never mines.
     pub fn fights(self) -> bool {
         matches!(self, Swing::Slash | Swing::SlashBack | Swing::Heavy | Swing::Thrust | Swing::Lunge | Swing::Spin | Swing::Smash | Swing::Slam)
@@ -564,6 +639,22 @@ pub fn blow_share(swing: Swing, seconds: f32) -> f32 {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_recoil_snaps_back_and_comes_home() {
+        assert_eq!(recoil_kick(0.0), 0.0);
+        assert!((recoil_kick(0.1) - 1.0).abs() < 1e-6);
+        assert!(recoil_kick(1.0) < 1e-6);
+        // Back at rest at the end, whatever the swing.
+        for style in [Swing::Slash, Swing::Heavy, Swing::Thrust] {
+            let (p, q) = recoil_pose(style, style.contact(), 1.0);
+            assert!(p.length() < 1e-4 && q.angle_between(Quat::IDENTITY) < 1e-3);
+            // Thrown up and back from where it met the guard.
+            let (start, _) = recoil_pose(style, style.contact(), 0.0);
+            let (out, _) = recoil_pose(style, style.contact(), 0.1);
+            assert!(out.y > start.y && out.z > start.z);
+        }
+    }
 
     const ALL: [Swing; 12] = [
         Swing::Jab,
