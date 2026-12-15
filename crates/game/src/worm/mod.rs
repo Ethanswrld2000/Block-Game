@@ -68,6 +68,8 @@ struct WormDice(Rng);
 #[derive(Resource)]
 struct Kit {
     cube: Handle<Mesh>,
+    /// Segment length as a share of its size.
+    length: f32,
     ring: Handle<StandardMaterial>,
     fang: Handle<StandardMaterial>,
     maw: Handle<StandardMaterial>,
@@ -108,6 +110,7 @@ fn setup(mut commands: Commands, book: Res<WormBook>, mut meshes: ResMut<Assets<
     let mat = |c: Color| StandardMaterial { base_color: c, perceptual_roughness: 0.85, ..default() };
     commands.insert_resource(Kit {
         cube: meshes.add(Cuboid::new(1.0, 1.0, 1.0)),
+        length: k.length,
         ring: materials.add(mat(rgb(k.ring_color))),
         fang: materials.add(mat(rgb(k.fang_color))),
         maw: materials.add(mat(Color::srgb(0.08, 0.03, 0.03))),
@@ -148,7 +151,8 @@ fn pose(
     let k = &book.kind;
     // An arch in the plane across your view: the head comes down on one
     // side, the body goes up over the top and down into the ground.
-    let radius = 4.5;
+    let reach: f32 = k.segments.max(1) as f32 * k.size * (1.0 + k.taper) / 2.0 * k.spacing;
+    let radius = reach * 0.85 / std::f32::consts::PI;
     let centre = Vec3::new(x as f32 + 0.5, top as f32 - 0.5, z as f32 + 0.5);
     let point = |a: f32| centre + side * (radius * a.cos()) + Vec3::Y * (radius * a.sin());
     let mut body = rules::Worm::new(k, centre, Vec3::NEG_Y, |_| Entity::PLACEHOLDER);
@@ -191,7 +195,7 @@ fn spawn(mut commands: Commands, mut msgs: MessageReader<SpawnWorm>, book: Res<W
         // Bury it: the head a few blocks under the ground, the body trailing deeper.
         let (x, z) = (m.at.x.floor() as i32, m.at.z.floor() as i32);
         let top = crate::creatures::ground_near(&world, &blocks, x, z, m.at.y as i32 + 8, m.at.y as i32 - 24, false).map_or(m.at.y, |y| y as f32);
-        let head = Vec3::new(x as f32 + 0.5, top - 4.0, z as f32 + 0.5);
+        let head = Vec3::new(x as f32 + 0.5, top - k.size * 2.0, z as f32 + 0.5);
         let worm = commands.spawn_empty().id();
         let mut body = rules::Worm::new(k, head, Vec3::new(0.3, -1.0, 0.2), |_| Entity::PLACEHOLDER);
         for (i, s) in body.segs.iter_mut().enumerate() {
@@ -208,9 +212,9 @@ fn spawn_segment(commands: &mut Commands, kit: &Kit, materials: &mut Assets<Stan
     let e = commands
         .spawn((Segment { worm }, Look { mat: mat.clone(), base, flash: 0.0 }, Transform::from_translation(at), Visibility::default()))
         .with_children(|c| {
-            c.spawn((Mesh3d(kit.cube.clone()), MeshMaterial3d(mat), Transform::from_scale(Vec3::new(size, size, size * 0.92))));
+            c.spawn((Mesh3d(kit.cube.clone()), MeshMaterial3d(mat), Transform::from_scale(Vec3::new(size, size, size * kit.length))));
             // A darker band round the middle of each segment.
-            c.spawn((Mesh3d(kit.cube.clone()), MeshMaterial3d(kit.ring.clone()), Transform::from_scale(Vec3::new(size * 1.06, size * 1.06, size * 0.22))));
+            c.spawn((Mesh3d(kit.cube.clone()), MeshMaterial3d(kit.ring.clone()), Transform::from_scale(Vec3::new(size * 1.06, size * 1.06, size * kit.length * 0.15))));
         })
         .id();
     if head {
@@ -222,25 +226,28 @@ fn spawn_segment(commands: &mut Commands, kit: &Kit, materials: &mut Assets<Stan
 /// Fangs round a dark maw on the front (-Z) face.
 fn dress_head(commands: &mut Commands, kit: &Kit, e: Entity, size: f32) {
     let h = size / 2.0;
+    // Front face of the segment.
+    let f = size * kit.length / 2.0;
     commands.entity(e).insert(Head).with_children(|c| {
-        c.spawn((Mesh3d(kit.cube.clone()), MeshMaterial3d(kit.maw.clone()), Transform::from_xyz(0.0, 0.0, -h - 0.01).with_scale(Vec3::new(size * 0.6, size * 0.6, 0.04))));
+        c.spawn((Mesh3d(kit.cube.clone()), MeshMaterial3d(kit.maw.clone()), Transform::from_xyz(0.0, 0.0, -f - 0.01).with_scale(Vec3::new(size * 0.6, size * 0.6, 0.04))));
         let fang = Vec3::new(size * 0.16, size * 0.16, size * 0.55);
         for (x, y) in [(-1.0, -1.0), (1.0, -1.0), (-1.0, 1.0), (1.0, 1.0)] {
             // Each fang leans in towards the maw.
             let tilt = Quat::from_rotation_y(-x * 0.35) * Quat::from_rotation_x(y * 0.35);
-            c.spawn((Mesh3d(kit.cube.clone()), MeshMaterial3d(kit.fang.clone()), Transform::from_xyz(x * h * 0.62, y * h * 0.62, -h - fang.z * 0.4).with_rotation(tilt).with_scale(fang)));
+            c.spawn((Mesh3d(kit.cube.clone()), MeshMaterial3d(kit.fang.clone()), Transform::from_xyz(x * h * 0.62, y * h * 0.62, -f - fang.z * 0.4).with_rotation(tilt).with_scale(fang)));
         }
     });
 }
 
 /// Point at a segment to hit it with a fist, tool or axe (`Strike`).
-fn aim(cam: Single<&Transform, With<FlyCamera>>, mode: Res<MoveMode>, worms: Query<&WormBody>, mut aimed: ResMut<Aimed>) {
+fn aim(book: Res<WormBook>, cam: Single<&Transform, With<FlyCamera>>, mode: Res<MoveMode>, worms: Query<&WormBody>, mut aimed: ResMut<Aimed>) {
     let origin = cam.translation;
     let dir = cam.forward().as_vec3();
     let reach = if *mode == MoveMode::Fly { crate::interact::FLY_REACH } else { crate::interact::REACH };
     for w in &worms {
         for s in &w.0.segs {
-            let half = Vec3::splat(s.size / 2.0);
+            // Segments are longer than wide; this box splits the difference.
+            let half = Vec3::splat(s.size * (1.0 + book.kind.length) / 4.0);
             if let Some(t) = crate::interact::ray_box(origin, dir, s.pos - half, s.pos + half)
                 && t <= reach
                 && t < aimed.dist

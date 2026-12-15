@@ -23,6 +23,7 @@ pub struct WormKind {
     pub segments: usize,
     pub size: f32,
     pub taper: f32,
+    pub length: f32,
     pub spacing: f32,
     pub head_health: f32,
     pub segment_health: f32,
@@ -450,15 +451,16 @@ mod tests {
     fn middle_cut_makes_two_worms() {
         let k = kind();
         let mut w = worm();
-        w.hit(7, 1000.0);
+        let cut = k.segments / 2 - 1;
+        w.hit(cut, 1000.0);
         let s = w.split(&k);
         assert_eq!(s.worms.len(), 2);
-        assert_eq!(s.gone.iter().map(|g| g.part).collect::<Vec<_>>(), vec![7]);
+        assert_eq!(s.gone.iter().map(|g| g.part).collect::<Vec<_>>(), vec![cut]);
         assert_eq!(s.worms[0].segs[0].part, 0);
-        assert_eq!(s.worms[0].segs.len(), 7);
+        assert_eq!(s.worms[0].segs.len(), cut);
         // The back half's front segment is its new head, and it's on the hunt.
-        assert_eq!(s.worms[1].segs[0].part, 8);
-        assert_eq!(s.worms[1].segs.len(), k.segments - 8);
+        assert_eq!(s.worms[1].segs[0].part, cut + 1);
+        assert_eq!(s.worms[1].segs.len(), k.segments - cut - 1);
         assert_eq!(s.worms[1].mode, Mode::Burrow);
     }
 
