@@ -51,7 +51,7 @@ use crate::inventory::{Chests, Inventory, Spill};
 use crate::items::Items;
 use crate::save::SaveDir;
 use crate::survival::camp::Camp;
-use crate::survival::Toast;
+use crate::notice::Notice;
 use crate::theme::{colors, sizes, Theme};
 use crate::world::World;
 use models::MARKS;
@@ -251,13 +251,13 @@ fn save_edges_on_exit(mut exit: MessageReader<AppExit>, dir: Res<SaveDir>, edges
     }
 }
 
-fn dull_edges(time: Res<Time>, items: Res<Items>, mut edges: ResMut<Edges>, mut toast: MessageWriter<Toast>) {
+fn dull_edges(time: Res<Time>, items: Res<Items>, mut edges: ResMut<Edges>, mut toast: MessageWriter<Notice>) {
     if edges.left.is_empty() {
         return;
     }
     for name in edges.wear(time.delta_secs()) {
         let title = items.id(&name).map_or(name.clone(), |i| items.get(i).title.clone());
-        toast.write(Toast(format!("Your {title} has gone dull: sharpen it again at the sharpening stone")));
+        toast.write(Notice::info(format!("Your {title} has gone dull: sharpen it again at the sharpening stone")));
     }
 }
 
@@ -788,7 +788,7 @@ fn place_urn(
     (world, blocks, camp): (Res<World>, Res<Blocks>, Res<Camp>),
     mut inv: ResMut<Inventory>,
     mut urns: ResMut<Urns>,
-    mut toast: MessageWriter<Toast>,
+    mut toast: MessageWriter<Notice>,
 ) {
     if !mouse.just_pressed(MouseButton::Right) || cursor.grab_mode == CursorGrabMode::None || menus.open {
         return;
@@ -803,7 +803,7 @@ fn place_urn(
         return;
     }
     if hit.before.y != hit.block.y + 1 {
-        toast.write(Toast(format!("Set the {} down on top of the ground", def.title)));
+        toast.write(Notice::info(format!("Set the {} down on top of the ground", def.title)));
         return;
     }
     let free = world.block(hit.before).is_none_or(|b| !blocks.registry.get(b).solid);
@@ -816,7 +816,7 @@ fn place_urn(
     if camp.bedroll.is_some_and(|b| b.center().distance(at) <= CAMP_URNS) {
         // At camp, out in the open: just keep clear of the other urns' stations.
         if let Some(other) = others.iter().find(|s| s.pos.distance(at) < URN_SPACING) {
-            toast.write(Toast(format!("Too close to the {}: give it {URN_SPACING:.0} blocks", book.0.urns[other.urn].title)));
+            toast.write(Notice::info(format!("Too close to the {}: give it {URN_SPACING:.0} blocks", book.0.urns[other.urn].title)));
             return;
         }
     } else {
@@ -825,18 +825,18 @@ fn place_urn(
             Ok(room) => room,
             Err(NotRoom::Unknown) => return,
             Err(_) => {
-                toast.write(Toast(format!("The {} goes by your camp, or in a closed room: walls, floor and roof all round (at most {} blocks inside)", def.title, MAX_ROOM)));
+                toast.write(Notice::info(format!("The {} goes by your camp, or in a closed room: walls, floor and roof all round (at most {} blocks inside)", def.title, MAX_ROOM)));
                 return;
             }
         };
         // ...and a proper home: a door in its walls and a torch inside.
         let missing = crate::guide::home_missing(&room, &world, &blocks);
         if !missing.is_empty() {
-            toast.write(Toast(format!("The {} needs a proper home: this room still needs {}", def.title, missing.join(" and "))));
+            toast.write(Notice::info(format!("The {} needs a proper home: this room still needs {}", def.title, missing.join(" and "))));
             return;
         }
         if let Some(other) = others.iter().find(|s| room.contains(BlockPos::from_world(s.pos.to_array()))) {
-            toast.write(Toast(format!("This room already has the {}. One station per room", book.0.urns[other.urn].title)));
+            toast.write(Notice::info(format!("This room already has the {}. One station per room", book.0.urns[other.urn].title)));
             return;
         }
     }
@@ -846,7 +846,7 @@ fn place_urn(
     let mut forward = cam.forward().as_vec3();
     forward.y = 0.0;
     urns.placed.insert(def.name.clone(), placed_facing(at, forward));
-    toast.write(Toast(format!("Set down the {}. Right click it to open it", def.title)));
+    toast.write(Notice::info(format!("Set down the {}. Right click it to open it", def.title)));
 }
 
 /// Right click a station: an urn takes what you hold (or shows its tree);
@@ -859,7 +859,7 @@ fn use_station(
     (aimed, target, cam): (Res<StationAim>, Res<crate::interact::Target>, Single<&Transform, With<FlyCamera>>),
     (book, wielded, items): (Option<Res<UrnBook>>, Res<Wielded>, Res<Items>),
     (mut inv, mut chests, mut urns, mut grab): (ResMut<Inventory>, ResMut<Chests>, ResMut<Urns>, ResMut<grab::Grab>),
-    (mut toast, mut open_chest, mut spill): (MessageWriter<Toast>, MessageWriter<crate::interact::OpenChest>, MessageWriter<Spill>),
+    (mut toast, mut open_chest, mut spill): (MessageWriter<Notice>, MessageWriter<crate::interact::OpenChest>, MessageWriter<Spill>),
     (mut scope, mut golem, clock, conditions): (ResMut<telescope::Scope>, ResMut<golem::Golem>, Res<crate::clock::WorldClock>, Res<crate::weather::Conditions>),
     mut island_map: MessageWriter<crate::map::OpenIslandMap>,
 ) {
@@ -889,7 +889,7 @@ fn use_station(
                 if let Some(rest) = inv.add(&items, Stack::new(it, 1)) {
                     spill.write(Spill { stack: rest, at: player.pos + Vec3::Y });
                 }
-                toast.write(Toast(format!("Picked up the {}", def.title)));
+                toast.write(Notice::info(format!("Picked up the {}", def.title)));
                 return;
             }
             // Take hold of it and lean in; the tree opens from its mouth (`grab`). Things go in
@@ -900,7 +900,7 @@ fn use_station(
         }
         k if board::board_name(k).is_some() => {
             if *mode == crate::player::MoveMode::Fly {
-                toast.write(Toast("Land to work at the bench".into()));
+                toast.write(Notice::info("Land to work at the bench"));
                 return;
             }
             at_bench.enter(st, player.pos + Vec3::Y * player.eye);
@@ -914,7 +914,7 @@ fn use_station(
         }
         StationKind::Telescope => {
             if *mode == crate::player::MoveMode::Fly {
-                toast.write(Toast("Land to look through the telescope".into()));
+                toast.write(Notice::info("Land to look through the telescope"));
                 return;
             }
             telescope::look_through(&mut scope, &mut menus, clock.hour(), conditions.clouds, &mut toast);
@@ -924,7 +924,7 @@ fn use_station(
         }
         StationKind::GolemFrame => {
             let line = if urns.has("golem_heart") { "The frame stands empty: its golem is up and about" } else { "A stone body waiting for a heart: put the golem heart into the golem urn" };
-            toast.write(Toast(line.into()));
+            toast.write(Notice::info(line));
         }
         StationKind::Golem => {
             if player.crouching && urns.has("golem_hands") {
@@ -935,7 +935,7 @@ fn use_station(
             } else {
                 golem.follow = !golem.follow;
                 let line = if golem.follow { "The golem follows you" } else { "The golem stays here" };
-                toast.write(Toast(line.into()));
+                toast.write(Notice::info(line));
             }
         }
         StationKind::PersonalStorage => {
@@ -957,7 +957,7 @@ fn use_station(
         }
         _ => {
             let line = kind.step().and_then(|s| book.0.step(s)).map_or(String::new(), |(_, s)| s.desc.clone());
-            toast.write(Toast(format!("{}: {line} Using it by hand comes in a later update.", kind.title())));
+            toast.write(Notice::info(format!("{}: {line} Using it by hand comes in a later update.", kind.title())));
         }
     }
 }
@@ -971,7 +971,7 @@ fn steps_done(
     items: Res<Items>,
     player: Res<crate::player::Player>,
     mut inv: ResMut<Inventory>,
-    mut toast: MessageWriter<Toast>,
+    mut toast: MessageWriter<Notice>,
     (mut spill, mut gain): (MessageWriter<Spill>, MessageWriter<crate::progress::GainXp>),
 ) {
     let Some(book) = book else { return };
@@ -999,7 +999,7 @@ fn steps_done(
                 format!("The {} gives you the {}. Right click the ground to set it down", urn.title, def.title)
             }
         };
-        toast.write(Toast(line));
+        toast.write(Notice::info(line));
         gain.write(crate::progress::GainXp { xp: 10.0 * step.tier as f32, why: step.title.clone() });
     }
 }

@@ -34,7 +34,7 @@ use crate::item_art::ItemArt;
 use crate::items::{ItemId, Items};
 use crate::player::{MoveMode, Player};
 use crate::sound::PlaySound;
-use crate::survival::Toast;
+use crate::notice::Notice;
 use crate::theme::{colors, sizes, Theme};
 
 /// Benches with a board, and their names in urns.ron / benches.ron.
@@ -779,7 +779,7 @@ pub(super) fn board_click(
     (items, benches, player): (Res<Items>, Res<Benches>, Res<Player>),
     mut at: ResMut<AtBench>,
     mut inv: ResMut<Inventory>,
-    (mut spill, mut sound, mut toast, mut gain): (MessageWriter<Spill>, MessageWriter<PlaySound>, MessageWriter<Toast>, MessageWriter<crate::progress::GainXp>),
+    (mut spill, mut sound, mut toast, mut gain): (MessageWriter<Spill>, MessageWriter<PlaySound>, MessageWriter<Notice>, MessageWriter<crate::progress::GainXp>),
     (prog, mut bursts, mut cooked, mut crafted): (Option<Res<crate::progress::xp::Progression>>, MessageWriter<Burst>, MessageWriter<Cooked>, MessageWriter<Crafted>),
     (mut urns, mut edges): (ResMut<Urns>, ResMut<Edges>),
     (recipes, drops, blocks): (Option<Res<crate::inventory::crafting::Recipes>>, Option<Res<crate::inventory::drops::Drops>>, Res<crate::blocks::Blocks>),
@@ -811,7 +811,7 @@ pub(super) fn board_click(
                     edges.speed = sh.speed;
                     let line = format!("Your {} is sharp: {:.1}x as fast for {:.0} minutes", items.get(s.item).title, sh.speed, sh.seconds / 60.0);
                     at.note = Some((line.clone(), 4.0));
-                    toast.write(Toast(line));
+                    toast.write(Notice::info(line));
                 }
             }
             (Work::Made(s), Some(Special::Study)) => {
@@ -832,7 +832,7 @@ pub(super) fn board_click(
                     gain.write(crate::progress::GainXp { xp: 15.0, why: String::new() });
                 }
                 at.note = Some((line.clone(), 4.0));
-                toast.write(Toast(line));
+                toast.write(Notice::info(line));
                 at.study = Some(study_text(s.item, &items, &benches.0, recipes.as_deref(), drops.as_deref(), &blocks));
             }
             (Work::Nothing, _) => {
@@ -883,7 +883,7 @@ pub(super) fn board_click(
                 // Keep the parts' models where they are: `forge` moves them, then lays the board out.
                 at.dirty = false;
                 at.note = Some((format!("You made a {}", items.get(s.item).title), 3.0));
-                toast.write(Toast(format!("Made a {}", items.get(s.item).title)));
+                toast.write(Notice::info(format!("Made a {}", items.get(s.item).title)));
                 if let Some(p) = &prog {
                     gain.write(crate::progress::GainXp { xp: p.xp.craft, why: String::new() });
                 }

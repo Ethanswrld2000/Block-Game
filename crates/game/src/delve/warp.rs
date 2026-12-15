@@ -26,7 +26,7 @@ use crate::npc::talk::KeepShown;
 use crate::save::SaveDir;
 use crate::sound::PlaySound;
 use crate::station::particles::{Burst, BurstKind};
-use crate::survival::Toast;
+use crate::notice::Notice;
 
 /// The cutscene that drops you into the start room.
 pub const ENTER_CUTSCENE: &str = "D_enter";
@@ -157,11 +157,10 @@ pub(super) fn run(
     mut proj: Query<&mut Projection, With<FlyCamera>>,
     mut cursor: Single<&mut CursorOptions, With<PrimaryWindow>>,
     settings: Option<Res<crate::settings::Settings>>,
-    (mut sounds, mut bursts, mut toast, mut cards, mut cutscene): (
+    (mut sounds, mut bursts, mut toast, mut cutscene): (
         MessageWriter<PlaySound>,
         MessageWriter<Burst>,
-        MessageWriter<Toast>,
-        MessageWriter<crate::places::ShowCard>,
+        MessageWriter<Notice>,
         MessageWriter<StartCutscene>,
     ),
     window: Single<&Window, With<PrimaryWindow>>,
@@ -263,8 +262,8 @@ pub(super) fn run(
                 }
                 if let (Some(d), Some(run)) = (warp.dungeon.clone(), t.below.run) {
                     let theme = &t.generator.0.delves.themes[d.theme].def;
-                    cards.write(crate::places::ShowCard { title: d.name.clone(), subtitle: format!("{} . Floor {} of {}", theme.title, run.floor, run.floors) });
-                    toast.write(Toast(format!("Your spirit falls into {}: floor {} of {}", d.name, run.floor, run.floors)));
+                    toast.write(Notice::place(d.name.clone(), format!("{} . Floor {} of {}", theme.title, run.floor, run.floors)));
+                    toast.write(Notice::info(format!("Your spirit falls into {}: floor {} of {}", d.name, run.floor, run.floors)));
                 }
                 *warp = Warp::default();
             }

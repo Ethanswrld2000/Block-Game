@@ -9,7 +9,8 @@ use super::camp::{Camp, Sleep};
 use super::health::{Layer, MAX, MORTAL_AT};
 use super::exposure::{Exposure, Scale};
 use super::vitals::{self, CAPACITY, HEAVY_ABOVE, LIGHT_BELOW};
-use super::{Survival, Toast};
+use super::Survival;
+use crate::notice::Notice;
 use crate::player::Player;
 use crate::theme::{self, colors, sizes, Theme};
 
@@ -19,7 +20,7 @@ impl Plugin for SurvivalHudPlugin {
     fn build(&self, app: &mut App) {
         // PostStartup: after the weather panel, so this stacks below it top right.
         app.add_systems(crate::menu::GamePostStartup, spawn)
-            .add_systems(crate::menu::GameUpdate, (update_bars, bubble_blood, update_meters, temp_icon, shake, temperature_list, toasts, overlays, cold_vignette).after(super::SurvivalSet));
+            .add_systems(crate::menu::GameUpdate, (update_bars, bubble_blood, update_meters, temp_icon, shake, temperature_list, eating, overlays, cold_vignette).after(super::SurvivalSet));
     }
 }
 
@@ -118,9 +119,6 @@ struct TempValue(usize);
 const TEMP_LINES: usize = 14;
 
 #[derive(Component)]
-struct ToastText;
-
-#[derive(Component)]
 struct CampText;
 
 #[derive(Component)]
@@ -180,10 +178,6 @@ fn hud_panel(theme: &Theme) -> impl Bundle {
 fn backing() -> impl Bundle {
     BackgroundColor(BACKING)
 }
-
-/// The toast's frame, hidden while there's nothing to say.
-#[derive(Component)]
-struct ToastBox;
 
 fn fill(color: Color) -> impl Bundle {
     (Node { width: Val::Percent(100.0), height: Val::Percent(100.0), ..default() }, BackgroundColor(color))
@@ -423,20 +417,6 @@ fn spawn(mut commands: Commands, theme: Res<Theme>, rules: Res<Exposure>, top_ri
                 });
             }
             col.spawn(text("F6 hides this", sizes::SMALL, colors::MUTED));
-        });
-
-    commands
-        .spawn(Node {
-            position_type: PositionType::Absolute,
-            top: Val::Percent(26.0),
-            width: Val::Percent(100.0),
-            justify_content: JustifyContent::Center,
-            ..default()
-        })
-        .with_children(|c| {
-            c.spawn((ToastBox, Node { padding: UiRect::axes(Val::Px(16.0), Val::Px(8.0)), ..default() }, theme.skin("tooltip"), Visibility::Hidden)).with_children(|b| {
-                b.spawn((ToastText, text("", sizes::LABEL, colors::TEXT)));
-            });
         });
 
     commands.spawn((SleepFade, full_screen(Color::srgba(0.0, 0.0, 0.0, 0.0)), GlobalZIndex(5)));
@@ -750,31 +730,10 @@ fn temperature_list(
     }
 }
 
-fn toasts(
-    time: Res<Time>,
-    mut msgs: MessageReader<Toast>,
-    s: Res<Survival>,
-    mut q: Query<&mut Text, With<ToastText>>,
-    mut frame: Query<(&mut Visibility, &mut ImageNode), With<ToastBox>>,
-    mut age: Local<f32>,
-) {
-    let Ok(mut t) = q.single_mut() else { return };
-    for m in msgs.read() {
-        t.0 = m.0.clone();
-        *age = 0.0;
-    }
-    *age += time.delta_secs();
+/// While eating, a notice counts it up.
+fn eating(s: Res<Survival>, mut notices: MessageWriter<Notice>) {
     if s.eating > 0.0 {
-        t.0 = format!("Eating... {:.0}%", s.eating * 100.0);
-        *age = 2.5;
-    }
-    // Shown for 3 seconds, then gone.
-    let show = *age < 3.5 && !t.0.is_empty();
-    if let Ok((mut v, _)) = frame.single_mut() {
-        let want = if show { Visibility::Inherited } else { Visibility::Hidden };
-        if *v != want {
-            *v = want;
-        }
+        notices.write(Notice::info(format!("Eating... {:.0}%", s.eating * 100.0)).keyed("eating").hold(0.3));
     }
 }
 

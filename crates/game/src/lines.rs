@@ -13,7 +13,7 @@ use bevy::prelude::*;
 use serde::Deserialize;
 
 use crate::sound::PlaySound;
-use crate::survival::Toast;
+use crate::notice::Notice;
 
 pub struct LinesPlugin;
 
@@ -153,7 +153,7 @@ fn say_barks(
     server: Res<AssetServer>,
     settings: Option<Res<crate::settings::Settings>>,
     mut babble: ResMut<Babble>,
-    mut toast: MessageWriter<Toast>,
+    mut toast: MessageWriter<Notice>,
     time: Res<Time<Real>>,
 ) {
     for b in barks.read() {
@@ -161,7 +161,7 @@ fn say_barks(
         let Some(line) = lines.bark(&b.speaker, &b.trigger, roll) else { continue };
         let kind = book.kinds.iter().find(|k| k.dialogue == b.speaker);
         let name = kind.map_or(b.speaker.clone(), |k| k.name.clone());
-        toast.write(Toast(format!("{name}: \"{}\"", line.text)));
+        toast.write(Notice::info(format!("{name}: \"{}\"", line.text)));
         let volume = settings.as_ref().map_or(1.0, |s| s.volume);
         if !play_recording(&mut commands, &server, &line.id, volume, b.at) {
             let (rate, pitch) = kind.map_or((12.0, 1.0), |k| (k.voice.rate, k.voice.pitch));

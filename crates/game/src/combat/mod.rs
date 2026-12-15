@@ -1130,7 +1130,7 @@ fn fall(
     q: Query<(Entity, &Transform, &Foe)>,
     mut dice: ResMut<FoeDice>,
     mut spill: MessageWriter<crate::inventory::Spill>,
-    mut toast: MessageWriter<crate::survival::Toast>,
+    mut toast: MessageWriter<crate::notice::Notice>,
     (mut gain, prog): (MessageWriter<crate::progress::GainXp>, Res<crate::progress::xp::Progression>),
     mut bursts: MessageWriter<Burst>,
     mut slain: MessageWriter<FoeSlain>,
@@ -1158,7 +1158,7 @@ fn fall(
             }
         }
         bursts.write(Burst::new(at, if k.ghost { BurstKind::Wisp } else { BurstKind::Smoke }, if k.ghost { 40 } else { 8 }));
-        toast.write(crate::survival::Toast(format!("{} slain", k.title)));
+        toast.write(crate::notice::Notice::info(format!("{} slain", k.title)));
         gain.write(crate::progress::GainXp { xp: foe.max_health * prog.xp.kill, why: String::new() });
         // Ghosts burst away; bodies go over and lie a moment.
         if k.ghost {

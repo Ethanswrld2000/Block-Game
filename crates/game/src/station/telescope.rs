@@ -15,7 +15,7 @@ use super::Urns;
 use crate::camera::{FlyCamera, Menus};
 use crate::clock::WorldClock;
 use crate::sound::PlaySound;
-use crate::survival::Toast;
+use crate::notice::Notice;
 use crate::theme::{colors, sizes};
 
 /// How the view narrows: the field of view is divided by this.
@@ -230,11 +230,11 @@ pub(super) fn spawn_scope_ui(mut commands: Commands, mut images: ResMut<Assets<I
 }
 
 /// Step up to the telescope (from `use_station`): only on a clear night.
-pub(super) fn look_through(scope: &mut Scope, menus: &mut Menus, hour: f32, clouds: f32, toast: &mut MessageWriter<Toast>) {
+pub(super) fn look_through(scope: &mut Scope, menus: &mut Menus, hour: f32, clouds: f32, toast: &mut MessageWriter<Notice>) {
     if !crate::survival::camp::is_night(hour) {
-        toast.write(Toast("The stars are out only at night: come back after dusk".into()));
+        toast.write(Notice::info("The stars are out only at night: come back after dusk"));
     } else if clouds > MAX_CLOUDS {
-        toast.write(Toast("Too cloudy to see the stars tonight".into()));
+        toast.write(Notice::info("Too cloudy to see the stars tonight"));
     } else {
         scope.open = true;
         scope.holding = None;
@@ -255,7 +255,7 @@ pub(super) fn scope_view(
     mut menus: ResMut<Menus>,
     mut urns: ResMut<Urns>,
     mut cam: Single<(&Transform, &mut Projection), With<FlyCamera>>,
-    (mut toast, mut gain, mut sound): (MessageWriter<Toast>, MessageWriter<crate::progress::GainXp>, MessageWriter<PlaySound>),
+    (mut toast, mut gain, mut sound): (MessageWriter<Notice>, MessageWriter<crate::progress::GainXp>, MessageWriter<PlaySound>),
     mut ui: Query<&mut Visibility, With<ScopeUi>>,
     mut line_text: Query<&mut Text, With<ScopeLine>>,
     mut blink: Query<&mut BackgroundColor, (With<ScopeBlink>, Without<ScopeDark>)>,
@@ -333,7 +333,7 @@ pub(super) fn scope_view(
         let c = &list.0[i];
         urns.charted.insert(c.name.clone());
         sound.write(PlaySound::new("spell_on").gain(0.6));
-        toast.write(Toast(format!("Charted {}", c.title)));
+        toast.write(Notice::info(format!("Charted {}", c.title)));
         gain.write(crate::progress::GainXp { xp: c.xp, why: format!("Charted {}", c.title) });
     }
 }

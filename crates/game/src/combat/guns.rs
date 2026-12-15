@@ -18,7 +18,7 @@ use crate::inventory::Inventory;
 use crate::items::Items;
 use crate::sound::PlaySound;
 use crate::station::particles::{Burst, BurstKind};
-use crate::survival::Toast;
+use crate::notice::Notice;
 use crate::swing::Swing;
 use crate::world::World;
 
@@ -61,7 +61,7 @@ pub(super) fn fire(
     mut foes: Query<(Entity, &Transform, &mut Foe)>,
     creatures: Query<(Entity, &Transform, &Creature), Without<Foe>>,
     mut dice: ResMut<FoeDice>,
-    (mut strikes, mut sound, mut bursts, mut toast, mut impact): (MessageWriter<Strike>, MessageWriter<PlaySound>, MessageWriter<Burst>, MessageWriter<Toast>, MessageWriter<super::feel::Impact>),
+    (mut strikes, mut sound, mut bursts, mut toast, mut impact): (MessageWriter<Strike>, MessageWriter<PlaySound>, MessageWriter<Burst>, MessageWriter<Notice>, MessageWriter<super::feel::Impact>),
     mut reload: Local<f32>,
 ) {
     *reload -= time.delta_secs();
@@ -71,7 +71,7 @@ pub(super) fn fire(
     }
     if !inv.take(gun.ammo, 1) {
         sound.write(PlaySound::new("ui_drop").gain(0.8).speed(1.6));
-        toast.write(Toast(format!("Out of {}", items.get(gun.ammo).title)));
+        toast.write(Notice::info(format!("Out of {}", items.get(gun.ammo).title)));
         *reload = 0.4;
         return;
     }

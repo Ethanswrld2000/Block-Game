@@ -19,7 +19,7 @@ use super::{flat, Foe, FoeBook, Shoot, SpawnFoe};
 use crate::player::{Damage, Player};
 use crate::sound::PlaySound;
 use crate::station::particles::{Burst, BurstKind};
-use crate::survival::Toast;
+use crate::notice::Notice;
 
 /// How long a charge runs, seconds.
 const CHARGE_FOR: f32 = 1.0;
@@ -60,7 +60,7 @@ pub(super) fn attacks(
     player: Res<Player>,
     mut foes: Query<(Entity, &Transform, &mut Foe, Option<&mut BossState>)>,
     (mut hits, mut shots, mut spawn): (MessageWriter<Damage>, MessageWriter<Shoot>, MessageWriter<SpawnFoe>),
-    (mut sound, mut bursts, mut toast): (MessageWriter<PlaySound>, MessageWriter<Burst>, MessageWriter<Toast>),
+    (mut sound, mut bursts, mut toast): (MessageWriter<PlaySound>, MessageWriter<Burst>, MessageWriter<Notice>),
     mut ring: Local<f32>,
 ) {
     let dt = time.delta_secs().min(0.05);
@@ -87,7 +87,7 @@ pub(super) fn attacks(
             st.phase = phase;
             sound.write(PlaySound::new("hit").at(pos).speed(0.3).gain(1.6));
             bursts.write(Burst::new(pos + Vec3::Y * 1.5, BurstKind::Smoke, 20));
-            toast.write(Toast(format!("{} grows furious", k.title)));
+            toast.write(Notice::info(format!("{} grows furious", k.title)));
         }
         if !foe.brain.aware || flat(player.pos - pos).length() > BAR_RANGE {
             st.doing = None;

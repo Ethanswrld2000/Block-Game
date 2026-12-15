@@ -21,7 +21,8 @@ use crate::player::{Damage, DamageCause, Player};
 use crate::sound::PlaySound;
 use crate::station::particles::{Burst, BurstKind};
 use crate::survival::health::Layer;
-use crate::survival::{Survival, Toast};
+use crate::notice::Notice;
+use crate::survival::Survival;
 use crate::world::World;
 
 pub struct HazardsPlugin;
@@ -207,7 +208,7 @@ fn run(
     mut foes: Query<(&Transform, &mut Foe), Without<FlyCamera>>,
     mut parts: Query<(&mut Transform, Option<&mut PointLight>), (Without<Foe>, Without<FlyCamera>)>,
     (items, wielded, off): (Res<crate::items::Items>, Res<crate::interact::Wielded>, Res<crate::interact::OffHand>),
-    (mut hurt, mut sound, mut bursts, mut toast): (MessageWriter<Damage>, MessageWriter<PlaySound>, MessageWriter<Burst>, MessageWriter<Toast>),
+    (mut hurt, mut sound, mut bursts, mut toast): (MessageWriter<Damage>, MessageWriter<PlaySound>, MessageWriter<Burst>, MessageWriter<Notice>),
     mut sparks: Local<f32>,
 ) {
     if below.floor.is_none() {
@@ -285,7 +286,7 @@ fn run(
                 if tr.cells.iter().any(|(c, s)| *s >= 0.0 && on_cell(feet, cell_mid(*c))) && tr.stepped.is_none() {
                     tr.stepped = Some(0.0);
                     sound.write(PlaySound::new("dig_hard").at(feet).speed(0.6));
-                    toast.write(Toast("The floor cracks under you".into()));
+                    toast.write(Notice::info("The floor cracks under you"));
                 }
                 if let Some(s) = tr.stepped.as_mut() {
                     *s += dt;
@@ -372,7 +373,7 @@ fn darts(
     mut foes: Query<(&Transform, &mut Foe)>,
     mut tfs: Query<&mut Transform, Without<Foe>>,
     (mut meshes, mut materials): (ResMut<Assets<Mesh>>, ResMut<Assets<StandardMaterial>>),
-    (mut hurt, mut sound, mut toast): (MessageWriter<Damage>, MessageWriter<PlaySound>, MessageWriter<Toast>),
+    (mut hurt, mut sound, mut toast): (MessageWriter<Damage>, MessageWriter<PlaySound>, MessageWriter<Notice>),
     mut look: Local<Option<(Handle<Mesh>, Handle<StandardMaterial>)>>,
 ) {
     if traps.on.is_none() {
@@ -430,7 +431,7 @@ fn darts(
     });
     if poisoned {
         if traps.poison <= 0.0 {
-            toast.write(Toast("A dart! You're poisoned".into()));
+            toast.write(Notice::info("A dart! You're poisoned"));
         }
         traps.poison = POISON_FOR;
     }

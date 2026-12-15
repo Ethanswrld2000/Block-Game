@@ -41,7 +41,8 @@ use crate::npc::body::SpawnNpc;
 use crate::npc::{Npc, NpcBook, Order};
 use crate::player::Player;
 use crate::save::SaveDir;
-use crate::survival::{Survival, Toast};
+use crate::notice::Notice;
+use crate::survival::Survival;
 use crate::world::{AstralArea, Generator, World};
 
 pub struct AstralPlugin;
@@ -228,11 +229,11 @@ fn start_here(mut trip: Trip, below: Res<Below>, mut spirit: ResMut<Spirit>, mut
 }
 
 /// The warp has landed you: lay the field out and stand you on it.
-fn arrive(mut trip: Trip, mut arrive: ResMut<Arrive>, mut cards: MessageWriter<crate::places::ShowCard>, mut toast: MessageWriter<Toast>) {
+fn arrive(mut trip: Trip, mut arrive: ResMut<Arrive>, mut toast: MessageWriter<Notice>) {
     let Some(n) = arrive.0.take() else { return };
     if let Some(title) = trip.begin(n) {
-        cards.write(crate::places::ShowCard { title, subtitle: "The Astral Plane".into() });
-        toast.write(Toast("The circle of lights takes you back. The longer you stay, the more come".into()));
+        toast.write(Notice::place(title, "The Astral Plane"));
+        toast.write(Notice::info("The circle of lights takes you back. The longer you stay, the more come"));
     }
 }
 
@@ -246,8 +247,7 @@ fn run_visit(
     book: Res<FoeBook>,
     mode: Res<crate::player::MoveMode>,
     mut spawn: MessageWriter<SpawnFoe>,
-    mut toast: MessageWriter<Toast>,
-    mut cards: MessageWriter<crate::places::ShowCard>,
+    mut toast: MessageWriter<Notice>,
     mut dice: Local<u32>,
 ) {
     if trip.astral.visit.is_none() || warp.busy() {
@@ -265,7 +265,7 @@ fn run_visit(
     // Off the edge: the vision lets go of you.
     if pos.y < (worldgen::ASTRAL[1] - 60) as f32 {
         trip.end(Some(to));
-        cards.write(crate::places::ShowCard { title: "The vision breaks".into(), subtitle: "You fell from the plane".into() });
+        toast.write(Notice::warn("The vision breaks").detail("You fell from the plane"));
         return;
     }
     if !trip.player.ready {
@@ -280,7 +280,7 @@ fn run_visit(
     }
     if v.armed && flat < 1.6 && (pos.y - exit.y).abs() < 2.0 && *mode == crate::player::MoveMode::Walk {
         trip.end(Some(to));
-        toast.write(Toast("The vision lets you go. You wake by the stones".into()));
+        toast.write(Notice::info("The vision lets you go. You wake by the stones"));
         return;
     }
     let theme = &trip.generator.0.delves.themes[v.dungeon.theme].def;
@@ -298,7 +298,7 @@ fn run_visit(
     {
         let at = Vec3::from_array(area.boss_spot(&isle));
         spawn.write(SpawnFoe { boost: rules::boss_boost(v.seconds), tag: boss_tag(isle.cell), ..SpawnFoe::new(kind, at) });
-        cards.write(crate::places::ShowCard { title: book.kinds[kind].title.clone(), subtitle: "Something the court keeps here wakes".into() });
+        toast.write(Notice::warn(book.kinds[kind].title.clone()).detail("Something the court keeps here wakes"));
     }
     // Waves: from the islands round you, over the bridges.
     // Foes left far behind go (so new waves can come).
@@ -340,7 +340,7 @@ fn run_visit(
         spawn.write(SpawnFoe { boost: p.boost, tag: TAG | (k as u32 & 0xFF), elite: rand() < p.elite, ..SpawnFoe::new(kind, at + Vec3::Y * 0.1) });
     }
     if n > 0 && v.seconds > 240.0 && rand() < 0.3 {
-        toast.write(Toast("The plane grows restless. More are coming".into()));
+        toast.write(Notice::info("The plane grows restless. More are coming"));
     }
 }
 
@@ -356,7 +356,7 @@ fn slain(
     npcs: Query<&Npc>,
     dir: Res<SaveDir>,
     mut dice: Local<u32>,
-    (mut spill, mut toast, mut gain, mut spawn_npc): (MessageWriter<Spill>, MessageWriter<Toast>, MessageWriter<crate::progress::GainXp>, MessageWriter<SpawnNpc>),
+    (mut spill, mut toast, mut gain, mut spawn_npc): (MessageWriter<Spill>, MessageWriter<Notice>, MessageWriter<crate::progress::GainXp>, MessageWriter<SpawnNpc>),
 ) {
     for s in fell.read() {
         if !is_astral(s.tag) {
@@ -378,12 +378,12 @@ fn slain(
         // The place counts as cleared (story beats) and drops its urn, once.
         let d = v.dungeon.clone();
         if below.delve.clear(d.id, d.floors) {
-            toast.write(Toast(format!("{} is cleared", data.0.areas.iter().find(|a| a.chain == v.chain).map_or(d.name.clone(), |a| a.title.clone()))));
+            toast.write(Notice::info(format!("{} is cleared", data.0.areas.iter().find(|a| a.chain == v.chain).map_or(d.name.clone(), |a| a.title.clone()))));
             if let Some(urn) = below.delve.claim_urn(v.chain)
                 && let Some(item) = items.id(urn)
             {
                 spill.write(Spill { stack: Stack::new(item, 1), at: s.at });
-                toast.write(Toast(format!("The boss drops the {}", items.get(item).title)));
+                toast.write(Notice::info(format!("The boss drops the {}", items.get(item).title)));
             }
             if !crate::save::screenshot_run() {
                 crate::save::write_ron(&dir, "delve.ron", &below.delve);
@@ -406,7 +406,7 @@ fn slain(
         npc.order = Order::Stay;
         npc.post = Some(PRISON_POST);
         spawn_npc.write(SpawnNpc { npc, at });
-        toast.write(Toast(format!("Someone is chained at the far side of the island: {}", npc_book.kinds[kind].name)));
+        toast.write(Notice::info(format!("Someone is chained at the far side of the island: {}", npc_book.kinds[kind].name)));
     }
 }
 

@@ -380,7 +380,7 @@ fn take_strikes(
     kinds: Option<Res<Kinds>>,
     mut q: Query<(&Transform, &mut Creature)>,
     mut spill: MessageWriter<crate::inventory::Spill>,
-    mut toast: MessageWriter<crate::survival::Toast>,
+    mut toast: MessageWriter<crate::notice::Notice>,
     mut dice: ResMut<Dice>,
     (mut gain, prog, mut slain): (MessageWriter<crate::progress::GainXp>, Res<crate::progress::xp::Progression>, MessageWriter<crate::journey::CreatureSlain>),
     mut impact: MessageWriter<crate::combat::feel::Impact>,
@@ -410,7 +410,7 @@ fn take_strikes(
                     spill.write(crate::inventory::Spill { stack: Stack::new(*item, *n), at });
                 }
             }
-            toast.write(crate::survival::Toast(format!("{} slain", k.title)));
+            toast.write(crate::notice::Notice::info(format!("{} slain", k.title)));
             slain.write(crate::journey::CreatureSlain(k.name.clone()));
             gain.write(crate::progress::GainXp { xp: k.health * prog.xp.kill, why: String::new() });
             commands.entity(s.entity).despawn();

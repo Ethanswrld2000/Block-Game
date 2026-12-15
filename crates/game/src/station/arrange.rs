@@ -17,7 +17,7 @@ use crate::blocks::Blocks;
 use crate::camera::{FlyCamera, Menus};
 use crate::interact::ray_box;
 use crate::survival::camp::Camp;
-use crate::survival::Toast;
+use crate::notice::Notice;
 use crate::theme::{colors, sizes, text, Theme};
 use crate::world::World;
 
@@ -139,7 +139,7 @@ pub(super) fn arrange_start(
     (camp, urns, world, blocks): (Res<Camp>, Res<Urns>, Res<World>, Res<Blocks>),
     cam: Single<&Transform, With<FlyCamera>>,
     mut menus: ResMut<Menus>,
-    mut toast: MessageWriter<Toast>,
+    mut toast: MessageWriter<Notice>,
 ) {
     let Some(i) = arrange.start.take() else { return };
     let Some(book) = book else { return };
@@ -165,7 +165,7 @@ pub(super) fn arrange_start(
         }
     }
     if pieces.is_empty() {
-        toast.write(Toast(format!("The {} has no stations to arrange yet", def.title)));
+        toast.write(Notice::info(format!("The {} has no stations to arrange yet", def.title)));
         return;
     }
     // Look down at the urn and its stations from the side you stood on.
@@ -201,7 +201,7 @@ pub(super) fn arrange_input(
     (world, blocks): (Res<World>, Res<Blocks>),
     mut urns: ResMut<Urns>,
     mut menus: ResMut<Menus>,
-    mut toast: MessageWriter<Toast>,
+    mut toast: MessageWriter<Notice>,
 ) {
     let (Some(i), Some(f), Some(book)) = (arrange.open, arrange.frame, book) else { return };
     if !cursor.visible {
@@ -227,7 +227,7 @@ pub(super) fn arrange_input(
     }
     if keys.just_pressed(KeyCode::Enter) || keys.just_pressed(KeyCode::NumpadEnter) {
         if arrange.held.is_some() || arrange.pieces.iter().any(|p| !p.fits) {
-            toast.write(Toast("Set every station down somewhere it fits first".into()));
+            toast.write(Notice::info("Set every station down somewhere it fits first"));
         } else {
             let name = book.0.urns[i].name.clone();
             let spots = arrange.pieces.iter().map(|p| (p.name.clone(), f.arranged(p.station.pos, p.station.turns))).collect();
@@ -267,7 +267,7 @@ pub(super) fn arrange_input(
                 if arrange.pieces[k].fits {
                     arrange.held = None;
                 } else {
-                    toast.write(Toast("It doesn't fit there".into()));
+                    toast.write(Notice::info("It doesn't fit there"));
                 }
             }
         }

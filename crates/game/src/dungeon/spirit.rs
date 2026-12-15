@@ -32,7 +32,8 @@ use crate::player::Player;
 use crate::sound::PlaySound;
 use crate::station::particles::{Burst, BurstKind};
 use crate::survival::health::Health;
-use crate::survival::{Survival, Toast};
+use crate::notice::Notice;
+use crate::survival::Survival;
 
 pub struct SpiritPlugin;
 
@@ -466,7 +467,7 @@ fn ward_gate(
     mut spirit: ResMut<Spirit>,
     mut s: ResMut<Survival>,
     player: Res<Player>,
-    mut toast: MessageWriter<Toast>,
+    mut toast: MessageWriter<Notice>,
     mut left: MessageWriter<LeftDungeon>,
     mut below: ResMut<crate::delve::Below>,
 ) {
@@ -487,7 +488,7 @@ fn ward_gate(
             left.write(LeftDungeon { dungeon: d, fell: false });
         }
         spirit.end(&mut s);
-        toast.write(Toast("Your spirit settles back into your body".into()));
+        toast.write(Notice::info("Your spirit settles back into your body"));
     }
 }
 
@@ -507,7 +508,7 @@ fn fall_inside(
     mut s: ResMut<Survival>,
     mut player: ResMut<Player>,
     mut cam: Query<&mut Transform, With<FlyCamera>>,
-    mut cards: MessageWriter<crate::places::ShowCard>,
+    mut cards: MessageWriter<crate::notice::Notice>,
     mut left: MessageWriter<LeftDungeon>,
     mut sounds: MessageWriter<PlaySound>,
     below: Res<crate::delve::Below>,
@@ -521,7 +522,7 @@ fn fall_inside(
     let Some(d) = spirit.dungeon.clone() else { return };
     // Back where the body waits: Brindlespheimer's stones if the vision sent you, else the door.
     put_at(&mut player, &mut cam, below.home.unwrap_or(Vec3::from_array(d.outside)));
-    cards.write(crate::places::ShowCard { title: "Cast out".into(), subtitle: format!("Your spirit fell in {}", d.name) });
+    cards.write(crate::notice::Notice::warn("Cast out").detail(format!("Your spirit fell in {}", d.name)));
     left.write(LeftDungeon { dungeon: d, fell: true });
 }
 

@@ -53,7 +53,8 @@ use crate::player::{MoveMode, Player};
 use crate::save::SaveDir;
 use crate::sound::PlaySound;
 use crate::station::particles::{Burst, BurstKind};
-use crate::survival::{Survival, Toast};
+use crate::notice::Notice;
+use crate::survival::Survival;
 use crate::world::{Generator, PocketFloor, World};
 use rules::{Delve, Run, Stair};
 
@@ -441,7 +442,7 @@ fn open_stair(
     player: Res<Player>,
     (mut inv, items): (ResMut<Inventory>, Res<Items>),
     mut sound: MessageWriter<PlaySound>,
-    mut toast: MessageWriter<Toast>,
+    mut toast: MessageWriter<Notice>,
     mut bursts: MessageWriter<Burst>,
 ) {
     let (Some(floor), Some(run)) = (below.floor.clone(), below.run) else { return };
@@ -459,7 +460,7 @@ fn open_stair(
     if !inv.take(key, 1) && !(held && inv.use_left(1)) {
         if below.note <= 0.0 {
             below.note = 4.0;
-            toast.write(Toast(if run.boss_down { "Sealed. The boss's key opens it".into() } else { "Sealed. The boss of this floor carries its key".to_string() }));
+            toast.write(Notice::info(if run.boss_down { "Sealed. The boss's key opens it".into() } else { "Sealed. The boss of this floor carries its key".to_string() }));
         }
         return;
     }
@@ -469,7 +470,7 @@ fn open_stair(
     }
     sound.write(PlaySound::new("clash").at(mid).speed(0.5));
     bursts.write(Burst::new(mid, BurstKind::Chips, 10));
-    toast.write(Toast("The key turns. The stair down opens".into()));
+    toast.write(Notice::info("The key turns. The stair down opens"));
 }
 
 /// A floor's key is only good on its floor: gone when you leave it.
@@ -502,7 +503,7 @@ fn boss_falls(
     mut waypoints: ResMut<crate::map::Waypoints>,
     generator: Res<Generator>,
     mut dice: Local<u32>,
-    (mut spill, mut toast, mut gain): (MessageWriter<Spill>, MessageWriter<Toast>, MessageWriter<crate::progress::GainXp>),
+    (mut spill, mut toast, mut gain): (MessageWriter<Spill>, MessageWriter<Notice>, MessageWriter<crate::progress::GainXp>),
 ) {
     let _ = &blocks;
     for s in slain.read() {
@@ -531,24 +532,24 @@ fn boss_falls(
         }
         gain.write(crate::progress::GainXp { xp: 20.0 * run.floor as f32, why: "boss".into() });
         if first {
-            toast.write(Toast(format!("{} is cleared", d.name)));
+            toast.write(Notice::info(format!("{} is cleared", d.name)));
             waypoints.list.push(crate::map::Waypoint { name: format!("Cleared: {}", d.name), pos: d.outside, icon: crate::map::Icon::Dungeon });
             if let Some(n) = d.chain {
                 if let Some(urn) = below.delve.claim_urn(n)
                     && let Some(item) = items.id(urn)
                 {
                     spill.write(Spill { stack: Stack::new(item, 1), at: s.at });
-                    toast.write(Toast(format!("The boss drops the {}", items.get(item).title)));
+                    toast.write(Notice::info(format!("The boss drops the {}", items.get(item).title)));
                 }
                 if let Some(next) = generator.0.chain_dungeon(n + 1) {
                     waypoints.list.push(crate::map::Waypoint { name: next.name.clone(), pos: next.outside, icon: crate::map::Icon::Dungeon });
                     if n < 4 {
-                        toast.write(Toast(format!("A passage opens in the wall: it leads out near {}", next.name)));
+                        toast.write(Notice::info(format!("A passage opens in the wall: it leads out near {}", next.name)));
                     }
                 }
             }
         } else {
-            toast.write(Toast(if run.floor < run.floors { "The boss falls and drops its key. It opens the stair down".into() } else { "The boss falls. The way out is open".to_string() }));
+            toast.write(Notice::info(if run.floor < run.floors { "The boss falls and drops its key. It opens the stair down".into() } else { "The boss falls. The way out is open".to_string() }));
         }
         save(&below.delve, &dir);
     }
@@ -567,8 +568,7 @@ fn open_ways(below: &mut Below, floor: &Floor) {
 fn ways(
     mut t: Travel,
     (dir, mode): (Res<SaveDir>, Res<MoveMode>),
-    mut toast: MessageWriter<Toast>,
-    mut cards: MessageWriter<crate::places::ShowCard>,
+    mut toast: MessageWriter<Notice>,
 ) {
     let (Some(mut run), Some(floor), Some(d)) = (t.below.run, t.below.floor.clone(), t.below.dungeon.clone()) else { return };
     if !t.player.ready || *mode != MoveMode::Walk {
@@ -577,7 +577,7 @@ fn ways(
     let at = t.player.pos.to_array();
     if Floor::in_box(&floor.way_out, at) {
         t.end(None);
-        toast.write(Toast(format!("You climb back out of {}, keeping what you found", d.name)));
+        toast.write(Notice::info(format!("You climb back out of {}, keeping what you found", d.name)));
         return;
     }
     if !run.boss_down {
@@ -585,7 +585,7 @@ fn ways(
     }
     if Floor::in_box(&floor.exit, at) {
         t.end(None);
-        toast.write(Toast(format!("You leave {} with everything you found", d.name)));
+        toast.write(Notice::info(format!("You leave {} with everything you found", d.name)));
         return;
     }
     if let Some(p) = floor.passage
@@ -593,7 +593,7 @@ fn ways(
     {
         // Out the way you came: back to the stones (the next place opens in the vision).
         t.end(None);
-        toast.write(Toast(format!("You leave {} with everything you found", d.name)));
+        toast.write(Notice::info(format!("You leave {} with everything you found", d.name)));
         return;
     }
     if let Some(s) = floor.stair
@@ -603,7 +603,7 @@ fn ways(
         t.below.run = Some(run);
         save(&t.below.delve, &dir);
         t.descend();
-        cards.write(crate::places::ShowCard { title: d.name.clone(), subtitle: format!("Floor {f} of {}", run.floors) });
+        toast.write(Notice::place(d.name.clone(), format!("Floor {f} of {}", run.floors)));
     }
 }
 
@@ -612,7 +612,7 @@ fn fell_below(
     mut t: Travel,
     mut left: MessageReader<LeftDungeon>,
     (mut inv, items): (ResMut<Inventory>, Res<Items>),
-    mut toast: MessageWriter<Toast>,
+    mut toast: MessageWriter<Notice>,
 ) {
     let fell = left.read().any(|l| l.fell);
     if !fell || t.below.run.is_none() {
@@ -637,11 +637,11 @@ fn fell_below(
     // The spirit has already been cast out to the entrance.
     let at = t.player.pos;
     t.end(Some(at));
-    toast.write(Toast(if gone > 0 { format!("Your spirit fell below. {gone} things you found there are lost") } else { "Your spirit fell below".into() }));
+    toast.write(Notice::info(if gone > 0 { format!("Your spirit fell below. {gone} things you found there are lost") } else { "Your spirit fell below".into() }));
 }
 
 /// A rest room's campfire mends you while you sit by it.
-fn rest(time: Res<Time>, below: Res<Below>, player: Res<Player>, mut s: ResMut<Survival>, mut told: Local<bool>, mut toast: MessageWriter<Toast>) {
+fn rest(time: Res<Time>, below: Res<Below>, player: Res<Player>, mut s: ResMut<Survival>, mut told: Local<bool>, mut toast: MessageWriter<Notice>) {
     use crate::survival::health::Layer;
     let Some(fire) = below.floor.as_ref().and_then(|f| f.campfire) else {
         *told = false;
@@ -660,7 +660,7 @@ fn rest(time: Res<Time>, below: Res<Below>, player: Res<Player>, mut s: ResMut<S
     h.heal(Layer::Damage, 8.0 * dt);
     if !*told {
         *told = true;
-        toast.write(Toast("The fire's warmth mends you".into()));
+        toast.write(Notice::info("The fire's warmth mends you"));
     }
 }
 

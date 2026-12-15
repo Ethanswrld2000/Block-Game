@@ -20,7 +20,8 @@ use crate::npc::{body::SpawnNpc, Npc, NpcBook, Order};
 use crate::player::Player;
 use crate::sound::PlaySound;
 use crate::survival::health::Layer;
-use crate::survival::{Survival, Toast};
+use crate::notice::Notice;
+use crate::survival::Survival;
 
 pub struct BoonsPlugin;
 
@@ -111,7 +112,7 @@ fn reward(
     player: Res<Player>,
     mut s: ResMut<Survival>,
     mut dice: Local<u32>,
-    (mut spill, mut toast, mut sound): (MessageWriter<Spill>, MessageWriter<Toast>, MessageWriter<PlaySound>),
+    (mut spill, mut toast, mut sound): (MessageWriter<Spill>, MessageWriter<Notice>, MessageWriter<PlaySound>),
 ) {
     let (Some(floor), Some(run)) = (below.floor.clone(), below.run) else {
         cleared.clear();
@@ -130,12 +131,12 @@ fn reward(
                 if let Some(coin) = items.id("old_coin") {
                     spill.write(Spill { stack: Stack::new(coin, n), at });
                 }
-                toast.write(Toast(format!("Reward: {n} old coin")));
+                toast.write(Notice::info(format!("Reward: {n} old coin")));
             }
             Some(Reward::Boon) if !data.boons.is_empty() => {
                 let b = &data.boons[(roll() * data.boons.len() as f32) as usize % data.boons.len()];
                 boons.taken.push(b.effect);
-                toast.write(Toast(format!("Boon: {}. {}", b.title, b.text)));
+                toast.write(Notice::info(format!("Boon: {}. {}", b.title, b.text)));
                 sound.write(PlaySound::new("spell_on").gain(0.8));
             }
             Some(Reward::Heal) => {
@@ -144,14 +145,14 @@ fn reward(
                 for l in [Layer::Injuries, Layer::Blood, Layer::Fatigue, Layer::Damage] {
                     h.heal_any(l, 100.0);
                 }
-                toast.write(Toast("Reward: your wounds close".into()));
+                toast.write(Notice::info("Reward: your wounds close"));
                 sound.write(PlaySound::new("spell_on").gain(0.8).speed(1.2));
             }
             Some(Reward::Elite) => {
                 for stack in loot.roll("dungeon_treasure", &mut roll) {
                     spill.write(Spill { stack, at });
                 }
-                toast.write(Toast("Reward: the elite's hoard".into()));
+                toast.write(Notice::info("Reward: the elite's hoard"));
             }
             _ => {}
         }

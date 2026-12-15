@@ -29,7 +29,7 @@ use crate::inventory::{Inventory, Spill};
 use crate::item_art::ItemArt;
 use crate::items::{ItemId, ItemKind, Items};
 use crate::npc::{NpcBook, SpawnKind};
-use crate::survival::Toast;
+use crate::notice::Notice;
 use crate::theme::{colors, sizes, text, Theme};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
@@ -260,7 +260,7 @@ pub(super) fn dev_click(
     (book, items, mut dev): (Option<Res<UrnBook>>, Res<Items>, ResMut<DevMenu>),
     (player, cam): (Res<crate::player::Player>, Single<&Transform, With<FlyCamera>>),
     (mut inv, mut urns): (ResMut<Inventory>, ResMut<Urns>),
-    (mut done, mut spill, mut toast, mut npc): (MessageWriter<StepDone>, MessageWriter<Spill>, MessageWriter<Toast>, MessageWriter<SpawnKind>),
+    (mut done, mut spill, mut toast, mut npc): (MessageWriter<StepDone>, MessageWriter<Spill>, MessageWriter<Notice>, MessageWriter<SpawnKind>),
     (npcs, seasons, mut clock): (Res<NpcBook>, Res<Seasons>, ResMut<WorldClock>),
     (mut world, blocks): (ResMut<crate::world::World>, Res<crate::blocks::Blocks>),
 ) {
@@ -359,29 +359,29 @@ pub(super) fn dev_click(
                 Amount::Stack => it.stack.max(1) as u32,
             };
             give(&mut inv, &it.name, n);
-            toast.write(Toast(format!("Dev: gave you {n} {}", it.title)));
+            toast.write(Notice::info(format!("Dev: gave you {n} {}", it.title)));
         }
         Press::Empty => {
             inv.empty_carried();
-            toast.write(Toast("Dev: emptied your pockets, bag, hands and weapon slot".to_string()));
+            toast.write(Notice::info("Dev: emptied your pockets, bag, hands and weapon slot".to_string()));
         }
         Press::Npc(k) => {
             npc.write(SpawnKind(k));
             if let Some(kind) = npcs.kinds.get(k) {
-                toast.write(Toast(format!("Dev: {} is in front of you", kind.name)));
+                toast.write(Notice::info(format!("Dev: {} is in front of you", kind.name)));
             }
         }
         Press::Season(k) => {
             clock.day = seasons.next_start(clock.day, k);
             dev.dirty = true;
-            toast.write(Toast(format!("Dev: it is now {} (day {})", seasons.list[k].title, clock.day + 1)));
+            toast.write(Notice::info(format!("Dev: it is now {} (day {})", seasons.list[k].title, clock.day + 1)));
         }
         Press::House => {
             let line = match build_house(&mut world, &blocks, player.pos, cam.forward().as_vec3()) {
                 Ok(()) => "Dev: built a house in front of you".to_string(),
                 Err(missing) => format!("Dev: can't build a house, no block \"{missing}\""),
             };
-            toast.write(Toast(line));
+            toast.write(Notice::info(line));
         }
         Press::Urn(i, act) => urn_act(i, act, &book, &mut urns, &mut inv, &mut give, &player, &cam, &mut done, &mut toast),
     }
@@ -398,14 +398,14 @@ fn urn_act(
     player: &crate::player::Player,
     cam: &Transform,
     done: &mut MessageWriter<StepDone>,
-    toast: &mut MessageWriter<Toast>,
+    toast: &mut MessageWriter<Notice>,
 ) {
     let def = &book.0.urns[i];
     match act {
         Act::Give => {
             if let Some(it) = &def.item {
                 give(inv, it, 1);
-                toast.write(Toast(format!("Dev: gave you the {}", def.title)));
+                toast.write(Notice::info(format!("Dev: gave you the {}", def.title)));
             }
         }
         Act::SetDown => {
@@ -414,7 +414,7 @@ fn urn_act(
                 f.y = 0.0;
                 let f = f.normalize_or(Vec3::NEG_Z);
                 urns.placed.insert(def.name.clone(), placed_facing(player.pos + f * 3.0, f));
-                toast.write(Toast(format!("Dev: set the {} down in front of you", def.title)));
+                toast.write(Notice::info(format!("Dev: set the {} down in front of you", def.title)));
             }
         }
         Act::Items => {
@@ -424,10 +424,10 @@ fn urn_act(
                     for (name, n) in p.missing(s) {
                         give(inv, &name, n);
                     }
-                    toast.write(Toast(format!("Dev: gave you what the {} needs", s.title)));
+                    toast.write(Notice::info(format!("Dev: gave you what the {} needs", s.title)));
                 }
                 None => {
-                    toast.write(Toast(format!("Dev: the {} has no open step", def.title)));
+                    toast.write(Notice::info(format!("Dev: the {} has no open step", def.title)));
                 }
             }
         }
@@ -443,7 +443,7 @@ fn urn_act(
         Act::Reset => {
             urns.progress.remove(&def.name);
             urns.placed.remove(&def.name);
-            toast.write(Toast(format!("Dev: reset the {}", def.title)));
+            toast.write(Notice::info(format!("Dev: reset the {}", def.title)));
         }
     }
 }

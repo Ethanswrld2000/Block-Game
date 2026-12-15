@@ -20,7 +20,7 @@ use crate::inventory::grid::Stack;
 use crate::inventory::Inventory;
 use crate::item_art::ItemArt;
 use crate::items::Items;
-use crate::survival::Toast;
+use crate::notice::Notice;
 use crate::theme::{colors, sizes, text, Theme};
 
 /// Which urn's tree is open (index into urns.ron).
@@ -310,7 +310,7 @@ pub(super) fn tree_click(
     mut inv: ResMut<Inventory>,
     mut urns: ResMut<Urns>,
     mut done: MessageWriter<StepDone>,
-    mut toast: MessageWriter<Toast>,
+    mut toast: MessageWriter<Notice>,
     mut fly: MessageWriter<super::fly_in::FlyIn>,
 ) {
     let (Some(i), Some(book)) = (tree.open, book) else { return };
@@ -392,7 +392,7 @@ pub(super) fn tree_click(
         }
     }
     if put == 0 {
-        toast.write(Toast(format!("You carry nothing the {} needs yet", s.title)));
+        toast.write(Notice::info(format!("You carry nothing the {} needs yet", s.title)));
     }
 }
 

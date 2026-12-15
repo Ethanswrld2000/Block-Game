@@ -1,6 +1,5 @@
-//! Named places and their title cards: walking into a village, down into a
-//! barrow, or across into a new region puts its name on screen for a few
-//! seconds.
+//! Named places: walking into a village, down into a barrow, or across into a
+//! new region puts a small notice with its name on screen (`notice::Notice::place`).
 
 use std::collections::HashMap;
 
@@ -14,34 +13,14 @@ pub struct PlacesPlugin;
 
 impl Plugin for PlacesPlugin {
     fn build(&self, app: &mut App) {
-        app.init_resource::<Here>()
-            .init_resource::<Card>()
-            .add_message::<ShowCard>()
-            .add_systems(crate::menu::GameStartup, spawn_card)
-            .add_systems(crate::menu::GameUpdate, (notice, show, fade).chain());
+        app.init_resource::<Here>().add_systems(crate::menu::GameUpdate, notice);
     }
 }
 
-/// Seconds a card takes to fade in, stays, and fades out.
-const FADE_IN: f32 = 0.8;
-const HOLD: f32 = 3.5;
-const FADE_OUT: f32 = 1.4;
-/// A region must stay the same this long before its card shows.
+/// A region must stay the same this long before its notice shows.
 const SETTLE: f32 = 3.0;
 /// The same place doesn't announce itself again within this many seconds.
 const AGAIN: f64 = 90.0;
-/// Title cards for villages, barrows, dungeons and regions are off for now
-/// (Ethan found them too big and distracting; they need work before they
-/// come back). Finds still count and give XP. Other cards (`ShowCard`) still show.
-const PLACE_CARDS: bool = false;
-
-/// Put a title card on screen.
-#[derive(Message, Debug, Clone)]
-pub struct ShowCard {
-    pub title: String,
-    pub subtitle: String,
-}
-
 #[derive(Debug, Clone, PartialEq)]
 enum Place {
     Village(u64),
@@ -61,67 +40,6 @@ struct Here {
     tick: f32,
 }
 
-#[derive(Resource, Default)]
-pub struct Card {
-    /// Seconds since the card appeared; `None` when there is none.
-    age: Option<f32>,
-}
-
-impl Card {
-    /// A title card is on screen (the debug overlay steps aside).
-    pub fn up(&self) -> bool {
-        self.age.is_some()
-    }
-}
-
-#[derive(Component)]
-struct CardRoot;
-#[derive(Component)]
-struct CardTitle;
-#[derive(Component)]
-struct CardSub;
-#[derive(Component)]
-struct CardRule;
-
-fn spawn_card(mut commands: Commands, theme: Res<crate::theme::Theme>) {
-    commands
-        .spawn((
-            CardRoot,
-            Node {
-                position_type: PositionType::Absolute,
-                top: Val::Percent(8.0),
-                width: Val::Percent(100.0),
-                justify_content: JustifyContent::Center,
-                ..default()
-            },
-            Visibility::Hidden,
-            GlobalZIndex(5),
-        ))
-        .with_children(|c| {
-            // A ribbon behind the words so they read over any sky.
-            c.spawn((
-                CardBanner,
-                Node {
-                    flex_direction: FlexDirection::Column,
-                    align_items: AlignItems::Center,
-                    row_gap: Val::Px(6.0),
-                    padding: UiRect::axes(Val::Px(70.0), Val::Px(20.0)),
-                    ..default()
-                },
-                theme.skin("banner"),
-            ))
-            .with_children(|c| {
-                c.spawn((CardTitle, Text::new(""), theme.bold(crate::theme::sizes::HUGE), TextColor(Color::NONE), TextShadow { offset: Vec2::splat(3.0), color: Color::NONE }));
-                c.spawn((CardRule, Node { width: Val::Px(240.0), height: Val::Px(8.0), ..default() }, theme.skin("divider")));
-                c.spawn((CardSub, Text::new(""), TextFont { font_size: bevy::text::FontSize::Px(crate::theme::sizes::LABEL), ..default() }, TextColor(Color::NONE), TextShadow { offset: Vec2::splat(2.0), color: Color::NONE }));
-            });
-        });
-}
-
-/// The ribbon behind a title card.
-#[derive(Component)]
-struct CardBanner;
-
 fn lower_the(title: &str) -> String {
     match title.strip_prefix("The ") {
         Some(rest) => format!("the {rest}"),
@@ -139,7 +57,7 @@ fn notice(
     clock: Res<WorldClock>,
     seasons: Res<Seasons>,
     mut here: ResMut<Here>,
-    mut cards: MessageWriter<ShowCard>,
+    mut notices: MessageWriter<crate::notice::Notice>,
     (mut progress, prog, mut gain): (ResMut<crate::progress::Progress>, Res<crate::progress::xp::Progression>, MessageWriter<crate::progress::GainXp>),
 ) {
     let Some(generator) = generator else { return };
@@ -178,9 +96,7 @@ fn notice(
                 gain.write(crate::progress::GainXp { xp, why: format!("Found {title}") });
             }
             here.shown.insert(key, now);
-            if PLACE_CARDS {
-                cards.write(ShowCard { title, subtitle });
-            }
+            notices.write(crate::notice::Notice::place(title, subtitle));
             // Arriving in a village counts as arriving in its region too.
             here.biome = Some(biome.name.clone());
         }
@@ -206,71 +122,7 @@ fn notice(
             here.shown.insert(key, now);
             let sp = seasons.at(&clock);
             let season = &seasons.list[sp.current].title;
-            if PLACE_CARDS {
-                cards.write(ShowCard { title: biome.title.clone(), subtitle: format!("{season}, day {}", sp.day_in_season + 1) });
-            }
+            notices.write(crate::notice::Notice::place(biome.title.clone(), format!("{season}, day {}", sp.day_in_season + 1)));
         }
-    }
-}
-
-fn show(
-    mut msgs: MessageReader<ShowCard>,
-    mut card: ResMut<Card>,
-    mut root: Query<&mut Visibility, With<CardRoot>>,
-    mut title: Query<&mut Text, (With<CardTitle>, Without<CardSub>)>,
-    mut sub: Query<&mut Text, (With<CardSub>, Without<CardTitle>)>,
-) {
-    let Some(m) = msgs.read().last() else { return };
-    info!("title card: {} ({})", m.title, m.subtitle);
-    card.age = Some(0.0);
-    for mut v in &mut root {
-        *v = Visibility::Inherited;
-    }
-    for mut t in &mut title {
-        t.0 = m.title.clone();
-    }
-    for mut t in &mut sub {
-        t.0 = m.subtitle.clone();
-    }
-}
-
-#[allow(clippy::type_complexity)]
-fn fade(
-    time: Res<Time>,
-    mut card: ResMut<Card>,
-    mut root: Query<&mut Visibility, With<CardRoot>>,
-    // Only the card's own words: without the filter this faded every
-    // piece of text with a shadow, i.e. all the UI.
-    mut texts: Query<(&mut TextColor, &mut TextShadow, Has<CardTitle>), Or<(With<CardTitle>, With<CardSub>)>>,
-    mut images: Query<&mut ImageNode, Or<(With<CardRule>, With<CardBanner>)>>,
-) {
-    let Some(age) = card.age.as_mut() else { return };
-    *age += time.delta_secs();
-    // Screenshot runs keep the card up so it can be seen.
-    // (`BLOCKGAME_CARD_FADES=1` lets it fade, to check the rest of the UI after it.)
-    if std::env::var_os("BLOCKGAME_SCREENSHOT").is_some() && std::env::var_os("BLOCKGAME_CARD_FADES").is_none() {
-        *age = age.min(FADE_IN + HOLD * 0.5);
-    }
-    let a = *age;
-    let alpha = if a < FADE_IN {
-        a / FADE_IN
-    } else if a < FADE_IN + HOLD {
-        1.0
-    } else {
-        1.0 - (a - FADE_IN - HOLD) / FADE_OUT
-    };
-    if alpha <= 0.0 {
-        card.age = None;
-        for mut v in &mut root {
-            *v = Visibility::Hidden;
-        }
-        return;
-    }
-    for (mut color, mut shadow, is_title) in &mut texts {
-        color.0 = if is_title { Color::srgba(0.98, 0.94, 0.82, alpha) } else { Color::srgba(0.85, 0.85, 0.8, alpha * 0.9) };
-        shadow.color = Color::srgba(0.0, 0.0, 0.0, 0.8 * alpha);
-    }
-    for mut img in &mut images {
-        img.color = Color::srgba(1.0, 1.0, 1.0, alpha);
     }
 }
