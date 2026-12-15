@@ -84,8 +84,6 @@ pub enum Act {
     Follow,
     Stay,
     Wander,
-    /// Cast the spirit spell on you (the guides at dungeon gates).
-    Spirit,
     /// Brindlespheimer's vision of the astral plane: the menu of places to go (`game::astral`).
     Vision,
 }
@@ -254,7 +252,7 @@ impl Tree {
             Some(Act::Stay | Act::Wander) => {
                 flags.remove(FOLLOWING);
             }
-            Some(Act::Spirit | Act::Vision) | None => {}
+            Some(Act::Vision) | None => {}
         }
         let next = if c.end { None } else { c.goto.clone() };
         Outcome { next, act: c.act, service: c.service.clone() }
@@ -272,7 +270,7 @@ mod tests {
     #[test]
     fn data_loads_and_every_link_resolves() {
         let t = trees();
-        assert!(t.contains_key("mossa"));
+        assert!(t.contains_key("bram"));
     }
 
     #[test]
@@ -286,7 +284,7 @@ mod tests {
 
     #[test]
     fn second_meeting_opens_differently() {
-        let t = &trees()["mossa"];
+        let t = &trees()["bram"];
         let mut flags = HashSet::new();
         let first = t.opening(&flags).to_string();
         t.enter(&first, &mut flags);

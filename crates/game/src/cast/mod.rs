@@ -36,7 +36,7 @@ impl Plugin for CastPlugin {
 
 const FILE: &str = "cast.ron";
 /// `Npc.post` of Brindlespheimer at his stones (so he isn't saved and is put back there).
-pub const GATE_POST: u64 = u64::MAX - 1;
+pub const STONES_POST: u64 = u64::MAX - 1;
 /// People are put in place when you come this close.
 const NEAR: f32 = 96.0;
 /// Brindlespheimer goes when you are this far from his stones.
@@ -162,7 +162,7 @@ fn keep_brindlespheimer(
     if worldgen::in_pocket(x, z) || worldgen::in_astral(x, z) {
         return;
     }
-    let here: Vec<Entity> = npcs.iter().filter(|(_, n)| n.post == Some(GATE_POST)).map(|(e, _)| e).collect();
+    let here: Vec<Entity> = npcs.iter().filter(|(_, n)| n.post == Some(STONES_POST)).map(|(e, _)| e).collect();
     let Some(stones) = generator.as_ref().and_then(|g| g.0.brindle_stones()) else { return };
     let stand = Vec3::from_array(stones.stand);
     let dist = Vec2::new(stand.x - player.pos.x, stand.z - player.pos.z).length();
@@ -181,7 +181,7 @@ fn keep_brindlespheimer(
     // Facing the way you come in.
     let mut npc = Npc::new(kind, yaw_of(player.pos - at));
     npc.order = Order::Stay;
-    npc.post = Some(GATE_POST);
+    npc.post = Some(STONES_POST);
     spawn.write(SpawnNpc { npc, at });
     *asked = 3.0;
 }

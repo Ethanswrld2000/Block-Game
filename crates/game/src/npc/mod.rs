@@ -129,7 +129,7 @@ pub struct Npc {
     pub act: Option<(dialogue::Anim, u32)>,
     /// In a conversation: stands still and faces you.
     pub talking: bool,
-    /// The place it keeps watch over (a dungeon's id for the gate guides).
+    /// The place it keeps watch over (`cast::STONES_POST`, `cast::wren::WREN_POST`).
     pub post: Option<u64>,
     /// A cutscene's direction (`game::cutscene`): walk here, then face that way.
     pub cue: Option<Vec3>,
