@@ -134,6 +134,8 @@ pub struct Npc {
     /// A cutscene's direction (`game::cutscene`): walk here, then face that way.
     pub cue: Option<Vec3>,
     pub face: Option<Vec3>,
+    /// How the walk to `cue` is going (`CueStall`): a stuck walker is put on its mark.
+    stall: CueStall,
     /// A resident's chore at camp (`routine`): where to go and what to do there.
     pub chore: Option<routine::Chore>,
     /// Lying asleep on its bedroll (`body` lays it down and shuts its eyes).
@@ -162,6 +164,7 @@ impl Npc {
             post: None,
             cue: None,
             face: None,
+            stall: CueStall::default(),
             chore: None,
             asleep: false,
         }
@@ -170,6 +173,41 @@ impl Npc {
 
 /// A cutscene's walking NPC is there within this many blocks.
 pub const CUE_NEAR: f32 = 0.5;
+
+/// A directed walk (`Npc.cue`) that gets no nearer its mark for this many
+/// seconds is given up and the NPC is put on the mark. The world is generated, so
+/// no walk is sure to get there (a ledge, deep water, a wall); this keeps every
+/// cutscene and anything else that sets a cue from waiting on it forever.
+pub const CUE_STUCK: f32 = 2.0;
+/// Getting at least this much nearer counts as progress.
+const CUE_PROGRESS: f32 = 0.25;
+
+/// Progress on the walk to a cue: the mark, the nearest yet, and seconds since
+/// it last got nearer. Pure, so it is tested on its own.
+#[derive(Debug, Clone, Copy, Default)]
+struct CueStall {
+    to: Vec3,
+    best: f32,
+    still: f32,
+}
+
+impl CueStall {
+    /// One step `dt` seconds long, `d` blocks from the mark `to`: true once the
+    /// walk has made no progress for `CUE_STUCK` seconds. A new mark starts over.
+    fn stuck(&mut self, to: Vec3, d: f32, dt: f32) -> bool {
+        if to != self.to {
+            *self = Self { to, best: d, still: 0.0 };
+            return false;
+        }
+        if d < self.best - CUE_PROGRESS {
+            self.best = d;
+            self.still = 0.0;
+        } else {
+            self.still += dt;
+        }
+        self.still > CUE_STUCK
+    }
+}
 
 /// The yaw that faces along `d` (models face -Z).
 pub fn yaw_of(d: Vec3) -> f32 {
@@ -267,10 +305,16 @@ fn think(time: Res<Time>, player: Res<Player>, book: Res<NpcBook>, mut dice: Res
         // A cutscene directs it: walk to the mark, then face where it's told.
         if let Some(c) = npc.cue {
             let d = Vec3::new(c.x - pos.x, 0.0, c.z - pos.z);
-            if d.length() > CUE_NEAR {
+            if d.length() > CUE_NEAR && npc.stall.stuck(c, d.length(), dt) {
+                // Stuck on the way: put it on its mark.
+                tf.translation = c;
+                npc.vel = Vec3::ZERO;
+            } else if d.length() > CUE_NEAR {
                 npc.want = d.normalize() * walk;
                 npc.yaw = yaw_of(d);
                 continue;
+            } else {
+                npc.stall = CueStall::default();
             }
         }
         if let Some(f) = npc.face {
@@ -435,5 +479,25 @@ mod tests {
         let gilm = kinds.iter().find(|k| k.name == "Gilm").unwrap();
         assert!((gilm.looks.scale * HEIGHT - 1.0).abs() < 0.05, "Gilm is one block tall");
         assert!(kinds.iter().find(|k| k.name == "Brindlespheimer").unwrap().looks.blank);
+    }
+
+    #[test]
+    fn a_stuck_cue_walk_gives_up_and_a_moving_one_never_does() {
+        let mark = Vec3::new(10.0, 0.0, 0.0);
+        let dt = 0.05;
+        // Walking steadily towards the mark: never stuck.
+        let mut s = CueStall::default();
+        for i in 0..200 {
+            assert!(!s.stuck(mark, 10.0 - i as f32 * 0.04, dt));
+        }
+        // Held against a ledge 4 blocks short: stuck just after CUE_STUCK.
+        let mut s = CueStall::default();
+        let steps = (CUE_STUCK / dt) as usize;
+        for _ in 0..steps {
+            assert!(!s.stuck(mark, 4.0, dt));
+        }
+        assert!((0..3).any(|_| s.stuck(mark, 4.0, dt)));
+        // A new mark starts the count over.
+        assert!(!s.stuck(mark + Vec3::X, 5.0, dt));
     }
 }
