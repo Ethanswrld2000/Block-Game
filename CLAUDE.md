@@ -844,6 +844,7 @@ This is not a Minecraft clone: original names, art, creatures and systems only.
   segment has its own health (fists/tools via `Aimed`/`Strike`, swords via `Swung`); a destroyed one splits the worm
   (`Worm::split`): every run of living segments at least `min_segments` long is a worm, its front segment a new head.
   Head bites, body bruises (`hit_every`). Not saved; ignores a flying player. `SpawnWorm { at }` or Ctrl+Shift+U spawns one.
+  Screenshots: `BLOCKGAME_WORM=10` arches a still worm out of the ground that many blocks ahead of the camera, side on.
 - Next: see `docs/GAMEPLAY_LOOP.md`.
 
 ## Testing without a screen

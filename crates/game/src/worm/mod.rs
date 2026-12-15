@@ -46,7 +46,7 @@ impl Plugin for WormPlugin {
             .add_message::<SpawnWorm>()
             .add_systems(crate::menu::GameStartup, setup)
             .add_systems(crate::menu::GameUpdate, aim.after(crate::creatures::aim).after(crate::player::PlayerSet).before(InteractSet))
-            .add_systems(crate::menu::GameUpdate, (spawn_key, spawn, take_hits, crawl, bite, draw).chain().after(InteractSet));
+            .add_systems(crate::menu::GameUpdate, (spawn_key, pose, spawn, take_hits, crawl, bite, draw).chain().after(InteractSet));
     }
 }
 
@@ -112,6 +112,66 @@ fn setup(mut commands: Commands, book: Res<WormBook>, mut meshes: ResMut<Assets<
         fang: materials.add(mat(rgb(k.fang_color))),
         maw: materials.add(mat(Color::srgb(0.08, 0.03, 0.03))),
     });
+}
+
+/// A worm held still in a pose for screenshots (`BLOCKGAME_WORM`).
+#[derive(Resource)]
+struct Posed;
+
+/// `BLOCKGAME_WORM=8` (screenshots): once the ground is in, a worm arches out
+/// of the ground that many blocks ahead, side on to you, and holds still.
+#[allow(clippy::too_many_arguments)]
+fn pose(
+    mut commands: Commands,
+    mut done: Local<bool>,
+    book: Res<WormBook>,
+    kit: Option<Res<Kit>>,
+    world: Res<World>,
+    blocks: Res<Blocks>,
+    cam: Single<&Transform, With<FlyCamera>>,
+    mut materials: ResMut<Assets<StandardMaterial>>,
+) {
+    if *done {
+        return;
+    }
+    let Some(ahead) = std::env::var("BLOCKGAME_WORM").ok().and_then(|a| a.parse::<f32>().ok()) else {
+        *done = true;
+        return;
+    };
+    let Some(kit) = kit else { return };
+    let fwd = flat(cam.forward().as_vec3()).normalize_or(Vec3::NEG_Z);
+    let side = Vec3::new(-fwd.z, 0.0, fwd.x);
+    let at = cam.translation + fwd * ahead;
+    let (x, z) = (at.x.floor() as i32, at.z.floor() as i32);
+    let Some(top) = crate::creatures::ground_near(&world, &blocks, x, z, at.y as i32 + 12, at.y as i32 - 24, false) else { return };
+    *done = true;
+    let k = &book.kind;
+    // An arch in the plane across your view: the head comes down on one
+    // side, the body goes up over the top and down into the ground.
+    let radius = 4.5;
+    let centre = Vec3::new(x as f32 + 0.5, top as f32 - 0.5, z as f32 + 0.5);
+    let point = |a: f32| centre + side * (radius * a.cos()) + Vec3::Y * (radius * a.sin());
+    let mut body = rules::Worm::new(k, centre, Vec3::NEG_Y, |_| Entity::PLACEHOLDER);
+    let mut a = 0.35_f32;
+    for i in 0..body.segs.len() {
+        if i > 0 {
+            let g = rules::gap(k, body.segs[i - 1].size, body.segs[i].size);
+            a += g / radius;
+        }
+        // Past the far foot it goes straight down.
+        body.segs[i].pos = if a <= std::f32::consts::PI { point(a) } else { point(std::f32::consts::PI) - Vec3::Y * radius * (a - std::f32::consts::PI) };
+    }
+    let tangent = (body.segs[0].pos - body.segs[1].pos).normalize_or(Vec3::NEG_Y);
+    body.vel = tangent * k.leap_speed;
+    body.mode = Mode::Leap;
+    let worm = commands.spawn_empty().id();
+    for (i, s) in body.segs.iter_mut().enumerate() {
+        let base = rgb(if i == 0 { k.head_color } else { k.body_color });
+        s.part = spawn_segment(&mut commands, &kit, &mut materials, worm, s.pos, s.size, base, i == 0);
+    }
+    info!("worm posed at {:?}", centre);
+    commands.entity(worm).insert((WormBody(body), Name::new(k.name.clone())));
+    commands.insert_resource(Posed);
 }
 
 /// Ctrl+Shift+U (Cmd+Shift+U): a worm under the ground a few blocks ahead.
@@ -329,7 +389,11 @@ fn crawl(
     mut worms: Query<(Entity, &mut WormBody)>,
     mut sound: MessageWriter<PlaySound>,
     mut bursts: MessageWriter<Burst>,
+    posed: Option<Res<Posed>>,
 ) {
+    if posed.is_some() {
+        return;
+    }
     let k = &book.kind;
     let solid = |p: Vec3| {
         let b = BlockPos::from_world(p.to_array());
@@ -367,8 +431,8 @@ fn crawl(
 }
 
 /// Touching you hurts: the head bites, the body bruises.
-fn bite(book: Res<WormBook>, player: Res<Player>, mode: Res<MoveMode>, mut worms: Query<&mut WormBody>, mut damage: MessageWriter<Damage>) {
-    if *mode == MoveMode::Fly {
+fn bite(book: Res<WormBook>, player: Res<Player>, mode: Res<MoveMode>, mut worms: Query<&mut WormBody>, mut damage: MessageWriter<Damage>, posed: Option<Res<Posed>>) {
+    if *mode == MoveMode::Fly || posed.is_some() {
         return;
     }
     let k = &book.kind;
