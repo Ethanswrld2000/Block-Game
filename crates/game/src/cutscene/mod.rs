@@ -28,6 +28,7 @@ use voxel::BlockPos;
 
 use crate::blocks::Blocks;
 use crate::camera::{FlyCamera, Menus};
+use crate::npc::talk::Shot;
 use crate::encounter::{EncounterBook, EncounterCleared, Encounters, StartEncounter};
 use crate::inventory::{grid::Stack, Inventory, Spill};
 use crate::items::Items;
@@ -191,6 +192,10 @@ struct Scene {
     stand: Option<Vec3>,
     /// The camera is away from your eyes this frame.
     away: bool,
+    /// Dialogue camera (`npc::talk::Shot`) and the NPC it frames, while the
+    /// cutscene hasn't placed the camera itself; and the one used last frame.
+    shot: Option<(Shot, String)>,
+    shot_was: Option<Shot>,
 }
 
 #[derive(Clone, Debug)]
@@ -250,6 +255,8 @@ impl Scene {
             lids: (1.0, 1.0, 0.0, 0.0),
             stand: None,
             away: false,
+            shot: None,
+            shot_was: None,
         }
     }
 
@@ -693,13 +700,24 @@ fn direct(
                     scene.look = Some(Target::Actor(actor.clone()));
                     scene.look_time = 0.6;
                 }
+                // Left at your eyes, the camera cuts between the two dialogue
+                // shots: over your shoulder when they speak, over theirs when you do.
+                if scene.free.is_none() && scene.cam_move.is_none() && scene.cam_at.is_none() {
+                    if actor != PLAYER {
+                        scene.shot = Some((Shot::Yours, actor.clone()));
+                    } else if let Some((_, them)) = scene.shot.take() {
+                        scene.shot = Some((Shot::Theirs, them));
+                    }
+                }
                 scene.line = Some(Said { actor: actor.clone(), id: id.clone(), speech: voice::speak(&text, rate), text, name, title, t: -0.25, recorded, pitch, done: false });
             }
             Step::Camera(target, secs) => {
+                scene.shot = None;
                 scene.look = Some(target.clone());
                 scene.look_time = *secs;
             }
             Step::CameraMove(mark, target, secs) => {
+                scene.shot = None;
                 if let Some(to) = resolve(mark, &where_is) {
                     let from = scene.cam_at.unwrap_or(player.pos + Vec3::Y * player.eye);
                     scene.cam_move = Some((from, to, 0.0, secs.max(0.01)));
@@ -709,6 +727,7 @@ fn direct(
                 scene.look_time = *secs;
             }
             Step::Cut(mark, target) => {
+                scene.shot = None;
                 if let Some(to) = resolve(mark, &where_is) {
                     scene.cam_move = Some((to, to, 0.0, 0.01));
                     scene.cam_at = Some(to);
@@ -718,11 +737,13 @@ fn direct(
                 scene.snap = true;
             }
             Step::Orbit { around, radius, height, from, turn, secs } => {
+                scene.shot = None;
                 scene.free = Some(Free::Orbit { around: around.clone(), radius: *radius, height: *height, from: *from, turn: *turn, t: 0.0, secs: secs.max(0.01) });
                 scene.look = Some(around.clone());
                 scene.snap = true;
             }
             Step::Dive(mark, target, secs) => {
+                scene.shot = None;
                 if let Some(to) = resolve(mark, &where_is) {
                     let from = scene.cam_at.unwrap_or(player.pos + Vec3::Y * player.eye);
                     scene.free = Some(Free::Dive { from, to, t: 0.0, secs: secs.max(0.01) });
@@ -775,6 +796,7 @@ fn direct(
                 scene.walker = Some(actor.clone());
             }
             Step::Stand(mark, target) => {
+                scene.shot = None;
                 if let Some(to) = resolve(mark, &where_is) {
                     let to = ground_near(&fx.world, &fx.blocks, to + Vec3::Y * 2.0).unwrap_or(to);
                     player.pos = to;
@@ -964,6 +986,7 @@ fn camera(
     places: Res<Places>,
     settings: Option<Res<crate::settings::Settings>>,
     mut zoomed: Local<bool>,
+    mut view: ResMut<crate::camera::View>,
 ) {
     let (mut tf, mut fly, mut proj) = cam.into_inner();
     let setting = settings.as_ref().map_or(70.0, |s| s.fov);
@@ -1012,11 +1035,31 @@ fn camera(
         scene.cam_at = Some(p);
     }
     scene.away = tf.translation.distance(player.pos + Vec3::Y * player.eye) > 0.6;
-    let point = scene.look.as_ref().and_then(aim);
+    let mut point = scene.look.as_ref().and_then(aim);
+    // A dialogue shot: drawn from beside a shoulder (`camera::pull_back`), aimed from there.
+    let mut from = tf.translation;
+    let mut frame = 0.0;
+    let mut shot_now = None;
+    if let Some((which, them)) = &scene.shot
+        && scene.free.is_none()
+        && scene.cam_move.is_none()
+        && let Some(them) = face(them)
+    {
+        let (offset, look, f) = crate::npc::talk::shot(*which, tf.translation, them);
+        view.shoulder = Some(crate::camera::Shoulder { offset, toward: them });
+        from += offset;
+        point = Some(look);
+        frame = f;
+        shot_now = Some(*which);
+    }
+    if shot_now.is_some() && shot_now != scene.shot_was {
+        scene.snap = true;
+    }
+    scene.shot_was = shot_now;
     if let Some(point) = point {
-        let d = point - tf.translation;
+        let d = point - from;
         if d.length_squared() >= 0.01 {
-            let yaw = yaw_of(d);
+            let yaw = yaw_of(d) + frame;
             let pitch = d.y.atan2(Vec2::new(d.x, d.z).length()).clamp(-1.5, 1.5);
             // Cuts, orbits and falls look straight at it; otherwise the view eases round.
             if scene.snap || scene.free.is_some() {

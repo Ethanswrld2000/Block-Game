@@ -4,7 +4,9 @@
 //! and bottom, game time stops (`Time<Virtual>` is paused: the clock, weather,
 //! creatures and you all hold still, while faces keep moving on real time),
 //! the HUD and your arms step aside, and the camera eases out over your right
-//! shoulder to frame you and the speaker, with a slight zoom.
+//! shoulder to frame you and the speaker, with a slight zoom. When the replies
+//! come up it cuts to the reverse shot, over the speaker's shoulder onto you,
+//! and back when they speak again (`Shot`, also used by cutscenes).
 //!
 //! Each line is typed out in step with the voice: one talking sound per
 //! syllable at the NPC's pitch, the mouth opening on each one. Click, Space,
@@ -62,6 +64,12 @@ const FRAME_YAW: f32 = 0.10;
 const SHOULDER_BACK: f32 = 2.4;
 const SHOULDER_SIDE: f32 = 1.1;
 const SHOULDER_UP: f32 = 0.45;
+/// The reverse shot: blocks behind, to the side of and above the speaker's eyes,
+/// and the turn that puts you right of centre, clear of the replies.
+const REVERSE_BACK: f32 = 1.8;
+const REVERSE_SIDE: f32 = 0.9;
+const REVERSE_UP: f32 = 0.25;
+const REVERSE_YAW: f32 = 0.12;
 const MAX_REPLIES: usize = 8;
 
 #[derive(Resource, Default)]
@@ -84,6 +92,8 @@ pub struct Talk {
     bars: Spring,
     base_fov: Option<f32>,
     cam: [Spring; 2],
+    /// The dialogue camera last frame (a change is a cut).
+    shot: Option<Shot>,
     /// The time was already paused before (leave it so).
     was_paused: bool,
     hidden: Vec<(Entity, Visibility)>,
@@ -584,7 +594,34 @@ fn run(
     }
 }
 
-/// Ease the view round over your shoulder to frame you and the speaker, and zoom in a little.
+/// The two dialogue cameras: behind you looking at the speaker, or behind the
+/// speaker looking at you. Both stay on the same side of the line between you,
+/// so cutting from one to the other keeps who is left and who is right.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Shot {
+    /// Over your right shoulder at them (they're talking).
+    Yours,
+    /// Over their shoulder at you (you're answering).
+    Theirs,
+}
+
+/// Where a dialogue camera sits (as an offset from your eyes) and the point it
+/// looks at, with the sideways turn that frames it. `them` is the speaker's eyes.
+pub fn shot(shot: Shot, eye: Vec3, them: Vec3) -> (Vec3, Vec3, f32) {
+    let ahead = Vec3::new(them.x - eye.x, 0.0, them.z - eye.z).normalize_or(Vec3::NEG_Z);
+    let right = ahead.cross(Vec3::Y);
+    match shot {
+        Shot::Yours => (-ahead * SHOULDER_BACK + right * SHOULDER_SIDE + Vec3::Y * SHOULDER_UP, them, FRAME_YAW),
+        Shot::Theirs => {
+            let at = them + ahead * REVERSE_BACK + right * REVERSE_SIDE + Vec3::Y * REVERSE_UP;
+            (at - eye, eye - Vec3::Y * 0.1, REVERSE_YAW)
+        }
+    }
+}
+
+/// Over-the-shoulder cameras: your shot while they talk, theirs while you pick a
+/// reply (a cut between them), eased in and out with the bars; and a slight zoom.
+#[allow(clippy::too_many_arguments)]
 #[allow(clippy::type_complexity)]
 fn camera(
     real: Res<Time<Real>>,
@@ -595,6 +632,7 @@ fn camera(
     cam: Single<(&mut Transform, &mut FlyCamera, &mut Projection)>) {
     let Some(e) = talk.with else {
         view.shoulder = None;
+        talk.shot = None;
         return;
     };
     let dt = real.delta_secs().min(0.05);
@@ -610,18 +648,24 @@ fn camera(
         return;
     };
     // The camera stays at the eyes for gameplay; `camera::pull_back` moves it
-    // out over your right shoulder for drawing, eased in and out with the bars.
+    // out to the shot for drawing.
+    let which = if talk.choosing && !talk.leaving { Shot::Theirs } else { Shot::Yours };
     let target = super::focus(at, rig, &globals);
     let eye = tf.translation;
-    let ahead = Vec3::new(target.x - eye.x, 0.0, target.z - eye.z).normalize_or(Vec3::NEG_Z);
-    let right = ahead.cross(Vec3::Y);
-    let offset = (-ahead * SHOULDER_BACK + right * SHOULDER_SIDE + Vec3::Y * SHOULDER_UP) * bars.clamp(0.0, 1.0);
+    let (offset, look, frame) = shot(which, eye, target);
+    let offset = offset * bars.clamp(0.0, 1.0);
     view.shoulder = Some(crate::camera::Shoulder { offset, toward: target });
-    let d = target - (eye + offset);
-    let yaw = super::yaw_of(d) + FRAME_YAW;
+    let d = look - (eye + offset);
+    let yaw = super::yaw_of(d) + frame;
     let pitch = d.y.atan2(Vec2::new(d.x, d.z).length()).clamp(-1.2, 1.2);
-    let y = talk.cam[0].step_angle(yaw, 0.4, dt);
-    let p = talk.cam[1].step(pitch, 0.4, dt);
+    let cut = talk.shot.is_some_and(|s| s != which);
+    talk.shot = Some(which);
+    let (y, p) = if cut {
+        talk.cam = [Spring::new(yaw), Spring::new(pitch)];
+        (yaw, pitch)
+    } else {
+        (talk.cam[0].step_angle(yaw, 0.4, dt), talk.cam[1].step(pitch, 0.4, dt))
+    };
     // Keep the camera's own yaw continuous (no jump of 2π when we hand it back).
     fly.yaw += super::motion::wrap(y - fly.yaw);
     fly.pitch = p;
