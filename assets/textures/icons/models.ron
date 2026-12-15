@@ -1,0 +1,133 @@
+// Real 3D shapes for tools and weapons, built from their sprites in weapons.png
+// (`game::item_model`). The sprite still gives the outline and every colour; this file
+// only says how thick each part is, in sprite pixels (a sprite pixel is one unit; the
+// sprite's own width runs across, so `depth` is how far the model goes front to back).
+//
+//   depth:  thickness of every pixel no part covers (usually the handle).
+//   parts:  later parts win where they overlap. `at: (x, y, width, height)` in pixels
+//           inside the item's sprite (0, 0 = its top left corner).
+//     Box(n)                                   n pixels thick all over (sockets, hammer heads, pommels).
+//     Wedge(thick: a, thin: b, toward: Left)   a pixels thick on the far side, thinning to b at the
+//                                              `toward` side (Left, Right, Up, Down): axe blades, pick points.
+//     Ridge(thick: a, thin: b, across: X)      a pixels thick down the middle, b at both sides (X) or at
+//                                              top and bottom (Y): sword blades, spear heads.
+// Thicknesses are rounded to whole pixels, so the model stays blocky like the world.
+// Items not listed here are their sprite pushed out 1.5 pixels thick; shields have their own model.
+// Better qualities ("iron_sword@fine") use the plain item's model.
+{
+    // Pickaxes: a square handle, a socket round it, two points thinning to their tips.
+    "stone_pickaxe": (depth: 5, parts: [
+        (at: (0, 3, 17, 13), shape: Wedge(thick: 6, thin: 2, toward: Left)),
+        (at: (23, 3, 17, 13), shape: Wedge(thick: 6, thin: 2, toward: Right)),
+        (at: (15, 3, 10, 13), shape: Box(8)),
+        (at: (16, 55, 8, 5), shape: Box(6)),
+    ]),
+    "iron_pickaxe": (depth: 5, parts: [
+        (at: (0, 3, 17, 12), shape: Wedge(thick: 6, thin: 2, toward: Left)),
+        (at: (23, 3, 17, 12), shape: Wedge(thick: 6, thin: 2, toward: Right)),
+        (at: (14, 3, 12, 12), shape: Box(8)),
+        (at: (16, 55, 8, 5), shape: Box(6)),
+    ]),
+    "steel_pickaxe": (depth: 5, parts: [
+        (at: (0, 3, 17, 12), shape: Wedge(thick: 6, thin: 2, toward: Left)),
+        (at: (23, 3, 17, 12), shape: Wedge(thick: 6, thin: 2, toward: Right)),
+        (at: (14, 3, 12, 12), shape: Box(8)),
+        (at: (16, 55, 8, 5), shape: Box(6)),
+    ]),
+    "spirit_pickaxe": (depth: 5, parts: [
+        (at: (0, 3, 17, 12), shape: Wedge(thick: 6, thin: 2, toward: Left)),
+        (at: (23, 3, 17, 12), shape: Wedge(thick: 6, thin: 2, toward: Right)),
+        (at: (14, 3, 12, 12), shape: Box(8)),
+        (at: (16, 55, 8, 5), shape: Box(6)),
+    ]),
+
+    // Axes: a blade thick at the haft, sharp at the edge; a block of a socket.
+    "rough_axe": (depth: 4, parts: [
+        (at: (4, 0, 16, 15), shape: Wedge(thick: 7, thin: 2, toward: Right)),
+        (at: (6, 12, 9, 4), shape: Box(6)),
+    ]),
+    "stone_axe": (depth: 5, parts: [
+        (at: (7, 0, 13, 27), shape: Wedge(thick: 6, thin: 1, toward: Right)),
+        (at: (2, 2, 7, 16), shape: Box(7)),
+        (at: (2, 55, 8, 5), shape: Box(6)),
+    ]),
+    "iron_axe": (depth: 5, parts: [
+        (at: (8, 0, 12, 31), shape: Wedge(thick: 5, thin: 1, toward: Right)),
+        (at: (2, 2, 7, 16), shape: Box(7)),
+        (at: (2, 55, 8, 5), shape: Box(6)),
+    ]),
+    "steel_axe": (depth: 5, parts: [
+        (at: (8, 0, 12, 31), shape: Wedge(thick: 5, thin: 1, toward: Right)),
+        (at: (2, 2, 7, 16), shape: Box(7)),
+        (at: (2, 55, 8, 5), shape: Box(6)),
+    ]),
+    "spirit_axe": (depth: 5, parts: [
+        (at: (8, 0, 12, 31), shape: Wedge(thick: 5, thin: 1, toward: Right)),
+        (at: (2, 2, 7, 16), shape: Box(7)),
+        (at: (2, 55, 8, 5), shape: Box(6)),
+    ]),
+
+    // Shovels: a plate of a blade with a ridge down its back.
+    "stone_shovel": (depth: 4, parts: [
+        (at: (1, 0, 17, 22), shape: Ridge(thick: 4, thin: 2, across: X)),
+        (at: (4, 53, 10, 5), shape: Box(5)),
+    ]),
+    "iron_shovel": (depth: 4, parts: [
+        (at: (1, 0, 17, 25), shape: Ridge(thick: 4, thin: 2, across: X)),
+        (at: (4, 53, 10, 6), shape: Box(5)),
+    ]),
+
+    // Swords and daggers: a diamond blade, a crossguard, a grip and a pommel.
+    "iron_sword": (depth: 5, parts: [
+        (at: (6, 0, 9, 41), shape: Ridge(thick: 3, thin: 1, across: X)),
+        (at: (0, 41, 20, 7), shape: Box(5)),
+        (at: (6, 54, 8, 6), shape: Box(6)),
+    ]),
+    "steel_sword": (depth: 5, parts: [
+        (at: (6, 0, 9, 41), shape: Ridge(thick: 3, thin: 1, across: X)),
+        (at: (0, 41, 20, 7), shape: Box(5)),
+        (at: (6, 54, 8, 6), shape: Box(6)),
+    ]),
+    "spirit_sword": (depth: 5, parts: [
+        (at: (6, 0, 9, 41), shape: Ridge(thick: 3, thin: 1, across: X)),
+        (at: (0, 41, 20, 7), shape: Box(5)),
+        (at: (6, 54, 8, 6), shape: Box(6)),
+    ]),
+    "iron_dagger": (depth: 5, parts: [
+        (at: (6, 0, 9, 24), shape: Ridge(thick: 3, thin: 1, across: X)),
+        (at: (0, 24, 20, 5), shape: Box(5)),
+        (at: (6, 35, 8, 4), shape: Box(6)),
+    ]),
+    // A thin square blade and a basket of thin bars.
+    "rapier": (depth: 4, parts: [
+        (at: (8, 0, 4, 42), shape: Box(2)),
+        (at: (0, 42, 20, 12), shape: Box(3)),
+        (at: (7, 54, 6, 6), shape: Box(5)),
+    ]),
+    "flint_spear": (depth: 3, parts: [
+        (at: (3, 0, 13, 21), shape: Ridge(thick: 4, thin: 1, across: X)),
+        (at: (5, 20, 9, 4), shape: Box(5)),
+        (at: (11, 23, 8, 11), shape: Box(1)),
+        (at: (5, 76, 9, 4), shape: Box(5)),
+    ]),
+
+    // War hammers: a heavy square head.
+    "iron_hammer": (depth: 4, parts: [
+        (at: (0, 0, 20, 14), shape: Box(12)),
+        (at: (5, 55, 9, 4), shape: Box(6)),
+    ]),
+    "steel_hammer": (depth: 4, parts: [
+        (at: (0, 0, 20, 14), shape: Box(12)),
+        (at: (5, 55, 9, 4), shape: Box(6)),
+    ]),
+
+    // Guns: a round-ish barrel, a thicker body and stock.
+    "makeshift_pistol": (depth: 5, parts: [
+        (at: (17, 2, 22, 7), shape: Box(4)),
+        (at: (14, 9, 7, 6), shape: Box(2)),
+    ]),
+    "rifle": (depth: 6, parts: [
+        (at: (6, 0, 8, 52), shape: Box(3)),
+        (at: (12, 51, 7, 6), shape: Box(2)),
+    ]),
+}
