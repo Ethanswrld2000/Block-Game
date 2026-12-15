@@ -1,9 +1,10 @@
 //! The dial at the top of the screen. A round sky disc in the middle turns
 //! with the time of day (sun at noon, moon at midnight, stars at night), and
 //! the ring round it is a weather forecast for the next day: each weather
-//! gets its own colour, pattern and picture. The gold pointer at the top is
-//! now; what's coming sits clockwise from it and turns up towards the pointer.
-//! Drawn by a UI shader (`assets/shaders/weather_dial.wesl`).
+//! gets its own colour, pattern and picture. The dial hangs upside down, half
+//! off the top of the screen, so only its lower half shows: the gold pointer at
+//! the bottom is now; what's coming sits clockwise from it and turns down towards
+//! the pointer. Drawn by a UI shader (`assets/shaders/weather_dial.wesl`).
 //!
 //! Storm warning: a minute before severe weather (`severe`) the line under
 //! the dial says what's coming and counts down, the ring's rim pulses red, and
@@ -29,10 +30,12 @@ impl Plugin for WeatherDialPlugin {
 }
 
 /// Size of the dial in points.
-pub const DIAL: f32 = 112.0;
-/// Space the dial and its warning line take at the top of the screen; other
-/// things along the top (the waypoint strip) go below it.
-pub const DIAL_SPACE: f32 = 146.0;
+pub const DIAL: f32 = 136.0;
+/// Space the dial's visible half takes at the top of the screen; other things
+/// along the top (the waypoint strip) go below it.
+pub const DIAL_SPACE: f32 = DIAL / 2.0 + 6.0;
+/// The warning line sits this far under the dial, below the waypoint strip.
+const WARN_GAP: f32 = 34.0;
 /// Real seconds before severe weather that the warning shows.
 pub const WARN_SECONDS: f32 = 60.0;
 /// How far ahead the ring looks, in days (one full turn).
@@ -166,7 +169,8 @@ fn spawn(mut commands: Commands, mut mats: ResMut<Assets<DialMaterial>>) {
             Name::new("weather dial"),
             Node {
                 position_type: PositionType::Absolute,
-                top: Val::Px(6.0),
+                // Half the dial is above the screen's top edge.
+                top: Val::Px(-DIAL / 2.0),
                 left: Val::Px(0.0),
                 width: Val::Percent(100.0),
                 flex_direction: FlexDirection::Column,
@@ -181,7 +185,7 @@ fn spawn(mut commands: Commands, mut mats: ResMut<Assets<DialMaterial>>) {
                 Node { width: Val::Px(DIAL), height: Val::Px(DIAL), ..default() },
                 MaterialNode(mats.add(DialMaterial { params: DialParams::default() })),
             ));
-            c.spawn((WarnLine, theme::text("", sizes::SMALL, colors::BAD), Visibility::Hidden));
+            c.spawn((WarnLine, theme::text("", sizes::SMALL, colors::BAD), Node { margin: UiRect::top(Val::Px(WARN_GAP)), ..default() }, Visibility::Hidden));
         });
 }
 

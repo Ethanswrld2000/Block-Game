@@ -134,7 +134,7 @@ fn update_hotbar(
     if let Ok(mut l) = line.single_mut() {
         l.0 = match wielded.0 {
             Some(i) => items.get(i).title.clone(),
-            None => "Empty hand   (Tab: inventory)".into(),
+            None => "Empty hand".into(),
         };
     }
 }
