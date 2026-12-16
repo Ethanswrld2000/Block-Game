@@ -10,10 +10,14 @@
 //!   pockets, bag, left hand and weapon slot (clothes stay on).
 //! - NPCs: one button per kind in npcs.ron; it stands in front of you and
 //!   follows you (`npc::SpawnKind`).
+//! - Creatures: one button per kind in creatures.ron (animals, hunters,
+//!   spirits, critters) and foes.ron (dungeon foes and bosses), read from the
+//!   data, so new kinds show up by themselves. Click one and it appears a few
+//!   blocks ahead of you (`creatures::SpawnCreature`, `combat::SpawnFoe`).
 //! - World: jump to a season; Build house puts a plank cube (5 x 3 x 5 inside,
 //!   door facing you, torch inside: a proper home) a few blocks ahead.
 //!
-//! `BLOCKGAME_DEVMENU=1` (or `=urns|items|npcs`) opens it for screenshots.
+//! `BLOCKGAME_DEVMENU=1` (or `=urns|items|npcs|creatures|world`) opens it for screenshots.
 
 use bevy::input::mouse::MouseWheel;
 use bevy::prelude::*;
@@ -28,6 +32,9 @@ use crate::inventory::grid::Stack;
 use crate::inventory::{Inventory, Spill};
 use crate::item_art::ItemArt;
 use crate::items::{ItemId, ItemKind, Items};
+use crate::combat::{FoeBook, SpawnFoe};
+use crate::creatures::SpawnCreature;
+use crate::creatures::data::{Kinds, Temper};
 use crate::npc::{NpcBook, SpawnKind};
 use crate::survival::Toast;
 use crate::theme::{colors, sizes, text, Theme};
@@ -38,10 +45,14 @@ enum Tab {
     Urns,
     Items,
     Npcs,
+    Creatures,
     World,
 }
 
-const TABS: [(Tab, &str); 4] = [(Tab::Urns, "Urns"), (Tab::Items, "Items"), (Tab::Npcs, "NPCs"), (Tab::World, "World")];
+const TABS: [(Tab, &str); 5] = [(Tab::Urns, "Urns"), (Tab::Items, "Items"), (Tab::Npcs, "NPCs"), (Tab::Creatures, "Creatures"), (Tab::World, "World")];
+
+/// How far ahead of you the Creatures tab puts what you pick.
+const SPAWN_AHEAD: f32 = 5.0;
 
 /// Which items the Items tab shows.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
@@ -142,6 +153,8 @@ enum Press {
     Page(i32),
     Empty,
     Npc(usize),
+    Creature(usize),
+    Foe(usize),
     Season(usize),
     House,
 }
@@ -205,6 +218,7 @@ pub(super) fn dev_keys(
             dev.tab = match v.as_str() {
                 "items" => Tab::Items,
                 "npcs" => Tab::Npcs,
+                "creatures" => Tab::Creatures,
                 "world" => Tab::World,
                 _ => Tab::Urns,
             };
@@ -263,6 +277,7 @@ pub(super) fn dev_click(
     (mut done, mut spill, mut toast, mut npc): (MessageWriter<StepDone>, MessageWriter<Spill>, MessageWriter<Toast>, MessageWriter<SpawnKind>),
     (npcs, seasons, mut clock): (Res<NpcBook>, Res<Seasons>, ResMut<WorldClock>),
     (mut world, blocks): (ResMut<crate::world::World>, Res<crate::blocks::Blocks>),
+    (creatures, foes, mut spawn_creature, mut spawn_foe): (Option<Res<Kinds>>, Res<FoeBook>, MessageWriter<SpawnCreature>, MessageWriter<SpawnFoe>),
 ) {
     let scrolled: f32 = wheel.read().map(|w| w.y).sum();
     let Some(book) = book else { return };
@@ -371,6 +386,20 @@ pub(super) fn dev_click(
                 toast.write(Toast(format!("Dev: {} is in front of you", kind.name)));
             }
         }
+        Press::Creature(k) => {
+            let (at, yaw) = spot_ahead(&world, &blocks, player.pos, cam.forward().as_vec3());
+            spawn_creature.write(SpawnCreature { kind: k, at, yaw });
+            if let Some(kind) = creatures.as_ref().and_then(|c| c.list.get(k)) {
+                toast.write(Toast(format!("Dev: a {} is in front of you", kind.title)));
+            }
+        }
+        Press::Foe(k) => {
+            let (at, _) = spot_ahead(&world, &blocks, player.pos, cam.forward().as_vec3());
+            spawn_foe.write(SpawnFoe::new(k, at));
+            if let Some(kind) = foes.kinds.get(k) {
+                toast.write(Toast(format!("Dev: a {} is in front of you", kind.title)));
+            }
+        }
         Press::Season(k) => {
             clock.day = seasons.next_start(clock.day, k);
             dev.dirty = true;
@@ -466,6 +495,7 @@ pub(super) fn dev_build(
     (book, urns): (Option<Res<UrnBook>>, Res<Urns>),
     (items, art, npcs): (Res<Items>, Res<ItemArt>, Res<NpcBook>),
     (seasons, clock): (Res<Seasons>, Res<WorldClock>),
+    (creatures, foes): (Option<Res<Kinds>>, Res<FoeBook>),
     mut root: Query<&mut Visibility, With<DevRoot>>,
     panel: Query<(Entity, Option<&Children>), With<DevPanel>>,
 ) {
@@ -500,6 +530,7 @@ pub(super) fn dev_build(
             Tab::Urns => urns_tab(c, theme, &book, &urns),
             Tab::Items => items_tab(c, theme, dev, &items, &art),
             Tab::Npcs => npcs_tab(c, theme, &npcs),
+            Tab::Creatures => creatures_tab(c, theme, creatures.as_deref(), &foes),
             Tab::World => world_tab(c, theme, &seasons, &clock),
         }
     });
@@ -585,6 +616,41 @@ fn npcs_tab(c: &mut ChildSpawnerCommands, theme: &Theme, npcs: &NpcBook) {
             labelled(g, theme, button(Press::Npc(k), Look::Button, false), &label, 345.0);
         }
     });
+}
+
+/// The ground a few blocks ahead of `feet` along `forward`, and the yaw that
+/// faces back at you.
+fn spot_ahead(world: &crate::world::World, blocks: &crate::blocks::Blocks, feet: Vec3, forward: Vec3) -> (Vec3, f32) {
+    let fwd = Vec3::new(forward.x, 0.0, forward.z).normalize_or(Vec3::NEG_Z);
+    let at = feet + fwd * SPAWN_AHEAD;
+    let (x, z) = (at.x.floor() as i32, at.z.floor() as i32);
+    let y = crate::creatures::ground_near(world, blocks, x, z, at.y as i32 + 6, at.y as i32 - 8, false).map_or(at.y, |y| y as f32);
+    (Vec3::new(x as f32 + 0.5, y, z as f32 + 0.5), crate::npc::yaw_of(-fwd))
+}
+
+/// One labelled group of spawn buttons in the Creatures tab.
+fn spawn_group(c: &mut ChildSpawnerCommands, theme: &Theme, heading: &str, buttons: Vec<(Press, String)>) {
+    if buttons.is_empty() {
+        return;
+    }
+    c.spawn((theme.bold(sizes::BODY), Text::new(heading), TextColor(colors::HEADING)));
+    c.spawn(Node { display: Display::Grid, grid_template_columns: RepeatedGridTrack::px(5, 205.0), column_gap: Val::Px(4.0), row_gap: Val::Px(4.0), ..default() }).with_children(|g| {
+        for (press, label) in buttons {
+            labelled(g, theme, button(press, Look::Button, false), &label, 205.0);
+        }
+    });
+}
+
+fn creatures_tab(c: &mut ChildSpawnerCommands, theme: &Theme, creatures: Option<&Kinds>, foes: &FoeBook) {
+    c.spawn(text("Click one to put it a few blocks in front of you.", sizes::SMALL, colors::MUTED));
+    let list = creatures.map_or(&[][..], |k| &k.list[..]);
+    let of = |want: &dyn Fn(Temper) -> bool| list.iter().enumerate().filter(|(_, k)| want(k.temper)).map(|(i, k)| (Press::Creature(i), k.title.clone())).collect::<Vec<_>>();
+    spawn_group(c, theme, "Animals", of(&|t| matches!(t, Temper::Skittish | Temper::Neutral)));
+    spawn_group(c, theme, "Hunters and spirits", of(&|t| matches!(t, Temper::Hostile | Temper::Spirit)));
+    spawn_group(c, theme, "Critters", of(&|t| t == Temper::Critter));
+    let (bosses, rest): (Vec<_>, Vec<_>) = foes.kinds.iter().enumerate().partition(|(_, k)| k.boss.is_some());
+    spawn_group(c, theme, "Foes", rest.into_iter().map(|(i, k)| (Press::Foe(i), k.title.clone())).collect());
+    spawn_group(c, theme, "Bosses", bosses.into_iter().map(|(i, k)| (Press::Foe(i), k.title.clone())).collect());
 }
 
 fn world_tab(c: &mut ChildSpawnerCommands, theme: &Theme, seasons: &Seasons, clock: &WorldClock) {

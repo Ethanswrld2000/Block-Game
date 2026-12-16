@@ -46,13 +46,14 @@ impl Plugin for CreaturesPlugin {
     fn build(&self, app: &mut App) {
         app.insert_resource(Dice(Rng(0x5EED_C0FF_EE15_u64)))
             .init_resource::<Barrows>()
+            .add_message::<SpawnCreature>()
             .add_systems(crate::menu::GamePostStartup, (setup, saved::load).chain())
             .add_systems(crate::menu::GameUpdate, saved::save_now_and_then)
             .add_systems(Last, saved::save_on_exit.run_if(crate::menu::in_game))
             .add_systems(crate::menu::GameUpdate, aim.before(InteractSet).after(crate::player::PlayerSet))
             .add_systems(
                 crate::menu::GameUpdate,
-                (take_strikes, spawn_around, spawn_wights, think, spirits, walk, animate, tint, despawn_far)
+                (take_strikes, spawn_asked, spawn_around, spawn_wights, think, spirits, walk, animate, tint, despawn_far)
                     .chain()
                     .in_set(CreatureSet)
                     .after(InteractSet),
@@ -298,6 +299,34 @@ fn skinned_box(b: &skin::CreatureBox, layout: &skin::Layout, part: usize) -> Mes
         .with_inserted_attribute(Mesh::ATTRIBUTE_NORMAL, nor)
         .with_inserted_attribute(Mesh::ATTRIBUTE_UV_0, uv)
         .with_inserted_indices(Indices::U32(idx))
+}
+
+/// Asks for one creature of a kind (creatures.ron index) at `at` (feet),
+/// facing `yaw`. Critters come with their critter state, so they fly, hop or
+/// drift as usual. Used by the dev menu.
+#[derive(Message, Debug, Clone, Copy)]
+pub struct SpawnCreature {
+    pub kind: usize,
+    pub at: Vec3,
+    pub yaw: f32,
+}
+
+fn spawn_asked(mut commands: Commands, mut asked: MessageReader<SpawnCreature>, (kinds, assets): (Option<Res<Kinds>>, Option<Res<CreatureAssets>>), mut dice: ResMut<Dice>) {
+    let (Some(kinds), Some(assets)) = (kinds, assets) else { return };
+    for m in asked.read() {
+        if m.kind >= kinds.list.len() {
+            continue;
+        }
+        let k = kinds.get(m.kind);
+        let lift = if k.temper == Temper::Spirit { 0.6 } else { 0.0 };
+        let Some(spec) = &k.critter else {
+            spawn_creature(&mut commands, &kinds, &assets, m.kind, m.at + Vec3::Y * lift, m.yaw);
+            continue;
+        };
+        let (pos, critter) = critters::critter_at(spec, m.at, &mut dice.0);
+        let e = spawn_creature(&mut commands, &kinds, &assets, m.kind, pos, m.yaw);
+        commands.entity(e).insert(critter);
+    }
 }
 
 /// Spawn a creature standing at `pos` (feet), facing `yaw`.
