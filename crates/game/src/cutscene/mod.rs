@@ -71,6 +71,9 @@ const NEARBY: f32 = 12.0;
 const GIVE_REACH: f32 = 4.0;
 /// Seconds to wait for actors to walk in before placing them.
 const GATHER_MAX: f32 = 8.0;
+/// A `Walk` actor that gets no nearer its mark for this long (a ledge or water too
+/// deep in the way) is put on it, so the cutscene never waits forever.
+const WALK_STUCK: f32 = 2.0;
 /// A line stays up this long after it's said.
 const LINE_HOLD: f32 = 1.2;
 /// Hold Esc this long to skip.
@@ -165,6 +168,8 @@ struct Scene {
     /// The fade: from, to, seconds in, seconds.
     fade: (f32, f32, f32, f32),
     walker: Option<String>,
+    /// The walker's nearest yet to its mark, and seconds since it last got nearer.
+    walk_best: (f32, f32),
     encounter: Option<String>,
     cleared: bool,
     esc: f32,
@@ -239,6 +244,7 @@ impl Scene {
             cam_move: None,
             fade: (0.0, 0.0, 0.0, 0.0),
             walker: None,
+            walk_best: (f32::INFINITY, 0.0),
             encounter: None,
             cleared: false,
             esc: 0.0,
@@ -655,6 +661,23 @@ fn direct(
             scene.cleared = true;
         }
     }
+    // A walker stuck short of its mark is put on it.
+    if let Some(e) = scene.walker.as_ref().and_then(|a| scene.actors.get(a))
+        && let Ok((_, mut tf, mut npc)) = npcs.get_mut(*e)
+        && let Some(c) = npc.cue
+    {
+        let d = Vec2::new(c.x - tf.translation.x, c.z - tf.translation.z).length();
+        if d < scene.walk_best.0 - 0.25 {
+            scene.walk_best = (d, 0.0);
+        } else {
+            scene.walk_best.1 += dt;
+        }
+        if scene.walk_best.1 > WALK_STUCK && d > CUE_NEAR {
+            tf.translation = c;
+            npc.vel = Vec3::ZERO;
+            scene.walk_best = (0.0, 0.0);
+        }
+    }
     let arrived = scene.walker.as_ref().and_then(|a| scene.actors.get(a)).and_then(|e| npcs.get(*e).ok()).is_none_or(|(_, tf, npc)| {
         npc.cue.is_none_or(|c| Vec2::new(c.x - tf.translation.x, c.z - tf.translation.z).length() <= CUE_NEAR * 1.6)
     });
@@ -794,6 +817,7 @@ fn direct(
                     npc.face = None;
                 }
                 scene.walker = Some(actor.clone());
+                scene.walk_best = (f32::INFINITY, 0.0);
             }
             Step::Stand(mark, target) => {
                 scene.shot = None;
