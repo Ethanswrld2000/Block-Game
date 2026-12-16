@@ -652,11 +652,11 @@ mod tests {
         let [handle, material] = TOOL_BENCH_SLOTS;
         let mut b = Board::default();
         b.put(handle, Stack::new(id("stick"), 1));
-        b.put(material, Stack::new(id("flint"), 2));
-        assert!(data.matching("tool_bench", &b).is_none(), "the spear needs the improved tool bench");
-        assert!(!data.for_station("tool_bench").any(|r| r.makes.item == id("flint_spear")));
+        b.put(material, Stack::new(id("cobblestone"), 2));
+        assert!(data.matching("tool_bench", &b).is_none_or(|r| r.makes.item != id("stone_axe")), "the stone axe needs the improved tool bench");
+        assert!(!data.for_station("tool_bench").any(|r| r.makes.item == id("stone_axe")));
         data.learned.insert("improved_tool_bench".into());
-        assert_eq!(data.matching("tool_bench", &b).unwrap().makes.item, id("flint_spear"));
+        assert_eq!(data.matching("tool_bench", &b).unwrap().makes.item, id("stone_axe"));
     }
 
     #[test]
