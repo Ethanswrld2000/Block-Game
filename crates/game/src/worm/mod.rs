@@ -91,6 +91,8 @@ struct Look {
     mat: Handle<StandardMaterial>,
     base: Color,
     flash: f32,
+    /// How the segment is turned; eased towards the body's line each frame.
+    rot: Option<Quat>,
 }
 
 /// The segment is dressed as a head (fangs and maw).
@@ -121,8 +123,10 @@ fn setup(mut commands: Commands, book: Res<WormBook>, mut meshes: ResMut<Assets<
 #[derive(Resource)]
 struct Posed;
 
-/// `BLOCKGAME_WORM=8` (screenshots): once the ground is in, a worm arches out
-/// of the ground that many blocks ahead, side on to you, and holds still.
+/// `BLOCKGAME_WORM=20[:0.6]` (screenshots): once the ground is in, a worm
+/// starts buried off to the side of a spot that many blocks ahead of the
+/// camera and hunts it with the real rules (run ahead of time, up to 40 s)
+/// until it is that many seconds into a leap at it (default 0.6), then holds still.
 #[allow(clippy::too_many_arguments)]
 fn pose(
     mut commands: Commands,
@@ -132,15 +136,19 @@ fn pose(
     world: Res<World>,
     blocks: Res<Blocks>,
     cam: Single<&Transform, With<FlyCamera>>,
+    mut dice: ResMut<WormDice>,
     mut materials: ResMut<Assets<StandardMaterial>>,
 ) {
     if *done {
         return;
     }
-    let Some(ahead) = std::env::var("BLOCKGAME_WORM").ok().and_then(|a| a.parse::<f32>().ok()) else {
+    let Some(arg) = std::env::var("BLOCKGAME_WORM").ok() else {
         *done = true;
         return;
     };
+    let mut parts = arg.split(':');
+    let ahead = parts.next().and_then(|a| a.parse::<f32>().ok()).unwrap_or(20.0);
+    let into = parts.next().and_then(|a| a.parse::<f32>().ok()).unwrap_or(0.6);
     let Some(kit) = kit else { return };
     let fwd = flat(cam.forward().as_vec3()).normalize_or(Vec3::NEG_Z);
     let side = Vec3::new(-fwd.z, 0.0, fwd.x);
@@ -149,31 +157,23 @@ fn pose(
     let Some(top) = crate::creatures::ground_near(&world, &blocks, x, z, at.y as i32 + 12, at.y as i32 - 24, false) else { return };
     *done = true;
     let k = &book.kind;
-    // An arch in the plane across your view: the head comes down on one
-    // side, the body goes up over the top and down into the ground.
-    let reach: f32 = k.segments.max(1) as f32 * k.size * (1.0 + k.taper) / 2.0 * k.spacing;
-    let radius = reach * 0.85 / std::f32::consts::PI;
-    let centre = Vec3::new(x as f32 + 0.5, top as f32 - 0.5, z as f32 + 0.5);
-    let point = |a: f32| centre + side * (radius * a.cos()) + Vec3::Y * (radius * a.sin());
-    let mut body = rules::Worm::new(k, centre, Vec3::NEG_Y, |_| Entity::PLACEHOLDER);
-    let mut a = 0.35_f32;
-    for i in 0..body.segs.len() {
-        if i > 0 {
-            let g = rules::gap(k, body.segs[i - 1].size, body.segs[i].size);
-            a += g / radius;
-        }
-        // Past the far foot it goes straight down.
-        body.segs[i].pos = if a <= std::f32::consts::PI { point(a) } else { point(std::f32::consts::PI) - Vec3::Y * radius * (a - std::f32::consts::PI) };
+    let solid = |p: Vec3| world.block(BlockPos::from_world(p.to_array())).is_none_or(|id| blocks.registry.get(id).solid);
+    let target = Vec3::new(x as f32 + 0.5, top as f32, z as f32 + 0.5);
+    let start = target + side * k.sense * 0.8 - Vec3::Y * k.size * 3.0;
+    let mut body = rules::Worm::new(k, start, side, |_| Entity::PLACEHOLDER);
+    let dice = &mut dice.0;
+    let mut roll = || dice.unit();
+    let mut steps = 0;
+    while steps < 60 * 40 && !(body.mode == Mode::Leap && body.timer >= into) {
+        body.step(k, 1.0 / 60.0, Some(target), solid, &mut roll);
+        steps += 1;
     }
-    let tangent = (body.segs[0].pos - body.segs[1].pos).normalize_or(Vec3::NEG_Y);
-    body.vel = tangent * k.leap_speed;
-    body.mode = Mode::Leap;
+    info!("worm posed at {:?} ({:?}, {:.1} s into it, after {:.1} s)", body.head(), body.mode, body.timer, steps as f32 / 60.0);
     let worm = commands.spawn_empty().id();
     for (i, s) in body.segs.iter_mut().enumerate() {
         let base = rgb(if i == 0 { k.head_color } else { k.body_color });
         s.part = spawn_segment(&mut commands, &kit, &mut materials, worm, s.pos, s.size, base, i == 0);
     }
-    info!("worm posed at {:?}", centre);
     commands.entity(worm).insert((WormBody(body), Name::new(k.name.clone())));
     commands.insert_resource(Posed);
 }
@@ -210,7 +210,7 @@ fn spawn(mut commands: Commands, mut msgs: MessageReader<SpawnWorm>, book: Res<W
 fn spawn_segment(commands: &mut Commands, kit: &Kit, materials: &mut Assets<StandardMaterial>, worm: Entity, at: Vec3, size: f32, base: Color, head: bool) -> Entity {
     let mat = materials.add(StandardMaterial { base_color: base, perceptual_roughness: 0.85, ..default() });
     let e = commands
-        .spawn((Segment { worm }, Look { mat: mat.clone(), base, flash: 0.0 }, Transform::from_translation(at), Visibility::default()))
+        .spawn((Segment { worm }, Look { mat: mat.clone(), base, flash: 0.0, rot: None }, Transform::from_translation(at), Visibility::default()))
         .with_children(|c| {
             c.spawn((Mesh3d(kit.cube.clone()), MeshMaterial3d(mat), Transform::from_scale(Vec3::new(size, size, size * kit.length))));
             // A darker band round the middle of each segment.
@@ -378,7 +378,7 @@ fn dress(commands: &mut Commands, kit: &Kit, heads: &Query<(), With<Head>>, mate
 impl rules::Worm<Entity> {
     /// Everything but the segments (a stand-in while the worm is split).
     fn clone_state(&self) -> Self {
-        Self { segs: Vec::new(), vel: self.vel, mode: self.mode, home: self.home, goal: self.goal, timer: self.timer, cooldown: self.cooldown, hit_cd: self.hit_cd, buried: self.buried }
+        Self { segs: Vec::new(), vel: self.vel, mode: self.mode, home: self.home, goal: self.goal, timer: self.timer, cooldown: self.cooldown, hit_cd: self.hit_cd, buried: self.buried, age: self.age }
     }
 }
 
@@ -404,7 +404,8 @@ fn crawl(
     let k = &book.kind;
     let solid = |p: Vec3| {
         let b = BlockPos::from_world(p.to_array());
-        world.block(b).is_some_and(|id| blocks.registry.get(id).solid)
+        // Ground not loaded yet counts as solid, so it never drops through.
+        world.block(b).is_none_or(|id| blocks.registry.get(id).solid)
     };
     // Like the creatures, it leaves a flying player be.
     let target = (*mode != MoveMode::Fly).then_some(player.pos);
@@ -461,17 +462,27 @@ fn bite(book: Res<WormBook>, player: Res<Player>, mode: Res<MoveMode>, mut worms
     }
 }
 
-/// Place each segment, facing the one ahead (the head faces where it goes),
-/// and fade hurt flashes.
-fn draw(time: Res<Time>, worms: Query<&WormBody>, mut tfs: Query<(&mut Transform, &mut Look)>, mut materials: ResMut<Assets<StandardMaterial>>) {
+/// Place each segment along the body's line (each shares the bend with its
+/// neighbours), turning it smoothly: the turn is carried over from last frame
+/// without rolling (so segments never flip round when the body goes vertical)
+/// and eased in at `turn_ease`. Also fades hurt flashes.
+fn draw(time: Res<Time>, book: Res<WormBook>, worms: Query<&WormBody>, mut tfs: Query<(&mut Transform, &mut Look)>, mut materials: ResMut<Assets<StandardMaterial>>) {
     let dt = time.delta_secs();
+    let ease = 1.0 - (-book.kind.turn_ease * dt).exp();
     for w in &worms {
-        let segs = &w.0.segs;
-        for (i, s) in segs.iter().enumerate() {
+        for (i, s) in w.0.segs.iter().enumerate() {
             let Ok((mut tf, mut look)) = tfs.get_mut(s.part) else { continue };
-            let dir = if i == 0 { w.0.facing() } else { (segs[i - 1].pos - s.pos).normalize_or(Vec3::Z) };
-            let up = if dir.y.abs() > 0.98 { Vec3::X } else { Vec3::Y };
-            *tf = Transform::from_translation(s.pos).looking_to(dir, up);
+            let dir = w.0.tangent(i);
+            let rot = match look.rot {
+                Some(rot) => {
+                    let now = rot * Vec3::NEG_Z;
+                    let to = Quat::from_rotation_arc(now, dir) * rot;
+                    rot.slerp(to, ease).normalize()
+                }
+                None => Transform::IDENTITY.looking_to(dir, if dir.y.abs() > 0.98 { Vec3::X } else { Vec3::Y }).rotation,
+            };
+            look.rot = Some(rot);
+            *tf = Transform::from_translation(s.pos).with_rotation(rot);
             if look.flash > 0.0 {
                 look.flash = (look.flash - dt).max(0.0);
                 let f = look.flash / HURT_FLASH;
