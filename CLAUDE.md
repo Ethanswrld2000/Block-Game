@@ -155,6 +155,15 @@ This is not a Minecraft clone: original names, art, creatures and systems only.
   panned (`PlaySound::ambient_at`, camera has a `SpatialListener`) and follow the ambience volume.
   Critter sounds: `python3 tools/gen_placeholder_sounds.py --only bird_ frog_ ...`. Spirits are off
   for now (spawn weight 0 in creatures.ron).
+- Deer and critter pass: the fen stag (`Temper::Skittish`) is a shy grazer: `brain::shy_step` (pure) moods Graze (head
+  down) / Amble (to a spot near its herd) / Alert (head up, turned to you; body turns if you're far round) / Flee (bounds
+  away, `BOUND` hop on every landing, front and back leg pairs together, nose pitches with the bound; `flee_dir` picks the
+  most open way in a fan). Notices you at 20 blocks (9 crouching), bolts at 10 (4), or as soon as you sprint near or a herd
+  mate within 16 runs; spawns in herds of 2-4. Model boxes can have `tilt: (x, y, z)` degrees; `leg_<end>_<side>_*` boxes
+  swing with their leg; Skittish heads (neck, head, snout, nose, ear*, eye*, antler*) pivot at the neck's root
+  (`Creature.graze`, `look`). Dusk crickets are about 0.17 long now (head, thorax, wing case, long antennae, folded hind
+  legs, cerci). Creatures and critters in water make wake rings like you (`wakes::Stirrer`, ring size from width,
+  within 48 blocks); `wakes::WAKES` is 32 (array of 64 in voxel.wesl).
 - Phase 11 (atmosphere, wind and critters everywhere): in progress. Critters spawn in every biome for now
   (`biomes: []`) and only leave below freezing (`min_temp: 0.0`); frogs and darters still need water nearby.
   Leaving ones only fade beyond 16 blocks (`critters::FADE_AWAY`), never in front of you. Dusk crickets
