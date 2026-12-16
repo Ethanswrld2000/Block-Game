@@ -52,7 +52,6 @@ impl Plugin for SurvivalPlugin {
             .init_resource::<Camp>()
             .init_resource::<RespawnAt>()
             .init_resource::<shiver::Shiver>()
-            .add_message::<Toast>()
             .add_message::<Ate>()
             .add_systems(crate::menu::GamePostStartup, (remember_spawn, load_player).chain().after(crate::world::setup_generator))
             .add_systems(
@@ -70,10 +69,6 @@ impl Plugin for SurvivalPlugin {
 
 #[derive(SystemSet, Debug, Clone, PartialEq, Eq, Hash)]
 pub struct SurvivalSet;
-
-/// A short message in the middle of the screen.
-#[derive(Message, Debug, Clone)]
-pub struct Toast(pub String);
 
 #[derive(Resource, Debug, Default)]
 pub struct Survival {
@@ -148,7 +143,7 @@ pub fn entry_layer(cause: DamageCause) -> Layer {
     }
 }
 
-fn take_hits(mut hits: MessageReader<Damage>, inv: Res<Inventory>, items: Res<Items>, mut s: ResMut<Survival>, mut toast: MessageWriter<Toast>, boons: Res<crate::delve::boons::Boons>) {
+fn take_hits(mut hits: MessageReader<Damage>, inv: Res<Inventory>, items: Res<Items>, mut s: ResMut<Survival>, mut toast: MessageWriter<crate::notice::Notice>, boons: Res<crate::delve::boons::Boons>) {
     for d in hits.read() {
         let h = &mut s.vitals.health;
         let was_mortal = h.mortal();
@@ -164,7 +159,7 @@ fn take_hits(mut hits: MessageReader<Damage>, inv: Res<Inventory>, items: Res<It
             && Some(m) != was_mortal
             && !h.is_dead()
         {
-            toast.write(Toast(format!("{} is failing: treat it before anything else heals", m.name())));
+            toast.write(crate::notice::Notice::info(format!("{} is failing: treat it before anything else heals", m.name())));
         }
     }
 }
@@ -186,7 +181,7 @@ fn eat(
     mut inv: ResMut<Inventory>,
     mut anim: ResMut<HandAnim>,
     mut s: ResMut<Survival>,
-    mut toast: MessageWriter<Toast>,
+    mut toast: MessageWriter<crate::notice::Notice>,
     mut ate: MessageWriter<Ate>,
 ) {
     // The left hand eats when the right hand's item has no right-click use.
@@ -216,7 +211,7 @@ fn eat(
         }
         s.vitals.eat(t, satiety);
         let verb = if tier == 0 { "Drank" } else { "Ate" };
-        toast.write(Toast(format!("{verb} {} ({})", items.get(id).title, t.title)));
+        toast.write(crate::notice::Notice::info(format!("{verb} {} ({})", items.get(id).title, t.title)));
         ate.write(Ate(id));
     }
 }
@@ -290,7 +285,7 @@ fn tick_body(
     (perks, spells): (Res<crate::progress::skills::Perks>, Res<crate::progress::Spells>),
     (rules, mut forced): (Res<Exposure>, Local<Option<Forced>>),
     mut s: ResMut<Survival>,
-    mut toast: MessageWriter<Toast>,
+    mut toast: MessageWriter<crate::notice::Notice>,
 ) {
     let forced = *forced.get_or_insert_with(Forced::from_env);
     let holding_torch = crate::interact::holding_torch(&items, &wielded, &off);
@@ -347,7 +342,7 @@ fn tick_body(
             if let Some((level, name)) = now
                 && was.is_none_or(|w| w.0 < level)
             {
-                toast.write(Toast(warning_text(&name)));
+                toast.write(crate::notice::Notice::info(warning_text(&name)));
             }
         }
     }
@@ -399,7 +394,7 @@ fn die_and_respawn(
     mut s: ResMut<Survival>,
     mut player: ResMut<Player>,
     mut cam: Query<&mut Transform, With<FlyCamera>>,
-    mut toast: MessageWriter<Toast>,
+    mut toast: MessageWriter<crate::notice::Notice>,
 ) {
     if !s.vitals.health.is_dead() {
         s.dead_for = None;
@@ -419,7 +414,7 @@ fn die_and_respawn(
     for mut tf in &mut cam {
         tf.translation = to + Vec3::Y * crate::player::EYE;
     }
-    toast.write(Toast(if override_at.is_some() { "You wake outside the Rotting Gate".into() } else if camp.bedroll.is_some() { "You wake at your camp".into() } else { "You wake at the edge of the swamp".into() }));
+    toast.write(crate::notice::Notice::info(if override_at.is_some() { "You wake outside the Rotting Gate" } else if camp.bedroll.is_some() { "You wake at your camp" } else { "You wake at the edge of the swamp" }));
 }
 
 /// The Warmth spell takes the edge off the cold (but never makes you hot).

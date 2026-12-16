@@ -21,6 +21,7 @@ mod swing_trail;
 mod lod;
 mod map;
 mod menu;
+mod notice;
 mod npc;
 mod pickups;
 mod places;
@@ -129,7 +130,7 @@ fn main() {
         ))
         .add_plugins((creatures::CreaturesPlugin, places::PlacesPlugin, progress::ProgressPlugin, station::StationPlugin, airship::AirshipPlugin, settings::SettingsPlugin, sound::SoundPlugin, bench::BenchPlugin, npc::NpcPlugin, avatar::AvatarPlugin, combat::CombatPlugin, dungeon::DungeonPlugin))
         .add_plugins((astral::AstralPlugin, worm::WormPlugin))
-        .add_plugins((delve::DelvePlugin, cast::CastPlugin, lines::LinesPlugin, encounter::EncounterPlugin, cutscene::CutscenePlugin, story::StoryPlugin, map::MapPlugin, farming::FarmingPlugin, book::BookPlugin, journey::JourneyPlugin, guide::GuidePlugin, shrine::ShrinePlugin, pickups::PickupsPlugin, waystone::WaystonePlugin))
+        .add_plugins((delve::DelvePlugin, cast::CastPlugin, lines::LinesPlugin, encounter::EncounterPlugin, cutscene::CutscenePlugin, story::StoryPlugin, map::MapPlugin, farming::FarmingPlugin, book::BookPlugin, journey::JourneyPlugin, guide::GuidePlugin, shrine::ShrinePlugin, pickups::PickupsPlugin, waystone::WaystonePlugin, notice::NoticePlugin))
         .run();
     menu::relaunch_to_title();
 }

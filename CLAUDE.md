@@ -91,7 +91,7 @@ This is not a Minecraft clone: original names, art, creatures and systems only.
   Hostile/Spirit/Critter, box models, attacks with a `DamageCause`, spawn rules, drops; `brain` has
   the pure rules; ring spawner with caps; barrow wights once a day per barrow; spirits ignore walls,
   keep `brain::TORCH_FEAR` from placed or held torches, fade at dawn), combat via
-  `interact::{Aimed, Strike}` (items have `damage`), `game::places` (title cards for
+  `interact::{Aimed, Strike}` (items have `damage`), `game::places` (place notices for
   villages, barrows and regions), chest loot (`assets/data/loot.ron`, rolled on first open;
   placed chests start empty via `interact::Placed`), season weather (`cold_snap`, `gale` with
   wind push in `player`, `DamageCause::Chill` -> Fatigue). Creatures ignore a flying player.
@@ -360,7 +360,7 @@ This is not a Minecraft clone: original names, art, creatures and systems only.
   root-choked hall 3, collapsed mine 4), 5 the vault in the castle court (frozen vault, 4). `Dungeon` has `id`, `name`,
   `theme`, `floors`, `chain`, `look` (Gatehouse/Arch/Vault), `door` (`inside(p)`), `outside`, `bounds` (the old gate's box);
   `WorldGen::{dungeons_in, dungeon(id), chain_dungeon(n), rotting_gate()}`. Spirit ward: `WorldGen::warded` covers
-  barrows, villages and the whole pocket; `interact` won't break, place or pick there (toast "Dungeons Are
+  barrows, villages and the whole pocket; `interact` won't break, place or pick there (notice "Dungeons Are
   Protected From Mining"), except `cracked_stone` and `cracked_floor`. Themes and the chain in `assets/data/dungeons.ron` (walls, floor, pillar, growth, pools, foes,
   `warden` = every floor's boss but the last, `boss` = the last's, hazard weights, puzzle kinds; every wall/floor/pillar/
   growth block must be solid and opaque, checked on load: no leaves or ice, which let the sky and wind in); room templates in
@@ -381,7 +381,7 @@ This is not a Minecraft clone: original names, art, creatures and systems only.
   5.6 s cinematic; a spirit that falls wakes at the stones with its body's health back;
   walking 14+ blocks from the stones ends the form). Nobody walks into a dungeon: `delve::warp` follows the vision's cast: the view stretches and rolls, light streaks rush out, a blue-white glare covers the screen, the run's
   floor is built, then cutscene `D_enter` (cutscenes.ron) drops you from near the start room's ceiling and looks round it
-  (start rooms are big now: rooms.ron `start` half 10-12, height 10-12); the title card shows after. `game::delve`: the warp starts a run
+  (start rooms are big now: rooms.ron `start` half 10-12, height 10-12); the place notice shows after. `game::delve`: the warp starts a run
   (`delve::rules`: `Delve { runs, dungeons: id -> Remembered { cleared, done }, urns }` saved to `delve.ron`; a run starts
   on the first floor whose boss is still up; cleared dungeons start at floor 1 and their last boss and prize never return).
   `Below` holds the run, the floor and `edits` (block changes on the floor, put back whenever a pocket chunk is built
@@ -474,7 +474,7 @@ This is not a Minecraft clone: original names, art, creatures and systems only.
   slashes 0.35, heavy moves 0.7, `interact::LUNGE_TIME`). Camera: `Swing::nudge` turns the view a little the way the blade
   goes when a cut lands (`feel::Kick.yaw`), impacts from `feel::SHAKE_FROM` shake it briefly (`Kick.jolt`).
 - Dungeon foes in foes.ron: `sporecaster` (ranged: `ranged: Some((speed, color))` shoots bolts a raised guard blocks),
-  `rot_brute` (slow, heavy), `mire_skitter` (fast). Place name banners are off (`places::PLACE_CARDS`).
+  `rot_brute` (slow, heavy), `mire_skitter` (fast).
 - Boss urns and the cast (Legacy prompts 8-9): story dungeons' last bosses drop the urns (see Dungeons); the ancestral
   urn no longer gives those four. Foes below roll loot.ron `rotting`, bosses `rotting_warden` (`Loot::roll`): dungeon-only `mold_bloom`
   (tier 2 urn steps need 3), `deepstone_shard` and `warden_sigil` (tier 3 steps need 4 + 1). The cast in npcs.ron and
@@ -856,6 +856,13 @@ This is not a Minecraft clone: original names, art, creatures and systems only.
   (`Worm::split`): every run of living segments at least `min_segments` long is a worm, its front segment a new head.
   Head bites, body bruises (`hit_every`). Not saved; ignores a flying player. `SpawnWorm { at }` or Ctrl+Shift+U spawns one.
   Screenshots: `BLOCKGAME_WORM=10` arches a still worm out of the ground that many blocks ahead of the camera, side on.
+- Notices: `game::notice` is the one way to tell the player something on screen (the old `survival::Toast` and the
+  big place title cards are gone). Write a `notice::Notice` message: `Notice::info(..)`, `good`, `warn`, `xp(why, xp)`,
+  `place(name, about)`, plus `.detail(..)` (smaller words after), `.keyed(..)` (replaces the showing one with that key,
+  e.g. eating's count), `.hold(secs)`. Slim `panel_light` pills under the compass (top 27%), a tone-coloured bar on
+  the left and an icon for XP/level/place, newest at the bottom, at most `MOST` (4); the same words again just
+  refresh. Rules in `notice::Board` (pure). Uses real time, so talks don't freeze them. Screenshot runs hold them;
+  `BLOCKGAME_NOTICE=1` shows one of each kind.
 - Next: see `docs/GAMEPLAY_LOOP.md`.
 
 ## Testing without a screen

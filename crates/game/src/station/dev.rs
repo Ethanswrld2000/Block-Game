@@ -36,8 +36,9 @@ use crate::combat::{FoeBook, SpawnFoe};
 use crate::creatures::SpawnCreature;
 use crate::creatures::data::{Kinds, Temper};
 use crate::npc::{NpcBook, SpawnKind};
-use crate::survival::Toast;
+use crate::notice::Notice;
 use crate::theme::{colors, sizes, text, Theme};
+use crate::worm::SpawnWorm;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 enum Tab {
@@ -53,6 +54,9 @@ const TABS: [(Tab, &str); 5] = [(Tab::Urns, "Urns"), (Tab::Items, "Items"), (Tab
 
 /// How far ahead of you the Creatures tab puts what you pick.
 const SPAWN_AHEAD: f32 = 5.0;
+
+/// The giant worm starts further off.
+const WORM_AHEAD: f32 = 12.0;
 
 /// Which items the Items tab shows.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
@@ -155,6 +159,7 @@ enum Press {
     Npc(usize),
     Creature(usize),
     Foe(usize),
+    Worm,
     Season(usize),
     House,
 }
@@ -274,10 +279,10 @@ pub(super) fn dev_click(
     (book, items, mut dev): (Option<Res<UrnBook>>, Res<Items>, ResMut<DevMenu>),
     (player, cam): (Res<crate::player::Player>, Single<&Transform, With<FlyCamera>>),
     (mut inv, mut urns): (ResMut<Inventory>, ResMut<Urns>),
-    (mut done, mut spill, mut toast, mut npc): (MessageWriter<StepDone>, MessageWriter<Spill>, MessageWriter<Toast>, MessageWriter<SpawnKind>),
+    (mut done, mut spill, mut toast, mut npc): (MessageWriter<StepDone>, MessageWriter<Spill>, MessageWriter<Notice>, MessageWriter<SpawnKind>),
     (npcs, seasons, mut clock): (Res<NpcBook>, Res<Seasons>, ResMut<WorldClock>),
     (mut world, blocks): (ResMut<crate::world::World>, Res<crate::blocks::Blocks>),
-    (creatures, foes, mut spawn_creature, mut spawn_foe): (Option<Res<Kinds>>, Res<FoeBook>, MessageWriter<SpawnCreature>, MessageWriter<SpawnFoe>),
+    (creatures, foes, mut spawn_creature, mut spawn_foe, mut spawn_worm): (Option<Res<Kinds>>, Res<FoeBook>, MessageWriter<SpawnCreature>, MessageWriter<SpawnFoe>, MessageWriter<SpawnWorm>),
 ) {
     let scrolled: f32 = wheel.read().map(|w| w.y).sum();
     let Some(book) = book else { return };
@@ -374,43 +379,48 @@ pub(super) fn dev_click(
                 Amount::Stack => it.stack.max(1) as u32,
             };
             give(&mut inv, &it.name, n);
-            toast.write(Toast(format!("Dev: gave you {n} {}", it.title)));
+            toast.write(Notice::info(format!("Dev: gave you {n} {}", it.title)));
         }
         Press::Empty => {
             inv.empty_carried();
-            toast.write(Toast("Dev: emptied your pockets, bag, hands and weapon slot".to_string()));
+            toast.write(Notice::info("Dev: emptied your pockets, bag, hands and weapon slot".to_string()));
         }
         Press::Npc(k) => {
             npc.write(SpawnKind(k));
             if let Some(kind) = npcs.kinds.get(k) {
-                toast.write(Toast(format!("Dev: {} is in front of you", kind.name)));
+                toast.write(Notice::info(format!("Dev: {} is in front of you", kind.name)));
             }
         }
         Press::Creature(k) => {
             let (at, yaw) = spot_ahead(&world, &blocks, player.pos, cam.forward().as_vec3());
             spawn_creature.write(SpawnCreature { kind: k, at, yaw });
             if let Some(kind) = creatures.as_ref().and_then(|c| c.list.get(k)) {
-                toast.write(Toast(format!("Dev: a {} is in front of you", kind.title)));
+                toast.write(Notice::info(format!("Dev: a {} is in front of you", kind.title)));
             }
         }
         Press::Foe(k) => {
             let (at, _) = spot_ahead(&world, &blocks, player.pos, cam.forward().as_vec3());
             spawn_foe.write(SpawnFoe::new(k, at));
             if let Some(kind) = foes.kinds.get(k) {
-                toast.write(Toast(format!("Dev: a {} is in front of you", kind.title)));
+                toast.write(Notice::info(format!("Dev: a {} is in front of you", kind.title)));
             }
+        }
+        Press::Worm => {
+            let fwd = cam.forward().as_vec3();
+            spawn_worm.write(SpawnWorm { at: player.pos + Vec3::new(fwd.x, 0.0, fwd.z).normalize_or(Vec3::NEG_Z) * WORM_AHEAD });
+            toast.write(Notice::info("Dev: a giant worm is under the ground ahead of you"));
         }
         Press::Season(k) => {
             clock.day = seasons.next_start(clock.day, k);
             dev.dirty = true;
-            toast.write(Toast(format!("Dev: it is now {} (day {})", seasons.list[k].title, clock.day + 1)));
+            toast.write(Notice::info(format!("Dev: it is now {} (day {})", seasons.list[k].title, clock.day + 1)));
         }
         Press::House => {
             let line = match build_house(&mut world, &blocks, player.pos, cam.forward().as_vec3()) {
                 Ok(()) => "Dev: built a house in front of you".to_string(),
                 Err(missing) => format!("Dev: can't build a house, no block \"{missing}\""),
             };
-            toast.write(Toast(line));
+            toast.write(Notice::info(line));
         }
         Press::Urn(i, act) => urn_act(i, act, &book, &mut urns, &mut inv, &mut give, &player, &cam, &mut done, &mut toast),
     }
@@ -427,14 +437,14 @@ fn urn_act(
     player: &crate::player::Player,
     cam: &Transform,
     done: &mut MessageWriter<StepDone>,
-    toast: &mut MessageWriter<Toast>,
+    toast: &mut MessageWriter<Notice>,
 ) {
     let def = &book.0.urns[i];
     match act {
         Act::Give => {
             if let Some(it) = &def.item {
                 give(inv, it, 1);
-                toast.write(Toast(format!("Dev: gave you the {}", def.title)));
+                toast.write(Notice::info(format!("Dev: gave you the {}", def.title)));
             }
         }
         Act::SetDown => {
@@ -443,7 +453,7 @@ fn urn_act(
                 f.y = 0.0;
                 let f = f.normalize_or(Vec3::NEG_Z);
                 urns.placed.insert(def.name.clone(), placed_facing(player.pos + f * 3.0, f));
-                toast.write(Toast(format!("Dev: set the {} down in front of you", def.title)));
+                toast.write(Notice::info(format!("Dev: set the {} down in front of you", def.title)));
             }
         }
         Act::Items => {
@@ -453,10 +463,10 @@ fn urn_act(
                     for (name, n) in p.missing(s) {
                         give(inv, &name, n);
                     }
-                    toast.write(Toast(format!("Dev: gave you what the {} needs", s.title)));
+                    toast.write(Notice::info(format!("Dev: gave you what the {} needs", s.title)));
                 }
                 None => {
-                    toast.write(Toast(format!("Dev: the {} has no open step", def.title)));
+                    toast.write(Notice::info(format!("Dev: the {} has no open step", def.title)));
                 }
             }
         }
@@ -472,7 +482,7 @@ fn urn_act(
         Act::Reset => {
             urns.progress.remove(&def.name);
             urns.placed.remove(&def.name);
-            toast.write(Toast(format!("Dev: reset the {}", def.title)));
+            toast.write(Notice::info(format!("Dev: reset the {}", def.title)));
         }
     }
 }
@@ -651,6 +661,7 @@ fn creatures_tab(c: &mut ChildSpawnerCommands, theme: &Theme, creatures: Option<
     let (bosses, rest): (Vec<_>, Vec<_>) = foes.kinds.iter().enumerate().partition(|(_, k)| k.boss.is_some());
     spawn_group(c, theme, "Foes", rest.into_iter().map(|(i, k)| (Press::Foe(i), k.title.clone())).collect());
     spawn_group(c, theme, "Bosses", bosses.into_iter().map(|(i, k)| (Press::Foe(i), k.title.clone())).collect());
+    spawn_group(c, theme, "Giants", vec![(Press::Worm, "Giant worm".to_string())]);
 }
 
 fn world_tab(c: &mut ChildSpawnerCommands, theme: &Theme, seasons: &Seasons, clock: &WorldClock) {

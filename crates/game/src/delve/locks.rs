@@ -14,7 +14,7 @@ use super::{spawn_wave, tag_room, Below, DelveSet};
 use crate::combat::{Foe, FoeBook, SpawnFoe};
 use crate::player::Player;
 use crate::sound::PlaySound;
-use crate::survival::Toast;
+use crate::notice::Notice;
 use crate::world::Generator;
 
 pub struct LocksPlugin;
@@ -74,7 +74,7 @@ fn lock_in(
     foes: Query<&Foe>,
     mut spawn: MessageWriter<SpawnFoe>,
     mut sound: MessageWriter<PlaySound>,
-    mut toast: MessageWriter<Toast>,
+    mut toast: MessageWriter<Notice>,
     mut cleared: MessageWriter<RoomCleared>,
 ) {
     let here = below.run.map(|r| (r.number, r.floor));
@@ -129,7 +129,7 @@ fn lock_in(
     lock.doors = doors;
     lock.since = 0.0;
     sound.write(PlaySound::new("hit").speed(0.4).gain(1.3));
-    toast.write(Toast(if waves > 1 { format!("The doors slam shut. {waves} waves") } else { "The doors slam shut".into() }));
+    toast.write(Notice::info(if waves > 1 { format!("The doors slam shut. {waves} waves") } else { "The doors slam shut".into() }));
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -143,7 +143,7 @@ fn hold(
     mut foes: Query<(Entity, &mut Foe, &mut Transform)>,
     mut spawn: MessageWriter<SpawnFoe>,
     mut sound: MessageWriter<PlaySound>,
-    mut toast: MessageWriter<Toast>,
+    mut toast: MessageWriter<Notice>,
     mut cleared: MessageWriter<RoomCleared>,
 ) {
     lock.since += time.delta_secs();
@@ -162,7 +162,7 @@ fn hold(
             }
             lock.since = 0.0;
             sound.write(PlaySound::new("clash").speed(0.6));
-            toast.write(Toast(format!("Wave {} of {}", w + 1, l.waves)));
+            toast.write(Notice::info(format!("Wave {} of {}", w + 1, l.waves)));
         }
         LockStep::Open => {
             for d in &lock.doors {
@@ -173,7 +173,7 @@ fn hold(
                 cleared.write(RoomCleared(r));
             }
             sound.write(PlaySound::new("craft_pop").speed(0.6).gain(1.1));
-            toast.write(Toast("The slabs grind back up".into()));
+            toast.write(Notice::info("The slabs grind back up"));
             lock.lock = None;
             lock.doors.clear();
             return;

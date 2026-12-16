@@ -18,7 +18,7 @@ use crate::blocks::Blocks;
 use crate::map::{GoalsSlot, Waypoint, Waypoints};
 use crate::player::Player;
 use crate::save::{read_ron, screenshot_run, write_ron, SaveDir};
-use crate::survival::Toast;
+use crate::notice::Notice;
 use crate::theme::{colors, sizes, text, Theme};
 use crate::world::Generator;
 use rules::{Event, Journey, JourneyData, Target};
@@ -87,7 +87,7 @@ fn count(
     time: Res<Time>,
     mut tick: Local<f32>,
     (mut mined, mut slain, mut crafted): (MessageReader<crate::interact::Mined>, MessageReader<CreatureSlain>, MessageReader<crate::station::board::Crafted>),
-    (mut gain, mut toast): (MessageWriter<crate::progress::GainXp>, MessageWriter<Toast>),
+    (mut gain, mut toast): (MessageWriter<crate::progress::GainXp>, MessageWriter<Notice>),
     (mut inv, items, mut spill): (ResMut<crate::inventory::Inventory>, Res<crate::items::Items>, MessageWriter<crate::inventory::Spill>),
 ) {
     let data = &goals.0;
@@ -126,7 +126,7 @@ fn count(
     for (r, g) in finished {
         let goal = &data.regions[r].goals[g];
         gain.write(crate::progress::GainXp { xp: goal.xp, why: goal.text.clone() });
-        toast.write(Toast(format!("Goal done: {}", goal.text)));
+        toast.write(Notice::info(format!("Goal done: {}", goal.text)));
     }
     let before = journey.region;
     if !journey.current(data).is_some_and(|r| journey.region_done(r)) {
@@ -137,10 +137,10 @@ fn count(
         if let Some(left) = inv.add(&items, crate::inventory::grid::Stack::new(id, 1)) {
             spill.write(crate::inventory::Spill { stack: left, at: player.pos + Vec3::Y });
         }
-        toast.write(Toast(format!("Journey reward: {}", items.get(id).title)));
+        toast.write(Notice::info(format!("Journey reward: {}", items.get(id).title)));
     }
     let done = &data.regions[before].title;
-    toast.write(Toast(match journey.current(data) {
+    toast.write(Notice::info(match journey.current(data) {
         Some(next) => format!("{done} goals done. Next: {}", next.title),
         None => format!("{done} goals done. Every region's goals are done."),
     }));
@@ -157,7 +157,7 @@ fn point(
     generator: Option<Res<Generator>>,
     player: Res<Player>,
     mut waypoints: ResMut<Waypoints>,
-    mut toast: MessageWriter<Toast>,
+    mut toast: MessageWriter<Notice>,
     mut search: Local<Search>,
 ) {
     if let Some((name, task)) = &mut search.0 {
@@ -169,7 +169,7 @@ fn point(
         match found {
             Some(at) => {
                 waypoints.list.push(Waypoint { name: region.title.clone(), pos: at.to_array(), icon: crate::map::Icon::Region });
-                toast.write(Toast(format!("Waypoint set: {}", region.title)));
+                toast.write(Notice::info(format!("Waypoint set: {}", region.title)));
             }
             None => info!("journey: no {} within {SEARCH_REACH} blocks", region.title),
         }

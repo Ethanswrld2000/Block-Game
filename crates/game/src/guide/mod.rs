@@ -22,7 +22,7 @@ use crate::inventory::Inventory;
 use crate::items::Items;
 use crate::map::{Waypoint, Waypoints};
 use crate::player::Player;
-use crate::survival::Toast;
+use crate::notice::Notice;
 use crate::world::World;
 use rules::GuideData;
 
@@ -79,7 +79,7 @@ fn guide(
     (camp, urns, sleep): (Res<crate::survival::camp::Camp>, Res<crate::station::Urns>, Res<crate::survival::camp::Sleep>),
     places: Res<crate::cutscene::Places>,
     mut waypoints: ResMut<Waypoints>,
-    (mut toast, mut start): (MessageWriter<Toast>, MessageWriter<StartCutscene>),
+    (mut toast, mut start): (MessageWriter<Notice>, MessageWriter<StartCutscene>),
     mut st: Local<State>,
 ) {
     let dt = time.delta_secs();
@@ -134,7 +134,7 @@ fn guide(
             for (item, n) in list {
                 if let Some(id) = items.id(item) {
                     inv.take(id, *n);
-                    toast.write(Toast(format!("{name} takes {n} {}", items.get(id).title)));
+                    toast.write(Notice::info(format!("{name} takes {n} {}", items.get(id).title)));
                 }
             }
         }
@@ -143,11 +143,11 @@ fn guide(
         st.look = 0.0;
         match book.0.steps.get(i + 1) {
             Some(next) => {
-                toast.write(Toast(format!("Done: {}. Next: {} (J for the journal)", step.title, next.title)));
+                toast.write(Notice::info(format!("Done: {}. Next: {} (J for the journal)", step.title, next.title)));
             }
             None => {
                 story.flags.insert(rules::DONE.to_string());
-                toast.write(Toast(format!("Done: {}. You're on your own from here", step.title)));
+                toast.write(Notice::info(format!("Done: {}. You're on your own from here", step.title)));
             }
         }
         return;
@@ -169,7 +169,7 @@ fn guide(
         && st.home_toast <= 0.0
     {
         st.home_toast = HOME_TOAST_EVERY;
-        toast.write(Toast(format!("This room holds, but it still needs {}", m.join(" and "))));
+        toast.write(Notice::info(format!("This room holds, but it still needs {}", m.join(" and "))));
     }
 
     // Point at the nearest blocks it asks for.

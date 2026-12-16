@@ -668,7 +668,7 @@ fn use_hands(
         MessageWriter<crate::chest_lid::ReachChest>,
         MessageWriter<Placed>,
         MessageWriter<Strike>,
-        MessageWriter<crate::survival::Toast>,
+        MessageWriter<crate::notice::Notice>,
         MessageWriter<crate::shrine::UseShrine>,
         MessageWriter<crate::waystone::UseWaystone>,
     ),
@@ -766,7 +766,7 @@ fn use_hands(
     // Named places (dungeons, barrows, villages) are under a spirit ward:
     // nothing in them can be broken or built.
     let warded = |p: BlockPos| generator.as_ref().is_some_and(|g| g.0.warded(p.x, p.y, p.z));
-    let ward_note = |toast: &mut MessageWriter<crate::survival::Toast>| toast.write(crate::survival::Toast("Dungeons Are Protected From Mining".into()));
+    let ward_note = |toast: &mut MessageWriter<crate::notice::Notice>| toast.write(crate::notice::Notice::warn("Dungeons Are Protected From Mining"));
 
     // A station nearer than the block you aim at takes right clicks (`station`).
     // So does an airship (`airship` boards it).
@@ -907,7 +907,7 @@ fn use_hands(
         let below = BlockPos::new(into.x, into.y - 1, into.z);
         let rooted = blocks.registry.get(place).shape != voxel::Shape::Plant || world.block(below).is_some_and(|b| blocks.registry.get(b).material == "soil");
         if free && !rooted && mouse.just_pressed(MouseButton::Right) {
-            toast.write(crate::survival::Toast("Sow it on soil: dirt, grass, mud or peat".into()));
+            toast.write(crate::notice::Notice::info("Sow it on soil: dirt, grass, mud or peat"));
         }
         if free && mouse.just_pressed(MouseButton::Right) && warded(into) {
             ward_note(&mut toast);

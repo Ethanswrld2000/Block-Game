@@ -57,11 +57,10 @@ fn spawn_overlay(mut commands: Commands, theme: Res<crate::theme::Theme>) {
     ));
 }
 
-/// F3 shows or hides the overlay; it steps aside while a screen like the inventory, or a title card, is open.
+/// F3 shows or hides the overlay; it steps aside while a screen like the inventory is open.
 fn toggle_overlay(
     keys: Res<ButtonInput<KeyCode>>,
     menus: Res<crate::camera::Menus>,
-    card: Option<Res<crate::places::Card>>,
     mut settings: ResMut<crate::settings::Settings>,
     mut q: Query<&mut Visibility, With<DebugText>>,
 ) {
@@ -69,7 +68,7 @@ fn toggle_overlay(
         settings.debug_overlay = !settings.debug_overlay;
     }
     let on = &settings.debug_overlay;
-    let busy = menus.open || card.is_some_and(|c| c.up());
+    let busy = menus.open;
     let want = if *on && !busy { Visibility::Inherited } else { Visibility::Hidden };
     for mut v in &mut q {
         if *v != want {

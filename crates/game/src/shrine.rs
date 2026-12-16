@@ -8,7 +8,7 @@ use voxel::BlockPos;
 use crate::progress::{GainXp, Progress};
 use crate::sound::PlaySound;
 use crate::station::particles::{Burst, BurstKind};
-use crate::survival::Toast;
+use crate::notice::Notice;
 
 /// XP for a shrine's gift.
 const SHRINE_XP: f32 = 80.0;
@@ -34,19 +34,19 @@ fn use_shrine(
     mut used: MessageReader<UseShrine>,
     mut progress: ResMut<Progress>,
     mut gain: MessageWriter<GainXp>,
-    mut toast: MessageWriter<Toast>,
+    mut toast: MessageWriter<Notice>,
     mut sound: MessageWriter<PlaySound>,
     mut bursts: MessageWriter<Burst>,
 ) {
     for UseShrine(p) in used.read() {
         let at = Vec3::new(p.x as f32 + 0.5, p.y as f32 + 1.2, p.z as f32 + 0.5);
         if !progress.found.insert(key(*p)) {
-            toast.write(Toast("This shrine has given its gift".into()));
+            toast.write(Notice::info("This shrine has given its gift"));
             continue;
         }
         progress.learned.points += 1;
         gain.write(GainXp { xp: SHRINE_XP, why: "Sky shrine".into() });
-        toast.write(Toast("The shrine's light settles in you: +1 skill point".into()));
+        toast.write(Notice::info("The shrine's light settles in you: +1 skill point"));
         sound.write(PlaySound::new("craft_shimmer").speed(0.7));
         bursts.write(Burst::new(at, BurstKind::Sparkle, 30));
         bursts.write(Burst::new(at, BurstKind::Pop, 1));

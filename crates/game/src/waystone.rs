@@ -16,7 +16,7 @@ use crate::player::Player;
 use crate::save::{read_ron, screenshot_run, write_ron, SaveDir};
 use crate::sound::PlaySound;
 use crate::station::particles::{Burst, BurstKind};
-use crate::survival::Toast;
+use crate::notice::Notice;
 use crate::theme::{colors, sizes, Theme};
 use crate::world::Generator;
 
@@ -278,7 +278,7 @@ fn click(
     stones: Res<Waystones>,
     mut player: ResMut<Player>,
     mut cam: Query<&mut Transform, With<FlyCamera>>,
-    (mut toast, mut sound, mut bursts): (MessageWriter<Toast>, MessageWriter<PlaySound>, MessageWriter<Burst>),
+    (mut toast, mut sound, mut bursts): (MessageWriter<Notice>, MessageWriter<PlaySound>, MessageWriter<Burst>),
 ) {
     if is_open.0.is_none() {
         return;
@@ -327,7 +327,7 @@ fn click(
     bursts.write(Burst::new(dest + Vec3::Y, BurstKind::Sparkle, 30));
     bursts.write(Burst::new(dest + Vec3::Y, BurstKind::Pop, 1));
     sound.write(PlaySound::new("craft_shimmer").speed(0.6));
-    toast.write(Toast(format!("You step through to the waystone on the {}", stone.island)));
+    toast.write(Notice::info(format!("You step through to the waystone on the {}", stone.island)));
 }
 
 #[cfg(test)]

@@ -22,7 +22,7 @@ use crate::combat::Foe;
 use crate::player::Player;
 use crate::sound::PlaySound;
 use crate::station::particles::{Burst, BurstKind};
-use crate::survival::Toast;
+use crate::notice::Notice;
 
 pub struct PuzzlePlugin;
 
@@ -171,7 +171,7 @@ fn plates(
     kicking: Res<Kicking>,
     cam: Single<&Transform, With<FlyCamera>>,
     foes: Query<&Transform, (With<Foe>, Without<FlyCamera>)>,
-    (mut sound, mut toast, mut bursts): (MessageWriter<PlaySound>, MessageWriter<Toast>, MessageWriter<Burst>),
+    (mut sound, mut toast, mut bursts): (MessageWriter<PlaySound>, MessageWriter<Notice>, MessageWriter<Burst>),
     mut kick_before: Local<Option<f32>>,
 ) {
     let kicked = kicking.t.is_some_and(|t| t >= 0.4) && kick_before.is_none_or(|b| b < 0.4);
@@ -194,7 +194,7 @@ fn plates(
             below.edit(*s, stone);
         }
         state.stones = p.stones.clone();
-        toast.write(Toast("Behind you, the stones grind back to where they began".into()));
+        toast.write(Notice::info("Behind you, the stones grind back to where they began"));
         return;
     }
     let cell = |v: Vec3| [v.x.floor() as i32, (v.y + 0.2).floor() as i32, v.z.floor() as i32];
@@ -236,7 +236,7 @@ fn plates(
         state.solved = true;
         open_gate(&mut below, &p);
         sound.write(PlaySound::new("craft_pop").speed(0.7).gain(1.1));
-        toast.write(Toast("Every plate sinks. The gate grinds open".into()));
+        toast.write(Notice::info("Every plate sinks. The gate grinds open"));
     }
 }
 
@@ -251,7 +251,7 @@ fn levers(
     player: Res<Player>,
     blocks: Res<crate::blocks::Blocks>,
     cam: Single<&Transform, With<FlyCamera>>,
-    (mut sound, mut toast): (MessageWriter<PlaySound>, MessageWriter<Toast>),
+    (mut sound, mut toast): (MessageWriter<PlaySound>, MessageWriter<Notice>),
 ) {
     let Some(p) = below.floor.as_ref().and_then(|f| f.puzzle.clone()) else { return };
     if p.kind == PuzzleKind::Plates || state.solved {
@@ -264,11 +264,11 @@ fn levers(
         let past = p.vault.grow(1).contains(player.pos.x.floor() as i32, player.pos.y.floor() as i32, player.pos.z.floor() as i32);
         if past {
             state.solved = true;
-            toast.write(Toast("You made it through".into()));
+            toast.write(Notice::info("You made it through"));
         } else if state.open <= 0.0 {
             shut_gate(&mut below, &p, slab);
             sound.write(PlaySound::new("hit").speed(0.45).gain(1.1));
-            toast.write(Toast("Too slow. The gate drops shut".into()));
+            toast.write(Notice::info("Too slow. The gate drops shut"));
         }
     }
     if !mouse.just_pressed(MouseButton::Right) || menus.open {
@@ -286,14 +286,14 @@ fn levers(
                 state.solved = true;
                 open_gate(&mut below, &p);
                 sound.write(PlaySound::new("craft_pop").speed(0.7).gain(1.1));
-                toast.write(Toast("Every lamp burns. The gate grinds open".into()));
+                toast.write(Notice::info("Every lamp burns. The gate grinds open"));
             }
         }
         PuzzleKind::Timed => {
             if state.open <= 0.0 {
                 state.open = p.open_for;
                 open_gate(&mut below, &p);
-                toast.write(Toast(format!("The gate opens. Run! {:.0} seconds", p.open_for)));
+                toast.write(Notice::info(format!("The gate opens. Run! {:.0} seconds", p.open_for)));
             }
         }
         PuzzleKind::Plates => {}

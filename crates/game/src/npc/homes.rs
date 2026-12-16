@@ -24,7 +24,7 @@ use crate::lines::Bark;
 use crate::player::Player;
 use crate::save::{read_ron, screenshot_run, write_ron, SaveDir};
 use crate::station::{Station, StationKind, UrnBook, Urns};
-use crate::survival::Toast;
+use crate::notice::Notice;
 use crate::world::World;
 
 pub struct HomesPlugin;
@@ -290,7 +290,7 @@ fn move_in(
     (world, blocks): (Res<World>, Res<Blocks>),
     mut q: Query<(Entity, &mut Transform, &mut Npc)>,
     mut stuck: Local<HashMap<Entity, f32>>,
-    (mut bark, mut toast): (MessageWriter<Bark>, MessageWriter<Toast>),
+    (mut bark, mut toast): (MessageWriter<Bark>, MessageWriter<Notice>),
 ) {
     let dt = time.delta_secs();
     stuck.retain(|e, _| q.get(*e).is_ok_and(|(_, _, n)| n.flags.contains(HOMEWARD)));
@@ -311,7 +311,7 @@ fn move_in(
             npc.flags.insert(RECRUITED.to_string());
             bark.write(Bark { speaker: kind.dialogue.clone(), trigger: "join_urn".into(), at: Some(tf.translation) });
             let title = urn_book.as_ref().and_then(|b| b.0.urns.iter().find(|d| Some(&d.name) == kind.urn.as_ref())).map_or("urn".to_string(), |d| d.title.clone());
-            toast.write(Toast(format!("{} lives by the {title} now", kind.name)));
+            toast.write(Notice::info(format!("{} lives by the {title} now", kind.name)));
             continue;
         }
         if flat(tf.translation, u) <= LINK {

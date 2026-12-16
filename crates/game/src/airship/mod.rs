@@ -27,7 +27,7 @@ use crate::inventory::Inventory;
 use crate::items::{ItemKind, Items};
 use crate::player::{Body, MoveMode, Player};
 use crate::save::SaveDir;
-use crate::survival::Toast;
+use crate::notice::Notice;
 use crate::world::World;
 use flight::{Controls, Machines, Ship, HALF, HEIGHT};
 pub use flight::HELM;
@@ -309,7 +309,7 @@ fn board(
     mut mode: ResMut<MoveMode>,
     mut ships: ResMut<Airships>,
     mut player: ResMut<Player>,
-    mut toast: MessageWriter<Toast>,
+    mut toast: MessageWriter<Notice>,
 ) {
     if cursor.grab_mode == CursorGrabMode::None || menus.open || body.frozen {
         return;
@@ -320,7 +320,7 @@ fn board(
             ships.aboard = None;
             flight::moor(&mut ships.ships[i]);
             ships.deck = Some((i, on_deck(HELM)));
-            toast.write(Toast("You let go of the helm. E steps off over the rail".into()));
+            toast.write(Notice::info("You let go of the helm. E steps off over the rail"));
         }
         return;
     }
@@ -329,13 +329,13 @@ fn board(
         if mouse.just_pressed(MouseButton::Right) && local.distance(HELM) <= HELM_REACH {
             ships.deck = None;
             ships.aboard = Some(i);
-            toast.write(Toast("At the helm: W / S ahead and astern, A / D turn, Space rise, Ctrl sink. E lets go".into()));
+            toast.write(Notice::info("At the helm: W / S ahead and astern, A / D turn, Space rise, Ctrl sink. E lets go"));
         } else if keys.just_pressed(crate::controls::key(crate::controls::Action::Use)) {
             ships.deck = None;
             player.pos = ships.ships[i].to_world(over_rail(local));
             player.vel = Vec3::ZERO;
             player.on_ground = false;
-            toast.write(Toast("You step off the airship".into()));
+            toast.write(Notice::info("You step off the airship"));
         }
         return;
     }
@@ -358,7 +358,7 @@ fn board(
         let ship = ships.ships[i];
         let local = on_deck(ship.rotation().inverse() * (player.pos - ship.pos));
         ships.deck = Some((i, local));
-        toast.write(Toast("Aboard. Walk to the helm and right click to fly. E steps off".into()));
+        toast.write(Notice::info("Aboard. Walk to the helm and right click to fly. E steps off"));
     }
 }
 
@@ -373,7 +373,7 @@ fn set_down(
     (world, blocks): (Res<World>, Res<Blocks>),
     mut inv: ResMut<Inventory>,
     mut ships: ResMut<Airships>,
-    mut toast: MessageWriter<Toast>,
+    mut toast: MessageWriter<Notice>,
 ) {
     if !mouse.just_pressed(MouseButton::Right) || cursor.grab_mode == CursorGrabMode::None || menus.open {
         return;
@@ -384,19 +384,19 @@ fn set_down(
         return;
     }
     if hit.before.y != hit.block.y + 1 {
-        toast.write(Toast("Set the airship down on top of the ground".into()));
+        toast.write(Notice::info("Set the airship down on top of the ground"));
         return;
     }
     let ship = Ship::new(Vec3::new(hit.before.x as f32 + 0.5, hit.before.y as f32, hit.before.z as f32 + 0.5), cam.yaw);
     if flight::hits(ship.pos, ship.yaw, &solid_in(&world, &blocks)) {
-        toast.write(Toast(format!("Not enough room: the airship needs about {} x {} blocks of open ground, {} high", 4, 9, HEIGHT.ceil())));
+        toast.write(Notice::info(format!("Not enough room: the airship needs about {} x {} blocks of open ground, {} high", 4, 9, HEIGHT.ceil())));
         return;
     }
     if !inv.take(item, 1) {
         return;
     }
     ships.ships.push(ship);
-    toast.write(Toast("Airship set down. Right click it to board".into()));
+    toast.write(Notice::info("Airship set down. Right click it to board"));
 }
 
 /// Crouch and right click a ship with an empty hand: it goes back into your
@@ -410,7 +410,7 @@ fn pick_up(
     player: Res<Player>,
     mut inv: ResMut<Inventory>,
     mut ships: ResMut<Airships>,
-    mut toast: MessageWriter<Toast>,
+    mut toast: MessageWriter<Notice>,
 ) {
     if !mouse.just_pressed(MouseButton::Right) || cursor.grab_mode == CursorGrabMode::None || menus.open || !player.crouching || wielded.0.is_some() {
         return;
@@ -421,11 +421,11 @@ fn pick_up(
     }
     let Some(item) = items.id("airship") else { return };
     if inv.add(&items, crate::inventory::grid::Stack::new(item, 1)).is_some() {
-        toast.write(Toast("No room in your pockets for the airship".into()));
+        toast.write(Notice::info("No room in your pockets for the airship"));
         return;
     }
     ships.ships.remove(i);
-    toast.write(Toast("You fold the airship up and take it with you".into()));
+    toast.write(Notice::info("You fold the airship up and take it with you"));
 }
 
 /// A ship's model; its index in `Airships.ships`.

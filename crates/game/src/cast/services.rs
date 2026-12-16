@@ -33,7 +33,7 @@ use crate::npc::{Npc, NpcBook};
 use crate::player::Player;
 use crate::station::board::{Benches, Cooked};
 use crate::station::Urns;
-use crate::survival::Toast;
+use crate::notice::Notice;
 use crate::weather::{WeatherKinds, WeatherState};
 
 pub struct ServicesPlugin;
@@ -262,7 +262,7 @@ fn serve(
     (mut inv, wielded, benches, mut urns): (ResMut<Inventory>, Res<Wielded>, Res<Benches>, ResMut<Urns>),
     (weather, kinds, clock): (Res<WeatherState>, Res<WeatherKinds>, Res<WorldClock>),
     player: Res<Player>,
-    (mut spill, mut toast, mut story): (MessageWriter<Spill>, MessageWriter<Toast>, Option<ResMut<crate::cutscene::Story>>),
+    (mut spill, mut toast, mut story): (MessageWriter<Spill>, MessageWriter<Notice>, Option<ResMut<crate::cutscene::Story>>),
     mut hand_over: MessageWriter<crate::npc::handover::HandOver>,
     (astral, generator, mut waypoints): (Res<crate::astral::Data>, Option<Res<crate::world::Generator>>, ResMut<crate::map::Waypoints>),
 ) {
@@ -304,7 +304,7 @@ fn serve(
                         Some(key) => {
                             urns.taught.insert(key.clone());
                             let recipe = benches.0.recipes.iter().find(|r| r.unlock.as_deref() == Some(key.as_str())).map_or(key.clone(), |r| items.get(r.makes.item).title.to_lowercase());
-                            toast.write(Toast(format!("Messler taught you a recipe: {recipe}")));
+                            toast.write(Notice::info(format!("Messler taught you a recipe: {recipe}")));
                             ("fed", HashMap::from([("recipe".to_string(), recipe)]))
                         }
                     }
@@ -357,7 +357,7 @@ fn serve(
                         inv.take(id, 1);
                     }
                     st.flags.insert(crate::astral::rules::crystal_flag(p.chain));
-                    toast.write(Toast(format!("{} will open in the vision", p.title)));
+                    toast.write(Notice::info(format!("{} will open in the vision", p.title)));
                     // The last crystal isn't on the ground: he points you to the Shardfall Isle.
                     let last_generic = !astral.0.areas.iter().any(|a| a.crystal.as_deref() == Some(crystal.as_str()) && !crate::astral::rules::crystal_given(a, &st.flags));
                     if crystal == "vision_crystal"

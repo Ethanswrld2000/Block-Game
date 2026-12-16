@@ -17,7 +17,8 @@ use crate::camera::FlyCamera;
 use crate::interact::Mined;
 use crate::player::{Body, MoveMode, Player};
 use crate::save::SaveDir;
-use crate::survival::{Survival, SurvivalSet, Toast};
+use crate::notice::Notice;
+use crate::survival::{Survival, SurvivalSet};
 use skills::{Learned, Perks, Spell, Tree};
 use xp::{Level, Progression};
 
@@ -146,7 +147,7 @@ fn drink(
     perks: Res<Perks>,
     mut spells: ResMut<Spells>,
     mut progress: ResMut<Progress>,
-    mut toast: MessageWriter<Toast>,
+    mut toast: MessageWriter<Notice>,
 ) {
     for crate::survival::Ate(id) in ate.read() {
         let Some(p) = potions.0.get(&items.get(*id).name) else { continue };
@@ -155,7 +156,7 @@ fn drink(
             spells.brewed[i] = spells.brewed[i].max(p.seconds);
             *spells.on(spell) = true;
             spells.feather = false;
-            toast.write(Toast(format!("{} for {:.0} seconds, without focus", spell.title(), p.seconds)));
+            toast.write(Notice::info(format!("{} for {:.0} seconds, without focus", spell.title(), p.seconds)));
         }
         if p.focus > 0.0 {
             progress.focus = (progress.focus + p.focus).min(perks.max_focus());
@@ -204,19 +205,19 @@ fn xp_from_sky(
     }
 }
 
-fn gain_xp(mut gains: MessageReader<GainXp>, prog: Res<Progression>, mut progress: ResMut<Progress>, mut toast: MessageWriter<Toast>, s: Res<Survival>) {
+fn gain_xp(mut gains: MessageReader<GainXp>, prog: Res<Progression>, mut progress: ResMut<Progress>, mut toast: MessageWriter<Notice>, s: Res<Survival>) {
     for g in gains.read() {
         if s.dead_for.is_some() {
             continue;
         }
         if !g.why.is_empty() {
-            toast.write(Toast(format!("{} (+{:.0} XP)", g.why, g.xp)));
+            toast.write(Notice::xp(g.why.clone(), g.xp));
         }
         let p = &mut *progress;
         let up = p.level.add(&prog, g.xp);
         if up > 0 {
             p.learned.points += up * prog.points;
-            toast.write(Toast(format!("Level {}! {} skill point{} to spend (K)", p.level.level, p.learned.points, if p.learned.points == 1 { "" } else { "s" })));
+            toast.write(Notice::good(format!("Level {}!", p.level.level)).detail(format!("{} skill point{} to spend (K)", p.learned.points, if p.learned.points == 1 { "" } else { "s" })));
         }
     }
 }
@@ -242,7 +243,7 @@ fn cast(
     s: Res<Survival>,
     mut spells: ResMut<Spells>,
     mut progress: ResMut<Progress>,
-    mut toast: MessageWriter<Toast>,
+    mut toast: MessageWriter<Notice>,
 ) {
     let dt = time.delta_secs();
     let dead = s.dead_for.is_some();
@@ -252,7 +253,7 @@ fn cast(
                 continue;
             }
             if !perks.spells.contains(&spell) {
-                toast.write(Toast(format!("You haven't learned {} (K for skills)", spell.title())));
+                toast.write(Notice::info(format!("You haven't learned {} (K for skills)", spell.title())));
                 continue;
             }
             let on = match spell {
@@ -261,7 +262,7 @@ fn cast(
                 Spell::Warmth => &mut spells.warmth,
             };
             if !*on && progress.focus < 3.0 {
-                toast.write(Toast("Not enough focus".into()));
+                toast.write(Notice::info("Not enough focus"));
                 continue;
             }
             *on = !*on;
@@ -284,7 +285,7 @@ fn cast(
                 }
                 *spells.on(*spell) = false;
             }
-            toast.write(Toast(format!("The {} draught wears off", spell.title())));
+            toast.write(Notice::info(format!("The {} draught wears off", spell.title())));
         }
     }
     let max = perks.max_focus();
@@ -305,7 +306,7 @@ fn cast(
         p.focus = 0.0;
         if spells.levitate && !spells.free(Spell::Levitation) {
             spells.feather = true;
-            toast.write(Toast("Your focus is spent: drifting down".into()));
+            toast.write(Notice::info("Your focus is spent: drifting down"));
         }
         for spell in SPELLS {
             if !spells.free(spell) {
