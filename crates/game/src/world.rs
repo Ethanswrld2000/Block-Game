@@ -544,8 +544,9 @@ fn schedule_generation(
             world.gen_tasks.insert(p, pool.spawn(async move { g.generate_pocket(p, &floors.iter().map(|f| &**f).collect::<Vec<_>>()) }));
             continue;
         }
-        // A saved chunk (one the player changed) wins over a freshly generated one.
-        world.gen_tasks.insert(p, pool.spawn(async move { dir.load(p, &reg).unwrap_or_else(|| g.generate(p)) }));
+        // A saved chunk (one the player changed) wins over a freshly generated one; an old
+        // one that still holds a dungeon gate gets its ground back.
+        world.gen_tasks.insert(p, pool.spawn(async move { dir.load(p, &reg).map(|c| g.strip_old_gates(p, c)).unwrap_or_else(|| g.generate(p)) }));
     }
 }
 

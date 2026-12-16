@@ -25,7 +25,7 @@ use bevy::window::{CursorGrabMode, CursorOptions, PrimaryWindow};
 use serde::{Deserialize, Serialize};
 use worldgen::Dungeon;
 
-use super::{gate_dist, LeftDungeon, Nearby};
+use super::{LeftDungeon, Nearby};
 use crate::camera::{FlyCamera, Menus};
 use crate::npc::talk::Talk;
 use crate::player::Player;
@@ -469,6 +469,7 @@ fn ward_gate(
     mut toast: MessageWriter<Toast>,
     mut left: MessageWriter<LeftDungeon>,
     mut below: ResMut<crate::delve::Below>,
+    generator: Option<Res<crate::world::Generator>>,
 ) {
     // Down on a floor or out on the astral islands, or the warp is pulling you there.
     if worldgen::in_pocket(player.pos.x as i32, player.pos.z as i32) || worldgen::in_astral(player.pos.x as i32, player.pos.z as i32) || spirit.hold {
@@ -479,7 +480,10 @@ fn ward_gate(
     }
     let far = match below.home {
         Some(h) => Vec2::new(h.x - player.pos.x, h.z - player.pos.z).length() > LET_GO,
-        None => spirit.dungeon.as_ref().is_none_or(|d| gate_dist(d, player.pos) > LET_GO),
+        None => generator.as_ref().is_none_or(|g| {
+            let h = crate::delve::wake_spot(None, &g.0);
+            Vec2::new(h.x - player.pos.x, h.z - player.pos.z).length() > LET_GO
+        }),
     };
     if far {
         below.home = None;
@@ -499,8 +503,8 @@ fn put_at(player: &mut Player, cam: &mut Query<&mut Transform, With<FlyCamera>>,
     }
 }
 
-/// A spirit that falls is cast out onto the path in front of the door, and
-/// wakes in its body.
+/// A spirit that falls is cast out to Brindlespheimer's stones, and wakes in
+/// its body.
 #[allow(clippy::too_many_arguments)]
 fn fall_inside(
     mut spirit: ResMut<Spirit>,
@@ -511,6 +515,7 @@ fn fall_inside(
     mut left: MessageWriter<LeftDungeon>,
     mut sounds: MessageWriter<PlaySound>,
     below: Res<crate::delve::Below>,
+    generator: Option<Res<crate::world::Generator>>,
 ) {
     if spirit.form != Form::Spirit || !s.vitals.health.is_dead() {
         return;
@@ -519,8 +524,9 @@ fn fall_inside(
     s.dead_for = None;
     sounds.write(PlaySound::new("spell_off").gain(0.9).speed(0.7));
     let Some(d) = spirit.dungeon.clone() else { return };
-    // Back where the body waits: Brindlespheimer's stones if the vision sent you, else the door.
-    put_at(&mut player, &mut cam, below.home.unwrap_or(Vec3::from_array(d.outside)));
+    // Back where the body waits: Brindlespheimer's stones.
+    let at = generator.as_ref().map_or(player.pos, |g| crate::delve::wake_spot(below.home, &g.0));
+    put_at(&mut player, &mut cam, at);
     cards.write(crate::places::ShowCard { title: "Cast out".into(), subtitle: format!("Your spirit fell in {}", d.name) });
     left.write(LeftDungeon { dungeon: d, fell: true });
 }

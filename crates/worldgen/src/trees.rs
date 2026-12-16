@@ -58,7 +58,7 @@ pub(crate) fn place(wg: &WorldGen, pos: ChunkPos, dense: &mut [BlockId]) {
     let mut canvas = Canvas { origin: [o.x, o.y, o.z], dense };
     // No trees through the middle of a village.
     let villages = wg.villages_in(o.x - REACH, o.z - REACH, o.x + CHUNK_SIZE_I32 + REACH, o.z + CHUNK_SIZE_I32 + REACH);
-    // Nor through a dungeon's gatehouse or its path.
+    // Nor where a dungeon gate used to stand (old saves have that ground put back as it was).
     let gates: Vec<_> = wg.dungeons_in(o.x - REACH, o.z - REACH, o.x + CHUNK_SIZE_I32 + REACH, o.z + CHUNK_SIZE_I32 + REACH).iter().map(|d| d.gate).collect();
     for tz in o.z - REACH..o.z + CHUNK_SIZE_I32 + REACH {
         for tx in o.x - REACH..o.x + CHUNK_SIZE_I32 + REACH {

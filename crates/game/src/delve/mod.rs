@@ -170,6 +170,15 @@ impl Below {
     }
 }
 
+/// Where you wake after a spirit trip: where your body waits (`home`), else
+/// Brindlespheimer's stones, else the spawn. Never a dungeon gate (they're gone).
+pub fn wake_spot(home: Option<Vec3>, g: &worldgen::WorldGen) -> Vec3 {
+    home.or_else(|| g.brindle_stones().map(|s| Vec3::from_array(s.stand) + Vec3::new(2.5, 0.0, 0.0))).unwrap_or_else(|| {
+        let [x, y, z] = g.find_spawn();
+        Vec3::new(x as f32 + 0.5, y as f32 + 1.0, z as f32 + 0.5)
+    })
+}
+
 fn load(mut below: ResMut<Below>, dir: Res<SaveDir>, generator: Res<Generator>) {
     if !crate::save::screenshot_run()
         && let Some(d) = crate::save::read_ron::<Delve>(&dir, "delve.ron")
@@ -304,9 +313,8 @@ impl Travel<'_, '_> {
         }
     }
 
-    /// Leave the floors: back to the entrance (or `to`), the foes cleared away.
+    /// Leave the floors: back to the stones (or `to`), the foes cleared away.
     fn end(&mut self, to: Option<Vec3>) {
-        let d = self.below.dungeon.clone();
         let below = &mut self.below;
         below.run = None;
         below.floor = None;
@@ -316,9 +324,8 @@ impl Travel<'_, '_> {
         below.cooldown = 3.0;
         self.pocket.0 = Arc::default();
         self.despawn_foes();
-        if let Some(at) = to.or(self.below.home).or(d.map(|d| Vec3::from_array(d.outside))) {
-            put_at(&mut self.player, &mut self.cam, at);
-        }
+        let at = to.unwrap_or_else(|| wake_spot(self.below.home, &self.generator.0));
+        put_at(&mut self.player, &mut self.cam, at);
     }
 }
 
@@ -338,7 +345,11 @@ fn start_here(mut t: Travel, (inv, items): (Res<Inventory>, Res<Items>), mut spi
     }
     let (x, z) = (t.player.pos.x as i32, t.player.pos.z as i32);
     let in_pocket = worldgen::in_pocket(x, z) || worldgen::in_old_pocket(x, z);
-    if std::env::var_os("BLOCKGAME_GATE").is_some() || in_pocket {
+    // A save made below wakes by the stones.
+    if in_pocket {
+        let at = wake_spot(None, &t.generator.0);
+        put_at(&mut t.player, &mut t.cam, at);
+    } else if std::env::var_os("BLOCKGAME_GATE").is_some() {
         put_at(&mut t.player, &mut t.cam, Vec3::from_array(gate.outside));
         let at = Vec3::from_array(gate.gate.map(|v| v as f32)) + Vec3::Y * 1.5;
         face(&mut t.cam, at);
@@ -499,8 +510,6 @@ fn boss_falls(
     dir: Res<SaveDir>,
     blocks: Res<crate::blocks::Blocks>,
     (items, loot): (Res<Items>, Res<Loot>),
-    mut waypoints: ResMut<crate::map::Waypoints>,
-    generator: Res<Generator>,
     mut dice: Local<u32>,
     (mut spill, mut toast, mut gain): (MessageWriter<Spill>, MessageWriter<Toast>, MessageWriter<crate::progress::GainXp>),
 ) {
@@ -532,20 +541,12 @@ fn boss_falls(
         gain.write(crate::progress::GainXp { xp: 20.0 * run.floor as f32, why: "boss".into() });
         if first {
             toast.write(Toast(format!("{} is cleared", d.name)));
-            waypoints.list.push(crate::map::Waypoint { name: format!("Cleared: {}", d.name), pos: d.outside, icon: crate::map::Icon::Dungeon });
-            if let Some(n) = d.chain {
-                if let Some(urn) = below.delve.claim_urn(n)
-                    && let Some(item) = items.id(urn)
-                {
-                    spill.write(Spill { stack: Stack::new(item, 1), at: s.at });
-                    toast.write(Toast(format!("The boss drops the {}", items.get(item).title)));
-                }
-                if let Some(next) = generator.0.chain_dungeon(n + 1) {
-                    waypoints.list.push(crate::map::Waypoint { name: next.name.clone(), pos: next.outside, icon: crate::map::Icon::Dungeon });
-                    if n < 4 {
-                        toast.write(Toast(format!("A passage opens in the wall: it leads out near {}", next.name)));
-                    }
-                }
+            if let Some(n) = d.chain
+                && let Some(urn) = below.delve.claim_urn(n)
+                && let Some(item) = items.id(urn)
+            {
+                spill.write(Spill { stack: Stack::new(item, 1), at: s.at });
+                toast.write(Toast(format!("The boss drops the {}", items.get(item).title)));
             }
         } else {
             toast.write(Toast(if run.floor < run.floors { "The boss falls and drops its key. It opens the stair down".into() } else { "The boss falls. The way out is open".to_string() }));

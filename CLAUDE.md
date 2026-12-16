@@ -342,14 +342,16 @@ This is not a Minecraft clone: original names, art, creatures and systems only.
   urns (carpentry after the tool urn, gear and vehicle after carpentry). New benches reuse an older bench's board
   (`StationKind::base`: layout, slots, tool, size) and add a few parts of their own in `models::parts`. Chairs,
   tables and doors are box models (see Furniture below); glass and windows are see-through blocks.
-- Dungeons (combat plan steps 4-6, Claude Doc "Block Game: Combat and Dungeon Plan"): one system. Gates on the island
-  are `worldgen::dungeons` (pure), scenery only (no veil, nobody walks in; Ethan's call: the only way in is
-  Brindlespheimer's vision at the stones). Only the five story dungeons exist (no scattered ones), placed once per world in order (`search_chain`): 1 the Rotting Gate
+- Dungeons (combat plan steps 4-6, Claude Doc "Block Game: Combat and Dungeon Plan"): one system. The five story
+  dungeons are `worldgen::dungeons` (pure) data only: an id, theme and spot on the island, no gate is built any more
+  (Ethan's call: the only way in is Brindlespheimer's vision at the stones, and every place in it is an astral island
+  field). Saved chunks from older worlds get the ground back where a gate stood (`WorldGen::strip_old_gates`, on load).
+  The delve floors below still work but no vision place uses them (`BLOCKGAME_DELVE` only). Only the five story dungeons exist (no scattered ones), placed once per world in order (`search_chain`): 1 the Rotting Gate
   (arch, rotting bog, 1 floor: kept simple, Messler is freed in its boss room), 2-4 gatehouses spaced along the way from the Gate to the castle (flooded crypt 3,
   root-choked hall 3, collapsed mine 4), 5 the vault in the castle court (frozen vault, 4). `Dungeon` has `id`, `name`,
-  `theme`, `floors`, `chain`, `look` (Gatehouse/Arch/Vault), `door` (`inside(p)`), `outside`, `veil` (the doorway opening), `bounds`;
+  `theme`, `floors`, `chain`, `look` (Gatehouse/Arch/Vault), `door` (`inside(p)`), `outside`, `bounds` (the old gate's box);
   `WorldGen::{dungeons_in, dungeon(id), chain_dungeon(n), rotting_gate()}`. Spirit ward: `WorldGen::warded` covers
-  entrances, barrows, villages and the whole pocket; `interact` won't break, place or pick there (toast "Dungeons Are
+  barrows, villages and the whole pocket; `interact` won't break, place or pick there (toast "Dungeons Are
   Protected From Mining"), except `cracked_stone` and `cracked_floor`. Themes and the chain in `assets/data/dungeons.ron` (walls, floor, pillar, growth, pools, foes,
   `warden` = every floor's boss but the last, `boss` = the last's, hazard weights, puzzle kinds; every wall/floor/pillar/
   growth block must be solid and opaque, checked on load: no leaves or ice, which let the sky and wind in); room templates in
@@ -396,8 +398,9 @@ This is not a Minecraft clone: original names, art, creatures and systems only.
   heal, elite's hoard; no floating marks), boons stack until you leave (Might, Ward, Fleet, Mend, Thirst, Fortune; read by
   `interact`, `survival::take_hits`, `survival::set_body`), Tallow the peddler in shop rooms (trades.ron `shop`, old coin).
   Chests on a floor roll loot.ron `dungeon_prize/treasure/puzzle/secret`. Brindlespheimer stands at his mossy stones
-  (`cast::keep_brindlespheimer`) and explains the rules on first talk (dialogue node `rules`, also in C03). Prisoners: Messler in the Rotting Gate's last boss room once its
-  boss is down, Liora on the Flooded Crypt's floor 2. Story beat `Dungeon(n)` = story dungeon n cleared; Orrin and the
+  (`cast::keep_brindlespheimer`) and explains the rules on first talk (dialogue node `rules`, also in C03). Prisoners: Messler on the Rotting Gate's astral islands, Liora on
+  the Flooded Crypt's (`astral`). Every way back (exit, passage, falling, the circle of lights) wakes you at the stones
+  (`delve::wake_spot`), never at a gate. Story beat `Dungeon(n)` = story dungeon n cleared; Orrin and the
   star urn appear on the castle tower only after the vault is cleared. Screenshots: `BLOCKGAME_GATE=1` starts facing the
   Rotting Gate, `BLOCKGAME_DELVE=n[:floor]` starts a run in story dungeon n, `BLOCKGAME_SPIRIT=cast` runs the cinematic,
   `=1` starts as a spirit.
@@ -505,7 +508,7 @@ This is not a Minecraft clone: original names, art, creatures and systems only.
   `cutscene::Story` also keeps `met`, `when`, clues in order found, and `edits` (Swap/Place steps wait there until their
   area is loaded: `apply_edits`). New cutscene steps `Follow(actor)` and `Remove(actor)`. Cutscene start requests queue
   while one plays (`Playing::busy`). `cutscene::Places` (camp = bedroll, else the ancestral urn; gate, sporrow, castle,
-  forge) is shared with encounters (`Place(name, r)` now spawns at the place). Prisoners (see Dungeons; `story::PRISON_POST`, gone with the floor) until C08/C09 set `liora_found`/
+  forge) is shared with encounters (`Place(name, r)` now spawns at the place). Prisoners (see Dungeons; `story::PRISON_POST`, gone with the visit) until C08/C09 set `liora_found`/
   `messler_found` and they follow you. Flags from the game: `fed_messler` (Messler's feed service), `used_telescope`.
   J opens the journal (clue texts in story.ron `clues`; `BLOCKGAME_JOURNAL=1`). New NPC kinds `sporrow_elder` and `aunt`. The raid: C11 (night after C10, at camp) ends in encounter `raid_camp`
   (5 `court_soldier`s from an airship: rifle bolts at range, a cut within `close`, the new foes.ron field), then C12
@@ -818,15 +821,14 @@ This is not a Minecraft clone: original names, art, creatures and systems only.
   `stones` in `cutscene::Places`; `cast::keep_brindlespheimer`), unsure why he's there. His reply `act: Vision` opens the vision
   (`astral::vision`, drawn like an urn tree on the same `UrnVoid` dark, violet): places from `assets/data/astral.ron` in story
   order (one opens when the story dungeon before it is cleared). Going casts the spirit form (`Spirit::cast_into`) and warps;
-  your body waits at the stones (`Below.home`: runs, astral visits and a fallen spirit come back there). A `Dungeon` place is
-  the dungeon's run as before (the Rotting Gate). An `Islands` place (the Flooded Crypt, where the court hides Liora) is a
-  realm of its own: `worldgen::astral` (pure) lays out floating islands on a jittered 72-block grid round a start island in
+  your body waits at the stones (`Below.home`: runs, astral visits and a fallen spirit come back there). Every place is `Islands`
+  (`Dungeon`, a delve run, is kept in the code but unused): a realm of its own: `worldgen::astral` (pure) lays out floating islands on a jittered 72-block grid round a start island in
   the `ASTRAL` region (x -7000, z 7000, y 760; nothing else generates there; chunks built from `world::AstralArea`, never
   saved, warded), every island bridged towards the start plus extra bridges, dressed in the dungeon's theme, fresh every
   visit. `astral` runs a visit: waves of the theme's foes from the islands round you, faster, bigger, tougher and more elite
   the longer you stay (`astral::rules::pressure`); rare boss islands (`BOSS_CHANCE`, one sure at ring `SURE_RING`) wake the
   theme's boss when you step on; the first one down clears the place (`Delve::clear`, story `Dungeon(n)`), drops its urn and
-  frees the prisoner chained at the far side (C08 as before). The circle of lights on the start island, falling off, or the
+  frees the prisoner chained at the far side (Messler, C09, at the Rotting Gate; Liora, C08, at the Flooded Crypt). The circle of lights on the start island, falling off, or the
   spirit falling takes you back. Look: violet starry sunless sky and haze (`sky::ASTRAL_*`), drifting motes, no rain.
   Screenshots: `BLOCKGAME_VISION=1`, `BLOCKGAME_ASTRAL=2` (`=2:boss`).
 - Vision crystals: places 3-5 in astral.ron (Root-choked Hall, Collapsed Mine, Castle Vault) also need a `crystal` given to

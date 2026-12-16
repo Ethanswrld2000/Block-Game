@@ -1,6 +1,5 @@
 //! The story: beats (`assets/data/story.ron`, pure rules in `beats`) that start
-//! cutscenes when their conditions hold, the prisoners below the Rotting Gate
-//! (Liora on depth 2, Messler in the depth 3 boss room), and the journal (J)
+//! cutscenes when their conditions hold, and the journal (J)
 //! listing the clues found. Progress lives in `cutscene::Story` (`story.ron`).
 
 pub mod beats;
@@ -14,7 +13,7 @@ use crate::camera::{FlyCamera, Menus};
 use crate::cutscene::{Places, Playing, StartCutscene, Story};
 use crate::inventory::Inventory;
 use crate::items::Items;
-use crate::npc::{body::SpawnNpc, talk::Talk, Npc, NpcBook, Order};
+use crate::npc::{talk::Talk, Npc, NpcBook};
 use crate::player::Player;
 use crate::book::{ink, Book, BookLook, INK_FAINT};
 use crate::theme::{colors, sizes, text, NoShadow, Theme};
@@ -28,14 +27,14 @@ impl Plugin for StoryPlugin {
         app.insert_resource(StoryBook(data))
             .init_resource::<Journal>()
             .add_systems(crate::menu::GameStartup, spawn_journal)
-            .add_systems(crate::menu::GameUpdate, (note, check_beats, prisoners, journal).chain().after(crate::npc::talk::TalkSet));
+            .add_systems(crate::menu::GameUpdate, (note, check_beats, journal).chain().after(crate::npc::talk::TalkSet));
     }
 }
 
 #[derive(Resource)]
 pub struct StoryBook(pub StoryData);
 
-/// `Npc.post` of a prisoner below the gate (not saved; it goes when the floor does).
+/// `Npc.post` of a prisoner on the astral islands (not saved; it goes with the visit, `astral`).
 pub const PRISON_POST: u64 = u64::MAX - 3;
 /// How often beats are checked (seconds).
 const CHECK_EVERY: f32 = 0.5;
@@ -120,63 +119,6 @@ fn check_beats(
         info!("story beat {} -> {}", b.id, b.play);
         start.write(StartCutscene(b.play.clone()));
     }
-}
-
-/// Messler waits in the Rotting Gate's last boss room once its boss is down, and
-/// Liora in a fight room half way along the Flooded Crypt's second floor, until
-/// found. They go with the floor (a fresh floor brings them back) unless a
-/// cutscene took them along.
-#[allow(clippy::too_many_arguments)]
-fn prisoners(
-    mut commands: Commands,
-    below: Option<Res<crate::delve::Below>>,
-    story: Res<Story>,
-    npc_book: Res<NpcBook>,
-    npcs: Query<(Entity, &Npc)>,
-    mut spawn: MessageWriter<SpawnNpc>,
-    mut on: Local<Option<(u32, u8, bool)>>,
-) {
-    let floor = below.as_ref().and_then(|b| b.floor.clone());
-    let run = below.as_ref().and_then(|b| b.run);
-    let here = run.map(|r| (r.number, r.floor, r.boss_down));
-    if here == *on {
-        return;
-    }
-    *on = here;
-    // The floor changed: the old one's prisoners go.
-    for (e, n) in &npcs {
-        if n.post == Some(PRISON_POST) {
-            commands.entity(e).despawn();
-        }
-    }
-    let (Some(floor), Some(run)) = (floor, run) else { return };
-    // Liora is held on the Flooded Crypt's astral islands now (`astral`); Messler waits on the Rotting Gate's
-    // last floor (its only one), in the boss room.
-    for (who, chain, at_floor, found, boss_room) in [("messler", 1, None, "messler_found", true)] {
-        let Some(kind) = npc_book.kinds.iter().position(|k| k.dialogue == who) else { continue };
-        if run.chain != Some(chain) || run.floor != at_floor.unwrap_or(run.floors) || (boss_room && !run.boss_down) {
-            continue;
-        }
-        if story.flags.contains(found) || npcs.iter().any(|(_, n)| n.kind == kind && n.post != Some(PRISON_POST)) {
-            continue;
-        }
-        let Some(at) = prison_spot(&floor, boss_room) else { continue };
-        let mut npc = Npc::new(kind, 0.0);
-        npc.order = Order::Stay;
-        npc.post = Some(PRISON_POST);
-        spawn.write(SpawnNpc { npc, at: Vec3::from_array(at) });
-    }
-}
-
-/// Where a prisoner waits (feet): the middle of a fight room (or ambush) half way along, or of
-/// the boss room (pure).
-pub fn prison_spot(floor: &worldgen::Floor, boss_room: bool) -> Option<[f32; 3]> {
-    let fights: Vec<usize> = (0..floor.rooms.len()).filter(|&i| matches!(floor.rooms[i].kind, worldgen::RoomType::Fight | worldgen::RoomType::Ambush)).collect();
-    let i = if boss_room { floor.boss_room } else { *fights.get(fights.len() / 2)? };
-    let r = &floor.rooms.get(i)?.inner;
-    // Off the very middle (the boss stood there, and pillars may).
-    let mid = floor.room_free_spot(i).unwrap_or([(r.min[0] + r.max[0]) / 2, floor.floor_y, (r.min[2] + r.max[2]) / 2]);
-    Some([mid[0] as f32 + 0.5, mid[1] as f32, mid[2] as f32 + 0.5])
 }
 
 // ---- The journal ----
@@ -394,25 +336,5 @@ mod tests {
         assert!(quest_entry(&data, &flags).is_none());
     }
 
-    #[test]
-    fn prisoners_wait_in_a_fight_room_and_the_boss_room() {
-        let tiles = voxel::TileSheet::from_ron(include_str!("../../../../assets/textures/blocks.ron")).unwrap();
-        let reg = voxel::BlockRegistry::from_ron(include_str!("../../../../assets/data/blocks.ron"), &tiles).unwrap();
-        let d = worldgen::Delves::load(include_str!("../../../../assets/data/dungeons.ron"), include_str!("../../../../assets/data/rooms.ron"), &reg).unwrap();
-        for run in 1..6 {
-            let plan = worldgen::FloorPlan { seed: 7, dungeon: 2, theme: 1, run, floor: 2, floors: 3, chain: true, done: false };
-            let f = worldgen::delve::floor(&d, &plan);
-            let spot = prison_spot(&f, false).expect("a fight room");
-            let r = f.room_at(spot).expect("in a room");
-            assert!(matches!(f.rooms[r].kind, worldgen::RoomType::Fight | worldgen::RoomType::Ambush));
-            let boss = prison_spot(&f, true).unwrap();
-            assert_eq!(f.room_at(boss), Some(f.boss_room));
-            // The Rotting Gate: one floor, Messler in its boss room.
-            let gate = worldgen::delve::floor(&d, &worldgen::FloorPlan { seed: 7, dungeon: 1, theme: 0, run, floor: 1, floors: d.chain[0].floors, chain: true, done: false });
-            assert!(gate.plan.last() && gate.stair.is_none());
-            let cell = prison_spot(&gate, true).expect("a spot in the boss room");
-            assert_eq!(gate.room_at(cell), Some(gate.boss_room));
-        }
-    }
 
 }
