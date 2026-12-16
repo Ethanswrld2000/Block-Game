@@ -839,6 +839,14 @@ This is not a Minecraft clone: original names, art, creatures and systems only.
   Isle (`worldgen::landmarks::HeartIsle`, `WorldGen::heart_isle`, once per world, 900-1600 from spawn, `SKY_MIN` + 270, above
   every other island: a glimmer-moss meadow with star-crystal spires on one long downward spike, floating shards round it,
   `islands::span` shapes it). Giving the last vision crystal marks it on the map. Main quest step `crystal`.
+- Giant worm: `game::worm` (numbers in `assets/data/worm.ron`, pure rules in `worm::rules`). A chain of box segments led by a
+  fanged head that swims through solid ground (doesn't dig it): `Mode::Wander` round its home underground, `Burrow` after you
+  within `sense` (heads under you, dives deeper when close), `Leap` out at you once close and `leap_depth` below (ballistic,
+  tops out `leap_over` above you), falling back in. Out of the ground it falls. Segments follow the head like a rope. Each
+  segment has its own health (fists/tools via `Aimed`/`Strike`, swords via `Swung`); a destroyed one splits the worm
+  (`Worm::split`): every run of living segments at least `min_segments` long is a worm, its front segment a new head.
+  Head bites, body bruises (`hit_every`). Not saved; ignores a flying player. `SpawnWorm { at }` or Ctrl+Shift+U spawns one.
+  Screenshots: `BLOCKGAME_WORM=10` arches a still worm out of the ground that many blocks ahead of the camera, side on.
 - Next: see `docs/GAMEPLAY_LOOP.md`.
 
 ## Testing without a screen
