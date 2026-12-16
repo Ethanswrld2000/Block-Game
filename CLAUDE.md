@@ -502,7 +502,7 @@ This is not a Minecraft clone: original names, art, creatures and systems only.
   trigger, at }` says a random bark (Messler's cooking remarks use it). `game::cutscene` (`assets/data/cutscenes.ron`; pure
   runner and triggers in `cutscene::script`): triggers Near (NPC + line of sight), Area (place: camp, gate, sporrow, castle,
   forge), Cleared (encounter), Boss (story dungeon n cleared), Made (bench item, `board::Crafted`), Placed (block), TimeAfter (flag + hours);
-  actors are NPC dialogue keys, brought in (spawned, placed or walked to their mark via `Npc.cue`/`face`) before the steps:
+  actors are NPC dialogue keys, brought in (spawned, placed or walked to their mark via `Npc.cue`/`face`; any cue walk that gets no nearer for `npc::CUE_STUCK` (2 s) puts the NPC on its mark, `npc::CueStall`) before the steps:
   Say, Camera, CameraMove, Walk, Face, Wait, Fade, Encounter, Flag, Clue, Give, Swap, Place. An NPC that speaks in a cutscene counts as met (its next talk opens on `again`). Draws through the talk's bars
   (`Talk.scene`), locks input, hides the HUD, world keeps running; click ends a line, hold Esc skips (lasting steps still
   apply). Once per world: `Story { flags, clues, played, made, placed }` saved to `story.ron`. Authored: C03 (near Brindlespheimer), C15 (airship made; Wren and Liora). `game::encounter` (`assets/data/encounters.ron`,
