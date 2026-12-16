@@ -523,7 +523,7 @@ fn boss_falls(
             *dice = dice.wrapping_mul(1_664_525).wrapping_add(1_013_904_223);
             (*dice >> 8) as f32 / (1u32 << 24) as f32
         };
-        for stack in loot.roll(if is_boss(s.tag) { "rotting_warden" } else { "rotting" }, &mut rand) {
+        for stack in loot.roll(&loot.table_for(if is_boss(s.tag) { "rotting_warden" } else { "rotting" }, below.dungeon.as_ref().and_then(|d| d.chain)), &mut rand) {
             spill.write(Spill { stack, at: s.at });
         }
         if !is_boss(s.tag) {
@@ -542,6 +542,12 @@ fn boss_falls(
         gain.write(crate::progress::GainXp { xp: 20.0 * run.floor as f32, why: "boss".into() });
         if first {
             toast.write(Notice::info(format!("{} is cleared", d.name)));
+            if let Some(n) = d.chain
+                && let Some(trophy) = rules::trophy_for(n)
+                && let Some(item) = items.id(trophy)
+            {
+                spill.write(Spill { stack: Stack::new(item, 1), at: s.at });
+            }
             if let Some(n) = d.chain
                 && let Some(urn) = below.delve.claim_urn(n)
                 && let Some(item) = items.id(urn)

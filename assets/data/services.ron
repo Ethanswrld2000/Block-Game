@@ -10,14 +10,15 @@
     // Things people make for you: hand over `needs` and they give you `makes`.
     // only_unknown: offered only while no recipe you've learned makes it.
     // once: true = a quest, offered until you have had it once (story flag `got:<tree>:<item>`).
+    // cleared: n = offered only once the first n story dungeons are cleared (keeps steel and spirit tools in their tier).
     commissions: {
         // Gilm: tools you can't make yet.
         "gilm": (only_unknown: true, list: [
-            (makes: "steel_pickaxe", needs: {"raw_iron": 4, "coal": 3, "stick": 1}),
-            (makes: "steel_axe", needs: {"raw_iron": 3, "coal": 3, "stick": 1}),
-            (makes: "steel_sword", needs: {"raw_iron": 5, "coal": 3, "stick": 1}),
-            (makes: "spirit_pickaxe", needs: {"raw_iron": 4, "spirit_ember": 3, "stick": 1}),
-            (makes: "spirit_axe", needs: {"raw_iron": 3, "spirit_ember": 3, "stick": 1}),
+            (makes: "steel_pickaxe", needs: {"raw_iron": 4, "coal": 3, "stick": 1}, cleared: 2),
+            (makes: "steel_axe", needs: {"raw_iron": 3, "coal": 3, "stick": 1}, cleared: 2),
+            (makes: "steel_sword", needs: {"raw_iron": 5, "coal": 3, "stick": 1}, cleared: 2),
+            (makes: "spirit_pickaxe", needs: {"raw_iron": 4, "spirit_ember": 3, "stick": 1}, cleared: 4),
+            (makes: "spirit_axe", needs: {"raw_iron": 3, "spirit_ember": 3, "stick": 1}, cleared: 4),
             // A quest, once per world: he cuts a vision crystal for Brindlespheimer's vision.
             (makes: "vision_crystal", needs: {"deepstone_shard": 2, "raw_iron": 2}, once: true),
         ]),

@@ -76,5 +76,10 @@
         "floor_key": (84, 338, 20, 20),
         "vision_crystal": (42, 360, 20, 20),
         "heart_crystal": (64, 360, 20, 20),
+        "rotcrown": (86, 360, 20, 20),
+        "tidebell": (108, 360, 20, 20),
+        "heartwood": (130, 360, 20, 20),
+        "foremans_lamp": (0, 376, 20, 20),
+        "rimecrown": (208, 378, 20, 20),
     },
 )

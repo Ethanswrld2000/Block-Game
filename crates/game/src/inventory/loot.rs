@@ -48,6 +48,12 @@ impl Loot {
         }
     }
 
+    /// The table to roll in story place `chain`: `<base>@<chain>` when loot.ron has one (drops by
+    /// the area's gear tier), else `base`.
+    pub fn table_for(&self, base: &str, chain: Option<u8>) -> String {
+        chain.map(|n| format!("{base}@{n}")).filter(|t| self.tables.contains_key(t)).unwrap_or_else(|| base.to_string())
+    }
+
     /// Roll a table: the stacks it gives this time. `rand` gives numbers in 0..1.
     pub fn roll(&self, table: &str, mut rand: impl FnMut() -> f32) -> Vec<Stack> {
         let mut out = Vec::new();
@@ -72,6 +78,22 @@ impl Loot {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn each_area_drops_its_own_tier() {
+        let (_, items) = crate::items::tests::load();
+        let loot = Loot::from_ron(include_str!("../../../../assets/data/loot.ron"), &items).unwrap();
+        for n in 1..=5 {
+            assert_eq!(loot.table_for("rotting", Some(n)), format!("rotting@{n}"));
+            assert_eq!(loot.table_for("rotting_warden", Some(n)), format!("rotting_warden@{n}"));
+        }
+        assert_eq!(loot.table_for("rotting", None), "rotting");
+        assert_eq!(loot.table_for("rotting", Some(9)), "rotting");
+        // The next tier never drops: no iron in the Rotting Gate, no steel before the Root-choked Hall.
+        let has = |t: &str, item: &str| loot.tables[t].iter().any(|(i, ..)| items.get(*i).name == item);
+        assert!(!has("rotting@1", "iron_sword") && !has("rotting_warden@1", "iron_sword"));
+        assert!(!has("rotting@2", "steel_sword") && !has("rotting_warden@2", "steel_sword"));
+    }
 
     #[test]
     fn barrow_chests_hold_coins() {

@@ -257,6 +257,7 @@ fn run_visit(
         return;
     }
     let to = home(&below, &trip.generator);
+    let strength = trip.astral.visit.as_ref().map_or(1.0, |v| trip.data.0.strength(v.chain));
     let Some(v) = trip.astral.visit.as_mut() else { return };
     let area = v.area.clone();
     // Off the edge: the vision lets go of you.
@@ -294,7 +295,7 @@ fn run_visit(
         && let Some(kind) = find(&theme.boss)
     {
         let at = Vec3::from_array(area.boss_spot(&isle));
-        spawn.write(SpawnFoe { boost: rules::boss_boost(v.seconds), tag: boss_tag(isle.cell), ..SpawnFoe::new(kind, at) });
+        spawn.write(SpawnFoe { boost: strength * rules::boss_boost(v.seconds), tag: boss_tag(isle.cell), ..SpawnFoe::new(kind, at) });
         toast.write(Notice::warn(book.kinds[kind].title.clone()).detail("Something the court keeps here wakes"));
     }
     // Waves: from the islands round you, over the bridges.
@@ -334,7 +335,7 @@ fn run_visit(
         let isle = from[(rand() * from.len() as f32) as usize % from.len()];
         let at = Vec3::from_array(isle.spot(rand() * std::f32::consts::TAU, 0.35 + 0.4 * rand()));
         let kind = list[(rand() * list.len() as f32) as usize % list.len()];
-        spawn.write(SpawnFoe { boost: p.boost, tag: TAG | (k as u32 & 0xFF), elite: rand() < p.elite, ..SpawnFoe::new(kind, at + Vec3::Y * 0.1) });
+        spawn.write(SpawnFoe { boost: strength * p.boost, tag: TAG | (k as u32 & 0xFF), elite: rand() < p.elite, ..SpawnFoe::new(kind, at + Vec3::Y * 0.1) });
     }
     if n > 0 && v.seconds > 240.0 && rand() < 0.3 {
         toast.write(Notice::info("The plane grows restless. More are coming"));
@@ -364,7 +365,7 @@ fn slain(
             (*dice >> 8) as f32 / (1u32 << 24) as f32
         };
         let boss = tag_cell(s.tag);
-        for stack in loot.roll(if boss.is_some() { "rotting_warden" } else { "rotting" }, &mut rand) {
+        for stack in loot.roll(&loot.table_for(if boss.is_some() { "rotting_warden" } else { "rotting" }, astral.visit.as_ref().map(|v| v.chain)), &mut rand) {
             spill.write(Spill { stack, at: s.at });
         }
         let (Some(cell), Some(v)) = (boss, astral.visit.as_mut()) else { continue };
@@ -376,6 +377,12 @@ fn slain(
         let d = v.dungeon.clone();
         if below.delve.clear(d.id, d.floors) {
             toast.write(Notice::info(format!("{} is cleared", data.0.areas.iter().find(|a| a.chain == v.chain).map_or(d.name.clone(), |a| a.title.clone()))));
+            if let Some(trophy) = crate::delve::rules::trophy_for(v.chain)
+                && let Some(item) = items.id(trophy)
+            {
+                spill.write(Spill { stack: Stack::new(item, 1), at: s.at });
+                toast.write(Notice::info(format!("The boss drops the {}", items.get(item).title)));
+            }
             if let Some(urn) = below.delve.claim_urn(v.chain)
                 && let Some(item) = items.id(urn)
             {

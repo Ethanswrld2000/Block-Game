@@ -203,6 +203,13 @@
         // (journey.ron `reward`) and Gilm's commission; the Heart Crystal only from the Shardfall Isle (`skyheart`).
         (name: "vision_crystal", title: "Vision Crystal", kind: Material, mass: 0.2, stack: 8),
         (name: "heart_crystal", title: "Heart Crystal", kind: Material, mass: 0.5, stack: 1),
+        // Trophies: each story dungeon's last boss drops one the first time it falls (game::delve::rules::trophy_for).
+        // The next tier's forge step in urns.ron takes it, so no tier of gear can be skipped.
+        (name: "rotcrown", title: "Rotcrown", kind: Material, mass: 1.0, stack: 1),
+        (name: "tidebell", title: "Tidebell", kind: Material, mass: 1.0, stack: 1),
+        (name: "heartwood", title: "Heartwood", kind: Material, mass: 1.0, stack: 1),
+        (name: "foremans_lamp", title: "Foreman's Lamp", kind: Material, mass: 1.0, stack: 1),
+        (name: "rimecrown", title: "Rimecrown", kind: Material, mass: 1.0, stack: 1),
         // Dropped by a dungeon floor's boss; opens the stair down in its arena (game::delve). Gone when you leave the floor.
         (name: "floor_key", title: "Boss Key", kind: Material, mass: 0.1, stack: 1),
         // A weapon.
@@ -237,7 +244,7 @@
         ),
         // Swords: tap for a three-cut combo, hold for an overhead heavy (left click, never mines);
         // hold right click to block, a block just as the cut comes parries it.
-        (name: "iron_sword", title: "Iron Sword", mass: 1.6, size: (1, 3), damage: 9.0, swing: Slash, kind: Tool(speeds: {}),
+        (name: "iron_sword", title: "Iron Sword", mass: 1.6, size: (1, 3), damage: 11.0, swing: Slash, kind: Tool(speeds: {}),
             moves: (light: [Slash, SlashBack, Slash], heavy: Heavy, reach: 3.0, arc: 55.0)),
         (name: "steel_sword", title: "Steel Sword", mass: 1.4, size: (1, 3), damage: 12.0, swing: Slash, kind: Tool(speeds: {}),
             moves: (light: [Slash, SlashBack, Slash], heavy: Heavy, reach: 3.0, arc: 55.0)),
