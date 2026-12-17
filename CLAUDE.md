@@ -868,6 +868,11 @@ This is not a Minecraft clone: original names, art, creatures and systems only.
   caves are filled, so they cross chunk edges and show on cave walls. Ores: coal and copper shallow, iron mid, silver from
   y -70, gold and garnet in deeprock below y -150 (drop `raw_copper`, `raw_silver`, `raw_gold`, `garnet`). blocks.ron
   `rock:` names the rock an ore sits in (shown round its chunks when chipped; default stone).
+  Chipping follows the face you strike: hit another face and the hole moves there (`interact::chip`), never shallower
+  and never with fewer ore chunks out, so no ore drops twice.
+- Caves (`worldgen::CaveField`): chambers open wider with depth (`CHEESE_SHALLOW` 0.62 to `CHEESE_DEEP` 0.47 by y -260),
+  two crossing tunnel networks whose width wanders (`TUNNEL_THIN`..`TUNNEL_WIDE`, `cave_width` noise), and cave mouths
+  on the main island where `cave_mouth` noise is over `CAVE_MOUTH` (tunnels may break the surface there).
 - Next: see `docs/GAMEPLAY_LOOP.md`.
 
 ## Testing without a screen
