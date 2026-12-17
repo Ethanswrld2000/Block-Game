@@ -21,6 +21,7 @@
 //   dig_to:      dug without a tool rated for its material (a shovel for soil), it doesn't go at once:
 //                it becomes this lower layer of itself (dirt -> dirt_layer_6 -> 4 -> 2 -> gone)
 //   slows:       walking speed while you stand in it, 0..1 (brush; default 1)
+//   rock:        ore only: the rock it sits in, shown round the ore chunks as it's chipped (default stone)
 [
     (name: "air", solid: false, opaque: false, hardness: 0.0),
     (name: "stone", top: "stone", hardness: 4.5, material: "stone"),
@@ -44,6 +45,10 @@
     (name: "ice", top: "ice", opaque: false, translucent: true, hardness: 1.5, material: "stone"),
     (name: "coal_ore", top: "coal_ore", hardness: 6.0, material: "ore"),
     (name: "iron_ore", top: "iron_ore", hardness: 7.5, material: "ore"),
+    (name: "copper_ore", top: "copper_ore", hardness: 6.75, material: "ore"),
+    (name: "silver_ore", top: "silver_ore", hardness: 9.0, material: "ore"),
+    (name: "gold_ore", top: "gold_ore", hardness: 9.75, material: "ore", rock: "deeprock"),
+    (name: "garnet_ore", top: "garnet_ore", hardness: 10.5, material: "ore", rock: "deeprock"),
     (name: "skystone", top: "skystone", hardness: 4.5, material: "stone"),
     (name: "cloud_moss", top: "cloud_moss", hardness: 1.05, material: "soil", dig_to: "dirt_layer_6"),
     (name: "deeprock", top: "deeprock", hardness: 10.5, material: "stone"),

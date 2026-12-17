@@ -1,0 +1,15 @@
+// Ore veins (`worldgen::ores`). The world is cut into 16-block cubes; a cube whose middle lies
+// between `from` and `to` (y) holds one vein of a kind with `chance` (0..1). A vein is a
+// rounded rod from a random point in the cube, `length` blocks long (min, max), mostly level,
+// `thick` blocks in radius (min, max). Blocks in it that are one of `rocks` turn to the ore
+// with `fill` chance (0..1). Kinds are laid in this order; a later one can overwrite an earlier
+// only where it still finds bare rock.
+// Stone turns to deeprock below y -64; the best ore is deep.
+[
+    (block: "coal_ore",   rocks: ["stone"],             from: -200, to: 200, chance: 0.7,  length: (4.0, 10.0), thick: (1.0, 1.8), fill: 0.6),
+    (block: "copper_ore", rocks: ["stone"],             from: -60,  to: 140, chance: 0.45, length: (4.0, 9.0),  thick: (1.0, 1.5), fill: 0.55),
+    (block: "iron_ore",   rocks: ["stone", "deeprock"], from: -300, to: -10, chance: 0.6,  length: (4.0, 8.0),  thick: (1.0, 1.4), fill: 0.55),
+    (block: "silver_ore", rocks: ["stone", "deeprock"], from: -420, to: -70, chance: 0.3,  length: (3.0, 7.0),  thick: (0.9, 1.3), fill: 0.5),
+    (block: "gold_ore",   rocks: ["deeprock"],          from: -520, to: -150, chance: 0.2, length: (2.0, 5.0),  thick: (0.9, 1.2), fill: 0.5),
+    (block: "garnet_ore", rocks: ["deeprock"],          from: -520, to: -120, chance: 0.15, length: (0.0, 2.0), thick: (0.9, 1.3), fill: 0.4),
+]

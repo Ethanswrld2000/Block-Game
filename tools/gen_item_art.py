@@ -759,6 +759,32 @@ def raw_iron(c):
     c.dot(5, 14, hexc("6a4a3a"))
 
 
+def _raw_ore(c, rock, metal):
+    c.poly([(2, 12), (6, 5), (13, 3), (18, 9), (16, 16), (8, 18)], hexc(rock))
+    for x, y in [(6, 9), (12, 6), (11, 13), (15, 10)]:
+        c.rect(x, y, x + 2, y + 2, hexc(metal), kind="metal")
+    c.dot(5, 14, mul(hexc(rock), 0.7))
+
+
+def raw_copper(c):
+    _raw_ore(c, "7a6a5c", "d8844a")
+
+
+def raw_silver(c):
+    _raw_ore(c, "6e6e74", "e2e8f0")
+
+
+def raw_gold(c):
+    _raw_ore(c, "4e4a52", "f2c440")
+
+
+def garnet(c):
+    c.poly([(4, 9), (10, 3), (16, 9), (10, 17)], hexc("8e1e2e"), kind="gem")
+    c.poly([(4, 9), (10, 3), (10, 9)], hexc("c83a4e"))
+    c.poly([(10, 9), (16, 9), (10, 17)], hexc("5e1220"))
+    c.dot(8, 7, hexc("ffc0c8"))
+
+
 def flint(c):
     c.poly([(3, 15), (6, 5), (11, 2), (17, 7), (15, 16), (8, 18)], FLINT, kind="gem")
     c.poly([(6, 5), (11, 2), (10, 9)], mix(FLINT, (200, 214, 236), 0.25))
@@ -1295,6 +1321,7 @@ DRAW = {f.__name__: f for f in [
     mold_bloom, deepstone_shard, warden_sigil, vision_crystal, heart_crystal, linen_robe, sun_hat, fur_boots, reed_breather,
     barley, mire_tuber, iron_shot, floor_key,
     iron_hammer, steel_hammer, wooden_shield, hide_shield, iron_shield,
+    raw_copper, raw_silver, raw_gold, garnet,
 ]}
 
 

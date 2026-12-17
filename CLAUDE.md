@@ -863,6 +863,11 @@ This is not a Minecraft clone: original names, art, creatures and systems only.
   the left and an icon for XP/level/place, newest at the bottom, at most `MOST` (4); the same words again just
   refresh. Rules in `notice::Board` (pure). Uses real time, so talks don't freeze them. Screenshot runs hold them;
   `BLOCKGAME_NOTICE=1` shows one of each kind.
+- Ore veins: `worldgen::ores` (pure) + `assets/data/ores.ron`: each kind has a y band, the rocks it grows in, a chance per
+  16-block cell, vein length and thickness, and fill. Veins are capsules worked out from world cells after the terrain and
+  caves are filled, so they cross chunk edges and show on cave walls. Ores: coal and copper shallow, iron mid, silver from
+  y -70, gold and garnet in deeprock below y -150 (drop `raw_copper`, `raw_silver`, `raw_gold`, `garnet`). blocks.ron
+  `rock:` names the rock an ore sits in (shown round its chunks when chipped; default stone).
 - Next: see `docs/GAMEPLAY_LOOP.md`.
 
 ## Testing without a screen

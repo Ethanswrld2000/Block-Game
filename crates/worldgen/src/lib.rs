@@ -25,6 +25,7 @@ mod dungeons;
 mod floating;
 mod islands;
 mod landmarks;
+pub mod ores;
 mod plants;
 mod structures;
 mod trees;
@@ -44,7 +45,7 @@ use fastnoise_lite::{FastNoiseLite, FractalType};
 use voxel::chunk::{index, CHUNK_VOLUME};
 use voxel::{BlockId, BlockRegistry, Chunk, ChunkPos, CHUNK_SIZE, CHUNK_SIZE_I32};
 
-use util::{hash3, lerp, noise, smoothstep, spline};
+use util::{lerp, noise, smoothstep, spline};
 
 /// Sea level in blocks.
 pub const SEA_LEVEL: i32 = 0;
@@ -100,7 +101,6 @@ struct Ids {
     dirt: BlockId,
     water: BlockId,
     coal: BlockId,
-    iron: BlockId,
     log: BlockId,
     leaves: BlockId,
     swamp_log: BlockId,
@@ -161,6 +161,8 @@ pub struct WorldGen {
     center: (i32, i32),
     /// Dungeon themes and room templates (`dungeons.ron`, `rooms.ron`).
     pub delves: delve::Delves,
+    /// Ore veins (`ores.ron`).
+    pub ores: ores::Ores,
     /// The five story dungeons, in order (`None` where the land had no room).
     chain: Vec<Option<Arc<dungeons::Dungeon>>>,
     /// Sporrow, Gilm's hut and the castle (one each per world).
@@ -211,7 +213,6 @@ impl WorldGen {
             dirt: b("dirt")?,
             water: b("water")?,
             coal: b("coal_ore")?,
-            iron: b("iron_ore")?,
             log: b("log")?,
             leaves: b("leaves")?,
             swamp_log: b("swamp_log")?,
@@ -249,6 +250,7 @@ impl WorldGen {
             structures: structures::Cache::default(),
             spawn: [0, 0, 0],
             center: (0, 0),
+            ores: ores::Ores::load(include_str!("../../../assets/data/ores.ron"), blocks)?,
             delves: delve::Delves::load(include_str!("../../../assets/data/dungeons.ron"), include_str!("../../../assets/data/rooms.ron"), blocks)?,
             chain: Vec::new(),
             landmarks: Landmarks::default(),
@@ -525,6 +527,7 @@ impl WorldGen {
         if hi > i32::MIN && min_y <= top_reach && max_y > lo {
             any = true;
             self.fill_terrain(pos, &cols, &mut dense);
+            self.ores.place(self.seed, pos, &mut dense);
             trees::place(self, pos, &mut dense);
             structures::place(self, pos, &mut dense);
             plants::place(self, pos, &cols, &mut dense);
@@ -603,28 +606,12 @@ impl WorldGen {
                         // Caves: carved below the surface layers, never right under the sea floor.
                         if depth > 4 && y > col.bottom + 6 && !(underwater && y > col.height - 12) && caves.is_cave(lx, ly, lz) {
                             b = BlockId::AIR;
-                        } else if b == rock {
-                            b = self.ore(wx, y, wz, rock);
                         }
                         b
                     };
                     dense[index(lx, ly, lz)] = b;
                 }
             }
-        }
-    }
-
-    fn ore(&self, x: i32, y: i32, z: i32, rock: BlockId) -> BlockId {
-        if rock != self.ids.stone {
-            return rock;
-        }
-        // Ores come in small clusters: the cluster cell decides, the block jitters.
-        let cell = hash3(self.seed ^ 0x0E, x.div_euclid(3), y.div_euclid(3), z.div_euclid(3));
-        let here = hash3(self.seed ^ 0x0F, x, y, z);
-        match cell % 1000 {
-            0..=9 if !here.is_multiple_of(3) => self.ids.coal,
-            10..=14 if y < SEA_LEVEL - 10 && here.is_multiple_of(2) => self.ids.iron,
-            _ => rock,
         }
     }
 

@@ -64,6 +64,9 @@ struct BlockSpec {
     /// it turns into this block, a lower layer of itself (dirt -> dirt_layer_6 -> ...).
     #[serde(default)]
     dig_to: Option<String>,
+    /// Ore: the rock it sits in, whose tile shows round the ore chunks when it's chipped (default stone).
+    #[serde(default)]
+    rock: Option<String>,
     /// Walking speed while you stand in it (brush), 0..1 (default 1).
     #[serde(default = "one")]
     slows: f32,
@@ -275,6 +278,8 @@ pub struct BlockDef {
     pub tree: Option<TreePart>,
     /// What digging it without the right tool leaves behind (a lower layer).
     pub dig_to: Option<BlockId>,
+    /// Ore: the rock it sits in (shown round the ore chunks when chipped), if not stone.
+    pub rock: Option<BlockId>,
     /// Walking speed while standing in it, 0..1 (brush slows you).
     pub slows: f32,
     /// A layer with a plant or pebble standing in it (`<layer>+<detail>`,
@@ -364,6 +369,7 @@ impl BlockRegistry {
         let mut defs = Vec::with_capacity(specs.len());
         let mut by_name = HashMap::new();
         let mut digs = Vec::new();
+        let mut rocks = Vec::new();
         let mut fills = Vec::new();
         for (i, s) in specs.into_iter().enumerate() {
             if s.fills_around && s.shape == Shape::Layer {
@@ -393,6 +399,9 @@ impl BlockRegistry {
             if let Some(to) = s.dig_to {
                 digs.push((i, s.name.clone(), to));
             }
+            if let Some(to) = s.rock {
+                rocks.push((i, s.name.clone(), to));
+            }
             defs.push(BlockDef {
                 name: s.name,
                 textures,
@@ -410,6 +419,7 @@ impl BlockRegistry {
                 axis: s.axis,
                 tree: s.tree,
                 dig_to: None,
+                rock: None,
                 slows: s.slows.clamp(0.0, 1.0),
                 inside: None,
                 notch: None,
@@ -419,6 +429,10 @@ impl BlockRegistry {
         for (i, block, to) in digs {
             let id = *by_name.get(&to).ok_or(RegistryError::UnknownDigTo { block, to })?;
             defs[i].dig_to = Some(id);
+        }
+        for (i, block, to) in rocks {
+            let id = *by_name.get(&to).ok_or(RegistryError::UnknownDigTo { block, to })?;
+            defs[i].rock = Some(id);
         }
         // Snow that fills up around plants and pebbles: one block per layer and
         // detail, after every listed block so listed ids don't move (saves go by name).
