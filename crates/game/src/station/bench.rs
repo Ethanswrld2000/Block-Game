@@ -143,8 +143,14 @@ const fn plain(name: &'static str, cap: u16) -> SlotDef {
 /// The tool bench: a long groove for the handle and a hollow for the material.
 pub const TOOL_BENCH_SLOTS: [SlotDef; 2] = [plain("handle", 1), plain("material", 4)];
 
-/// The carpentry bench: a bed for logs and boards, and a vise.
-pub const CARPENTRY_SLOTS: [SlotDef; 2] = [plain("bed", 8), plain("vise", 4)];
+/// One pile: up to four kinds of things heaped together, any order (the
+/// crafting mat and the carpentry station; recipes list a `mix`).
+const fn pile(name: &'static str) -> SlotDef {
+    SlotDef { name, cap: 12, kind: SlotKind::Mix }
+}
+
+/// The carpentry station: one pile on its bed.
+pub const CARPENTRY_SLOTS: [SlotDef; 4] = [pile("pile_1"), pile("pile_2"), pile("pile_3"), pile("pile_4")];
 
 /// The carpentry table: the wood to join on the top, and what joins it.
 pub const CARPENTRY_TABLE_SLOTS: [SlotDef; 2] = [plain("top", 8), plain("joint", 4)];
@@ -153,8 +159,8 @@ pub const CARPENTRY_TABLE_SLOTS: [SlotDef; 2] = [plain("top", 8), plain("joint",
 /// their trays, and the engine's metal in the gear box.
 pub const MACHINATION_SLOTS: [SlotDef; 4] = [plain("keel", 8), plain("rigging", 8), plain("envelope", 4), plain("engine", 8)];
 
-/// The camp mat: what lies on the mat, and what binds it.
-pub const CAMP_MAT_SLOTS: [SlotDef; 2] = [plain("base", 8), plain("tie", 8)];
+/// The crafting mat: one pile on the mat.
+pub const CAMP_MAT_SLOTS: [SlotDef; 4] = CARPENTRY_SLOTS;
 
 /// The cooking pot: up to four kinds of things in the pot, and the fire under it.
 pub const COOKING_POT_SLOTS: [SlotDef; 5] = [
@@ -608,105 +614,136 @@ mod tests {
         (items, data)
     }
 
+    const MAT: &str = "camp_mat";
+    const CARPENTRY: &str = "carpentry_bench";
+
+    /// A pile laid with these things, in this order.
+    fn pile(items: &Items, things: &[(&str, u16)]) -> Board {
+        let mut b = Board::default();
+        for (n, c) in things {
+            assert_eq!(b.put_mix(&CAMP_MAT_SLOTS, Stack::new(items.id(n).unwrap(), *c)), None, "{n}");
+        }
+        b
+    }
+
     #[test]
     fn a_stick_and_two_rocks_make_the_first_axe() {
         let (items, data) = data();
         let id = |n| items.id(n).unwrap();
-        let [base, tie] = CAMP_MAT_SLOTS;
-        let mut b = Board::default();
-        assert_eq!(b.put(tie, Stack::new(id("stick"), 1)), None);
-        assert_eq!(b.put(base, Stack::new(id("small_rock"), 1)), None);
+        let mut b = pile(&items, &[("stick", 1), ("small_rock", 1)]);
         // One rock isn't enough.
-        assert_eq!(b.strike(&data, "camp_mat"), Work::Nothing);
-        assert_eq!(b.put(base, Stack::new(id("small_rock"), 1)), None);
-        let r = data.matching("camp_mat", &b).unwrap();
+        assert_eq!(b.strike(&data, MAT), Work::Nothing);
+        b.put_mix(&CAMP_MAT_SLOTS, Stack::new(id("small_rock"), 1));
+        let r = data.matching(MAT, &b).unwrap();
         for k in 1..r.work {
-            assert_eq!(b.strike(&data, "camp_mat"), Work::Knock { done: k, of: r.work });
+            assert_eq!(b.strike(&data, MAT), Work::Knock { done: k, of: r.work });
         }
         let made = Stack::new(id("rough_axe"), 1);
-        assert_eq!(b.strike(&data, "camp_mat"), Work::Made(made));
+        assert_eq!(b.strike(&data, MAT), Work::Made(made));
         assert!(b.slots.is_empty());
         // It lies there until picked up; working again does nothing.
-        assert_eq!(b.strike(&data, "camp_mat"), Work::Nothing);
+        assert_eq!(b.strike(&data, MAT), Work::Nothing);
         assert_eq!(b.clear(), vec![made]);
     }
 
     #[test]
     fn the_most_that_fits_wins() {
-        let (items, mut data) = data();
-        data.learned.insert("improved_tool_bench".into());
-        let id = |n| items.id(n).unwrap();
-        let [handle, material] = TOOL_BENCH_SLOTS;
-        let mut b = Board::default();
-        b.put(handle, Stack::new(id("stick"), 1));
-        b.put(material, Stack::new(id("cobblestone"), 2));
-        assert_eq!(data.matching("tool_bench", &b).unwrap().makes.item, id("stone_axe"));
-        b.put(material, Stack::new(id("cobblestone"), 1));
-        assert_eq!(data.matching("tool_bench", &b).unwrap().makes.item, id("stone_pickaxe"));
-    }
-
-    #[test]
-    fn locked_recipes_wait_for_the_urn() {
-        let (items, mut data) = data();
-        let id = |n| items.id(n).unwrap();
-        let [handle, material] = TOOL_BENCH_SLOTS;
-        let mut b = Board::default();
-        b.put(handle, Stack::new(id("stick"), 1));
-        b.put(material, Stack::new(id("cobblestone"), 2));
-        assert!(data.matching("tool_bench", &b).is_none_or(|r| r.makes.item != id("stone_axe")), "the stone axe needs the improved tool bench");
-        assert!(!data.for_station("tool_bench").any(|r| r.makes.item == id("stone_axe")));
-        data.learned.insert("improved_tool_bench".into());
-        assert_eq!(data.matching("tool_bench", &b).unwrap().makes.item, id("stone_axe"));
-    }
-
-    #[test]
-    fn raw_wood_saws_into_planks_and_splits_into_slats() {
         let (items, data) = data();
         let id = |n| items.id(n).unwrap();
-        let [bed, _] = CARPENTRY_SLOTS;
-        for (station, makes) in [("carpentry_bench", Stack::new(id("planks"), 2)), ("block_crafter", Stack::new(id("wood_slats"), 2))] {
-            let mut b = Board::default();
-            b.put(bed, Stack::new(id("raw_wood"), 1));
-            let made = loop {
-                if let Work::Made(s) = b.strike(&data, station) {
-                    break s;
-                }
-            };
-            assert_eq!(made, makes, "{station}");
+        let mut b = pile(&items, &[("small_rock", 2), ("stick", 1)]);
+        assert_eq!(data.matching(MAT, &b).unwrap().makes.item, id("rough_axe"));
+        b.put_mix(&CAMP_MAT_SLOTS, Stack::new(id("small_rock"), 1));
+        assert_eq!(data.matching(MAT, &b).unwrap().makes.item, id("stone_pickaxe"));
+    }
+
+    #[test]
+    fn no_two_recipes_at_a_station_take_the_same_things() {
+        let (_, data) = data();
+        let mut seen = std::collections::BTreeSet::new();
+        for r in data.recipes.iter().filter(|r| r.special == Special::None) {
+            let mut parts: Vec<(ItemId, u16)> = r.mix.iter().chain(r.slots.values()).map(|s| (s.item, s.count)).collect();
+            parts.sort();
+            assert!(seen.insert((r.station.clone(), parts)), "two {} recipes take the same things ({:?})", r.station, r.makes);
         }
-        assert!(matches!(items.get(id("wood_slats")).kind, crate::items::ItemKind::Block(_)), "slats are a block you can place");
     }
 
     #[test]
-    fn the_carpentry_table_joins_building_supplies() {
+    fn only_the_three_stations_have_recipes() {
+        let (_, data) = data();
+        for r in data.recipes.iter().filter(|r| r.special == Special::None) {
+            assert!([MAT, CARPENTRY, "cooking_pot"].contains(&r.station.as_str()), "{} recipe", r.station);
+        }
+    }
+
+    #[test]
+    fn later_tiers_wait_for_cleared_areas() {
+        let (items, mut data) = data();
+        let id = |n| items.id(n).unwrap();
+        let b = pile(&items, &[("raw_iron", 4), ("stick", 1)]);
+        assert!(data.matching(MAT, &b).is_none(), "the iron sword is tier 2");
+        assert!(!data.for_station(MAT).any(|r| r.makes.item == id("iron_sword")));
+        data.learned.insert(crate::station::tier_key(2));
+        assert_eq!(data.matching(MAT, &b).unwrap().makes.item, id("iron_sword"));
+        // Every unlock is a tier or one of Messler's lessons.
+        for r in &data.recipes {
+            if let Some(u) = &r.unlock {
+                assert!(u.starts_with("tier:") || u.starts_with("messler:"), "unlock {u}");
+            }
+        }
+    }
+
+    #[test]
+    fn the_mat_makes_the_carpentry_station_which_makes_the_others() {
         let (items, data) = data();
         let id = |n| items.id(n).unwrap();
-        let [top, joint] = CARPENTRY_TABLE_SLOTS;
+        let mut b = pile(&items, &[("raw_wood", 4), ("stick", 2)]);
+        assert_eq!(cook(&mut b, &data, MAT), Stack::new(id("carpentry_station"), 1));
+        let mut b = pile(&items, &[("small_rock", 4), ("stick", 4), ("mud", 2)]);
+        assert_eq!(cook(&mut b, &data, CARPENTRY), Stack::new(id("cooking_pot"), 1));
+        let mut b = pile(&items, &[("raw_wood", 4), ("stick", 4)]);
+        assert_eq!(cook(&mut b, &data, CARPENTRY), Stack::new(id("map_table"), 1));
+        for n in ["crafting_mat", "carpentry_station", "cooking_pot", "map_table"] {
+            assert!(matches!(&items.get(id(n)).kind, crate::items::ItemKind::Station(s) if crate::station::StationKind::from_name(s).is_some()), "{n}");
+        }
+    }
+
+    #[test]
+    fn raw_wood_splits_into_slats_and_later_saws_into_planks() {
+        let (items, mut data) = data();
+        let id = |n| items.id(n).unwrap();
+        let mut b = pile(&items, &[("raw_wood", 1)]);
+        assert_eq!(cook(&mut b, &data, CARPENTRY), Stack::new(id("wood_slats"), 2));
+        assert!(matches!(items.get(id("wood_slats")).kind, crate::items::ItemKind::Block(_)), "slats are a block you can place");
+        data.learned.insert(crate::station::tier_key(2));
+        let mut b = pile(&items, &[("raw_wood", 2)]);
+        assert_eq!(cook(&mut b, &data, CARPENTRY), Stack::new(id("planks"), 3));
+    }
+
+    #[test]
+    fn the_carpentry_station_makes_building_supplies() {
+        let (items, mut data) = data();
+        data.learned.insert(crate::station::tier_key(2));
+        let id = |n| items.id(n).unwrap();
         for (wood, n, with, m, makes) in [
             ("planks", 4, "stick", 2, "floorboards"),
             ("planks", 4, "raw_wood", 2, "timber_wall"),
             ("stick", 6, "mud", 2, "wattle_wall"),
             ("plant_fiber", 6, "stick", 2, "thatch"),
         ] {
-            let mut b = Board::default();
-            b.put(top, Stack::new(id(wood), n));
-            b.put(joint, Stack::new(id(with), m));
-            assert_eq!(cook(&mut b, &data, "carpentry_table"), Stack::new(id(makes), 4), "{makes}");
+            let mut b = pile(&items, &[(wood, n), (with, m)]);
+            assert_eq!(cook(&mut b, &data, CARPENTRY), Stack::new(id(makes), 4), "{makes}");
             assert!(matches!(items.get(id(makes)).kind, crate::items::ItemKind::Block(_)), "{makes} is a block you can place");
         }
     }
 
     #[test]
-    fn the_machination_table_builds_an_airship() {
-        let (items, data) = data();
+    fn the_carpentry_station_builds_an_airship_at_tier_five() {
+        let (items, mut data) = data();
         let id = |n| items.id(n).unwrap();
-        let [keel, rigging, envelope, engine] = MACHINATION_SLOTS;
-        let mut b = Board::default();
-        b.put(keel, Stack::new(id("planks"), 8));
-        b.put(rigging, Stack::new(id("cordage"), 6));
-        b.put(envelope, Stack::new(id("hide"), 4));
-        b.put(engine, Stack::new(id("raw_iron"), 6));
-        assert_eq!(cook(&mut b, &data, "machination_table"), Stack::new(id("airship"), 1));
+        let mut b = pile(&items, &[("planks", 8), ("cordage", 6), ("hide", 4), ("raw_iron", 6)]);
+        assert!(data.matching(CARPENTRY, &b).is_none());
+        data.learned.insert(crate::station::tier_key(5));
+        assert_eq!(cook(&mut b, &data, CARPENTRY), Stack::new(id("airship"), 1));
         assert!(matches!(&items.get(id("airship")).kind, crate::items::ItemKind::Machine(m) if m == "airship"));
     }
 
@@ -725,10 +762,10 @@ mod tests {
         let id = |n| items.id(n).unwrap();
         let fire = COOKING_POT_SLOTS[4];
         let mut b = Board::default();
-        // Berries first, then strips, then reeds: order doesn't matter.
+        // Berries first, then meat, then reeds: order doesn't matter.
         assert_eq!(b.put_mix(&COOKING_POT_SLOTS, Stack::new(id("marsh_berries"), 1)), None);
-        assert_eq!(b.put_mix(&COOKING_POT_SLOTS, Stack::new(id("meat_strips"), 3)), None);
-        assert_eq!(b.put_mix(&COOKING_POT_SLOTS, Stack::new(id("chopped_reeds"), 2)), None);
+        assert_eq!(b.put_mix(&COOKING_POT_SLOTS, Stack::new(id("raw_meat"), 2)), None);
+        assert_eq!(b.put_mix(&COOKING_POT_SLOTS, Stack::new(id("swamp_reed"), 2)), None);
         // No fire yet: stirring does nothing, and says why.
         assert_eq!(b.strike(&data, "cooking_pot"), Work::Nothing);
         let (r, have) = data.needs_heat("cooking_pot", &b).unwrap();
@@ -777,64 +814,12 @@ mod tests {
     }
 
     #[test]
-    fn cutting_first_makes_more_food() {
-        let (items, data) = data();
-        let id = |n| items.id(n).unwrap();
-        let satiety = |s: Stack| match items.get(s.item).kind {
-            crate::items::ItemKind::Food { satiety, .. } => satiety * s.count as f32,
-            _ => 0.0,
-        };
-        let mut b = Board::default();
-        b.put(CUTTING_BOARD_SLOTS[0], Stack::new(id("raw_meat"), 1));
-        let strips = cook(&mut b, &data, "cutting_board");
-        assert_eq!(strips, Stack::new(id("meat_strips"), 3));
-        let mut pot = Board::default();
-        pot.put(COOKING_POT_SLOTS[4], Stack::new(id("stick"), 2));
-        pot.put_mix(&COOKING_POT_SLOTS, strips);
-        let cut = cook(&mut pot, &data, "cooking_pot");
-        let mut whole = Board::default();
-        whole.put(COOKING_POT_SLOTS[4], Stack::new(id("stick"), 2));
-        whole.put_mix(&COOKING_POT_SLOTS, Stack::new(id("raw_meat"), 1));
-        let roast = cook(&mut whole, &data, "cooking_pot");
-        assert!(satiety(cut) > satiety(roast), "{cut:?} vs {roast:?}");
-    }
-
-    #[test]
-    fn every_hearth_recipe_can_be_made_from_things_that_exist() {
+    fn every_pot_recipe_needs_the_fire() {
         let (_, data) = data();
         for r in data.recipes.iter().filter(|r| r.station == "cooking_pot") {
             assert!(r.heat > 0, "a pot recipe with no fire");
             assert!(!r.mix.is_empty());
         }
-        assert!(data.recipes.iter().any(|r| r.station == "cutting_board"));
-    }
-
-    #[test]
-    fn steel_needs_the_steel_anvil_and_coal() {
-        let (items, mut data) = data();
-        let id = |n| items.id(n).unwrap();
-        let [anvil, flux, handle] = ANVIL_SLOTS;
-        let mut b = Board::default();
-        b.put(handle, Stack::new(id("stick"), 1));
-        b.put(anvil, Stack::new(id("raw_iron"), 3));
-        assert_eq!(data.matching("iron_anvil", &b).unwrap().makes.item, id("iron_pickaxe"));
-        b.put(flux, Stack::new(id("coal"), 2));
-        assert!(data.matching("iron_anvil", &b).is_none(), "coal in the tray spoils an iron pick");
-        data.learned.insert("steel_anvil".into());
-        assert_eq!(cook(&mut b, &data, "iron_anvil"), Stack::new(id("steel_pickaxe"), 1));
-    }
-
-    #[test]
-    fn the_rack_smokes_meat_over_fuel() {
-        let (items, data) = data();
-        let id = |n| items.id(n).unwrap();
-        let [rack, fire] = SMOKING_RACK_SLOTS;
-        let mut b = Board::default();
-        b.put(rack, Stack::new(id("raw_meat"), 2));
-        assert_eq!(data.needs_heat("smoking_rack", &b).unwrap().0.makes, Stack::new(id("cured_meat"), 2));
-        b.put(fire, Stack::new(id("peat"), 1));
-        assert_eq!(cook(&mut b, &data, "smoking_rack"), Stack::new(id("cured_meat"), 2));
-        assert!(!b.slots.contains_key("fire"), "the peat burned");
     }
 
     #[test]
@@ -846,42 +831,10 @@ mod tests {
         assert_eq!(data.matching("sharpening_stone", &b).unwrap().special, Special::Sharpen);
         assert_eq!(cook(&mut b, &data, "sharpening_stone"), Stack::new(id("stone_axe"), 1));
         let mut b = Board::default();
-        b.put(SHARPENING_SLOTS[0], Stack::new(id("stick"), 1));
-        assert!(data.matching("sharpening_stone", &b).is_none(), "a stick has no edge");
-        let mut b = Board::default();
         b.put(LENS_SLOTS[0], Stack::new(id("cloud_moss"), 1));
         assert_eq!(data.matching("magical_lens", &b).unwrap().special, Special::Study);
-        assert_eq!(cook(&mut b, &data, "magical_lens"), Stack::new(id("cloud_moss"), 1));
         // Neither lists a recipe per item.
         assert_eq!(data.for_station("sharpening_stone").count() + data.for_station("magical_lens").count(), 0);
-    }
-
-    #[test]
-    fn the_cauldron_brews_what_the_lens_has_shown() {
-        let (items, mut data) = data();
-        let id = |n| items.id(n).unwrap();
-        let mut b = Board::default();
-        b.put(CAULDRON_SLOTS[3], Stack::new(id("coal"), 1));
-        b.put_mix(&CAULDRON_SLOTS, Stack::new(id("spirit_ember"), 1));
-        b.put_mix(&CAULDRON_SLOTS, Stack::new(id("cloud_moss"), 2));
-        assert!(data.matching("cauldron", &b).is_none(), "not studied yet");
-        data.learned.insert("lens:cloud_moss".into());
-        assert_eq!(data.matching("cauldron", &b).unwrap().makes, Stack::new(id("levitation_draught"), 1));
-        data.learned.insert("steel_cauldron".into());
-        assert_eq!(cook(&mut b, &data, "cauldron"), Stack::new(id("levitation_draught"), 2));
-    }
-
-    #[test]
-    fn the_herb_rack_seasons_the_pot() {
-        let (items, mut data) = data();
-        let id = |n| items.id(n).unwrap();
-        let mut b = Board::default();
-        b.put(COOKING_POT_SLOTS[4], Stack::new(id("coal"), 1));
-        b.put_mix(&COOKING_POT_SLOTS, Stack::new(id("chopped_reeds"), 3));
-        b.put_mix(&COOKING_POT_SLOTS, Stack::new(id("marsh_berries"), 3));
-        assert_eq!(data.matching("cooking_pot", &b).unwrap().makes.item, id("reed_broth"));
-        data.learned.insert("herb_rack".into());
-        assert_eq!(data.matching("cooking_pot", &b).unwrap().makes.item, id("bog_stew"));
     }
 
     #[test]
@@ -903,51 +856,32 @@ mod tests {
     fn leftovers_stay_and_strays_spoil_the_recipe() {
         let (items, data) = data();
         let id = |n| items.id(n).unwrap();
-        let [handle, material] = TOOL_BENCH_SLOTS;
-        let mut b = Board::default();
-        b.put(handle, Stack::new(id("small_rock"), 1));
-        b.put(material, Stack::new(id("small_rock"), 3));
-        assert!(data.matching("tool_bench", &b).is_none());
-        b.put(handle, Stack::new(id("stick"), 1));
-        b.put(material, Stack::new(id("small_rock"), 1));
-        while !matches!(b.strike(&data, "tool_bench"), Work::Made(_)) {}
-        assert_eq!(b.slots.get("material"), Some(&Stack::new(id("small_rock"), 1)));
+        let mut b = pile(&items, &[("small_rock", 4), ("stick", 1), ("flint", 1)]);
+        assert!(data.matching(MAT, &b).is_none(), "the flint spoils it");
+        assert_eq!(b.take_mix(&CAMP_MAT_SLOTS), Some(Stack::new(id("flint"), 1)));
+        assert_eq!(cook(&mut b, &data, MAT), Stack::new(id("stone_pickaxe"), 1));
+        assert_eq!(b.slots.get("pile_1"), Some(&Stack::new(id("small_rock"), 1)));
     }
 
     #[test]
     fn small_rocks_make_cobblestone_and_a_shovel() {
         let (items, data) = data();
         let id = |n| items.id(n).unwrap();
-        let [handle, material] = TOOL_BENCH_SLOTS;
-        let mut b = Board::default();
-        b.put(material, Stack::new(id("small_rock"), 4));
-        assert_eq!(data.matching("tool_bench", &b).unwrap().makes.item, id("cobblestone"));
-        let mut b = Board::default();
-        b.put(handle, Stack::new(id("stick"), 1));
-        b.put(material, Stack::new(id("small_rock"), 2));
-        assert_eq!(data.matching("tool_bench", &b).unwrap().makes.item, id("stone_shovel"));
+        let b = pile(&items, &[("small_rock", 4)]);
+        assert_eq!(data.matching(CARPENTRY, &b).unwrap().makes.item, id("cobblestone"));
+        let b = pile(&items, &[("small_rock", 2), ("stick", 2)]);
+        assert_eq!(data.matching(MAT, &b).unwrap().makes.item, id("stone_shovel"));
     }
 
     #[test]
-    fn each_thing_is_shown_its_slot() {
+    fn the_fire_is_shown_its_fuel() {
         let (items, data) = data();
         let id = |n| items.id(n).unwrap();
-        let [base, _] = CAMP_MAT_SLOTS;
-        let mut b = Board::default();
-        // On an empty mat, rocks go on the mat and sticks go by the cord.
-        assert_eq!(data.slot_for("camp_mat", &b, id("small_rock")), Some("base"));
-        assert_eq!(data.slot_for("camp_mat", &b, id("stick")), Some("tie"));
-        let tie = data.wanted("camp_mat", &b).into_iter().find(|(s, _)| *s == "tie").unwrap().1;
-        assert!(tie.iter().any(|w| w.item == id("stick") && w.count == 1 && w.more));
-        // Spirit embers on the mat leave only the ember herb: the fiber binds it.
-        b.put(base, Stack::new(id("spirit_ember"), 3));
-        assert_eq!(data.slot_for("camp_mat", &b, id("plant_fiber")), Some("tie"));
-        assert_eq!(data.slot_for("camp_mat", &b, id("stick")), None);
-        // The fire takes fuel, hottest first; the pot's slots aren't marked.
+        // The pile isn't marked; the pot's fire takes fuel, hottest first.
+        assert!(data.wanted(MAT, &Board::default()).is_empty());
         let pot = data.wanted("cooking_pot", &Board::default());
         assert_eq!(pot.len(), 1);
         assert_eq!(pot[0].0, "fire");
         assert_eq!(pot[0].1[0].item, id("coal"));
-        assert_eq!(data.slot_for("smoking_rack", &Board::default(), id("coal")), Some("fire"));
     }
 }

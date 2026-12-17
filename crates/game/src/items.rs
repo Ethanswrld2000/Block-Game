@@ -159,6 +159,7 @@ enum KindSpec {
     Bag { grid: (u8, u8) },
     Material,
     Machine(String),
+    Station(String),
 }
 
 /// Where something is worn. Clothes and armor go on separate layers.
@@ -208,6 +209,8 @@ pub enum ItemKind {
     Material,
     /// A machine from the machination table, set down in the world (`airship`).
     Machine(String),
+    /// A station (its name in benches.ron / `StationKind::from_name`), set down on the ground.
+    Station(String),
 }
 
 #[derive(Debug, Clone)]
@@ -319,6 +322,7 @@ impl Items {
                 KindSpec::Bag { grid } => ItemKind::Bag { grid },
                 KindSpec::Material => ItemKind::Material,
                 KindSpec::Machine(m) => ItemKind::Machine(m),
+                KindSpec::Station(st) => ItemKind::Station(st),
             };
             if list.iter().any(|i: &Item| i.name == s.name) {
                 return Err(format!("item '{}' is defined twice", s.name));

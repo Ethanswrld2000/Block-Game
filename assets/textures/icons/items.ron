@@ -81,5 +81,9 @@
         "heartwood": (130, 360, 20, 20),
         "foremans_lamp": (0, 376, 20, 20),
         "rimecrown": (208, 378, 20, 20),
+        "crafting_mat": (152, 380, 40, 20),
+        "carpentry_station": (22, 382, 40, 40),
+        "cooking_pot": (64, 382, 40, 40),
+        "map_table": (106, 382, 40, 40),
     },
 )

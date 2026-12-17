@@ -4,7 +4,8 @@
 //   needs:  [(item, count), ...] used up when you craft
 //   at:     where you have to be: Hand (anywhere, the default) or Camp (by your bedroll)
 [
-    // Everything else is made at a station (benches.ron). The bedroll comes first: the
-    // ancestral urn and its camp mat only appear once it is laid out.
+    // Everything else is made at a station (benches.ron). The crafting mat (set it down with
+    // right click) and the bedroll (B lays it out) come first.
+    (makes: ("crafting_mat", 1), needs: [("plant_fiber", 6), ("stick", 2)]),
     (makes: ("bedroll", 1), needs: [("plant_fiber", 6), ("stick", 2)]),
 ]

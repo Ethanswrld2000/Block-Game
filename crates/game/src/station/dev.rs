@@ -81,7 +81,7 @@ fn cat_of(kind: &ItemKind) -> Cat {
         ItemKind::Food { .. } => Cat::Food,
         ItemKind::Material => Cat::Materials,
         ItemKind::Wear { .. } | ItemKind::Bag { .. } => Cat::Clothes,
-        ItemKind::Torch | ItemKind::Machine(_) => Cat::Other,
+        ItemKind::Torch | ItemKind::Machine(_) | ItemKind::Station(_) => Cat::Other,
     }
 }
 
@@ -95,6 +95,7 @@ fn kind_name(kind: &ItemKind) -> &'static str {
         ItemKind::Bag { .. } => "bag",
         ItemKind::Torch => "torch",
         ItemKind::Machine(_) => "machine",
+        ItemKind::Station(_) => "station",
     }
 }
 

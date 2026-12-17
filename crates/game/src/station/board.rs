@@ -243,8 +243,10 @@ const TOOL_BENCH: Layout = Layout {
 
 const CARPENTRY_BENCH: Layout = Layout {
     slots: &[
-        ("bed", Vec2::new(-0.25, 0.0), Vec2::new(0.42, 0.18), 0.846, "on the bed"),
-        ("vise", Vec2::new(0.72, 0.0), Vec2::new(0.12, 0.17), 1.04, "in the vise"),
+        ("pile_1", Vec2::new(-0.46, -0.09), Vec2::new(0.21, 0.09), 0.846, "on the pile"),
+        ("pile_2", Vec2::new(-0.04, -0.09), Vec2::new(0.21, 0.09), 0.846, "on the pile"),
+        ("pile_3", Vec2::new(-0.46, 0.09), Vec2::new(0.21, 0.09), 0.846, "on the pile"),
+        ("pile_4", Vec2::new(-0.04, 0.09), Vec2::new(0.21, 0.09), 0.846, "on the pile"),
     ],
     tool: (Vec3::new(-0.25, 0.83, -0.38), Vec3::new(0.42, 0.93, -0.22)),
     made: (Vec2::new(0.2, 0.3), Vec2::new(0.25, 0.1), 0.846),
@@ -301,8 +303,10 @@ const MACHINATION_TABLE: Layout = Layout {
 /// the flat knapping stone is what you knock.
 const CAMP_MAT: Layout = Layout {
     slots: &[
-        ("base", Vec2::new(-0.22, 0.05), Vec2::new(0.28, 0.24), 0.035, "on the mat"),
-        ("tie", Vec2::new(0.22, -0.2), Vec2::new(0.16, 0.13), 0.035, "by the cord"),
+        ("pile_1", Vec2::new(-0.33, -0.07), Vec2::new(0.11, 0.12), 0.035, "on the pile"),
+        ("pile_2", Vec2::new(-0.11, -0.07), Vec2::new(0.11, 0.12), 0.035, "on the pile"),
+        ("pile_3", Vec2::new(-0.33, 0.17), Vec2::new(0.11, 0.12), 0.035, "on the pile"),
+        ("pile_4", Vec2::new(-0.11, 0.17), Vec2::new(0.11, 0.12), 0.035, "on the pile"),
     ],
     tool: (Vec3::new(0.21, 0.0, 0.1), Vec3::new(0.49, 0.22, 0.36)),
     made: (Vec2::new(-0.22, -0.33), Vec2::new(0.26, 0.08), 0.035),
@@ -626,6 +630,55 @@ fn give_back(inv: &mut Inventory, items: &Items, spill: &mut MessageWriter<Spill
     }
 }
 
+/// Lay a recipe's parts on the board from the pockets: what lay there before
+/// goes back (the fire keeps its fuel). Err names what's missing; then nothing moves.
+fn lay_out(at: &mut AtBench, r: &super::bench::Recipe, name: &str, inv: &mut Inventory, items: &Items, spill: &mut MessageWriter<Spill>, feet: Vec3) -> Result<(), String> {
+    let parts: Vec<Stack> = r.slots.values().chain(&r.mix).copied().collect();
+    // What's already on the board or in hand counts towards it.
+    let on_board = |item: ItemId| -> u32 {
+        at.board.slots.iter().filter(|(s, st)| st.item == item && kind_of_slot(name, s) != SlotKind::Fire).map(|(_, st)| st.count as u32).sum::<u32>()
+            + at.held.filter(|h| h.item == item).map_or(0, |h| h.count as u32)
+    };
+    let missing: Vec<String> = parts
+        .iter()
+        .filter_map(|p| {
+            let have = inv.count(p.item) + on_board(p.item);
+            (have < p.count as u32).then(|| format!("{} {}", p.count as u32 - have, items.get(p.item).title))
+        })
+        .collect();
+    if !missing.is_empty() {
+        return Err(missing.join(" and "));
+    }
+    let fire: Vec<(String, Stack)> = at.board.slots.iter().filter(|(s, _)| kind_of_slot(name, s) == SlotKind::Fire).map(|(s, st)| (s.clone(), *st)).collect();
+    for s in at.held.take().into_iter().chain(at.board.clear()) {
+        give_back(inv, items, spill, feet, s);
+    }
+    at.board.slots.extend(fire);
+    let defs = slots_of(name);
+    for (slot, want) in &r.slots {
+        if inv.take(want.item, want.count as u32)
+            && let Some(d) = defs.iter().find(|d| d.name == slot)
+            && let Some(rest) = at.board.put(*d, *want)
+        {
+            give_back(inv, items, spill, feet, rest);
+        }
+    }
+    for want in &r.mix {
+        if inv.take(want.item, want.count as u32)
+            && let Some(rest) = at.board.put_mix(defs, *want)
+        {
+            give_back(inv, items, spill, feet, rest);
+        }
+    }
+    at.dirty = true;
+    at.study = None;
+    Ok(())
+}
+
+fn kind_of_slot(name: &str, slot: &str) -> SlotKind {
+    slots_of(name).iter().find(|d| d.name == slot).map_or(SlotKind::Plain, |d| d.kind)
+}
+
 /// Leave the bench: everything goes back into the pockets.
 fn leave(at: &mut AtBench, inv: &mut Inventory, items: &Items, spill: &mut MessageWriter<Spill>, feet: Vec3) {
     for s in at.held.take().into_iter().chain(at.board.clear()) {
@@ -775,7 +828,11 @@ pub(super) fn board_click(
     camera: Single<(&Camera, &Transform), With<FlyCamera>>,
     cells: Query<(&StripCell, &ComputedNode, &UiGlobalTransform, &InheritedVisibility)>,
     view_buttons: Query<(&ViewButton, &ComputedNode, &UiGlobalTransform, &InheritedVisibility)>,
-    (arrows, scroll): (Query<(&StripArrow, &ComputedNode, &UiGlobalTransform, &InheritedVisibility)>, Res<bevy::input::mouse::AccumulatedMouseScroll>),
+    (arrows, scroll, rows): (
+        Query<(&StripArrow, &ComputedNode, &UiGlobalTransform, &InheritedVisibility)>,
+        Res<bevy::input::mouse::AccumulatedMouseScroll>,
+        Query<(&super::book::RecipeRow, &ComputedNode, &UiGlobalTransform, &InheritedVisibility)>,
+    ),
     (items, benches, player): (Res<Items>, Res<Benches>, Res<Player>),
     mut at: ResMut<AtBench>,
     mut inv: ResMut<Inventory>,
@@ -924,6 +981,22 @@ pub(super) fn board_click(
         at.strip_page = (at.strip_page as i32 + a.0).max(0) as usize;
         return;
     }
+    // A recipe in the book: its parts are laid out from your pockets.
+    if let Some(phys) = phys
+        && let Some((row, ..)) = rows.iter().find(|(_, n, t, v)| v.get() && n.contains_point(**t, phys))
+    {
+        if let Some(r) = benches.0.for_station(name).nth(row.0).cloned() {
+            at.tool.held = false;
+            match lay_out(&mut at, &r, name, &mut inv, &items, &mut spill, feet) {
+                Ok(()) => sound.write(PlaySound::new("dig_plant").gain(0.5)),
+                Err(missing) => {
+                    at.note = Some((format!("You still need {missing}"), 3.0));
+                    sound.write(PlaySound::new("ui_drop").gain(0.3))
+                }
+            };
+        }
+        return;
+    }
     // The strip of your things.
     if let Some(phys) = phys
         && let Some((cell, ..)) = cells.iter().find(|(_, n, t, v)| v.get() && n.contains_point(**t, phys))
@@ -1007,7 +1080,7 @@ pub(super) fn board_click(
                 (Some(h), SlotKind::Mix) => {
                     at.held = at.board.put_mix(defs, h);
                     if at.held == Some(h) {
-                        at.note = Some(("The pot holds four kinds of things at most: take one out first".into(), 2.5));
+                        at.note = Some(("It holds four kinds of things at most: take one out first".into(), 2.5));
                         return;
                     }
                 }
@@ -1915,13 +1988,13 @@ mod tests {
         assert_eq!(name(spot(&st, "tool_bench", true, from(-0.3, 0.2), down).0), "made");
         assert_eq!(name(spot(&st, "tool_bench", false, from(-0.3, 0.2), down).0), "none");
         let st = Station { kind: StationKind::CarpentryBench, ..st };
-        assert_eq!(name(spot(&st, "carpentry_bench", false, from(-0.4, 0.05), down).0), "bed");
-        assert_eq!(name(spot(&st, "carpentry_bench", false, from(0.72, 0.1), down).0), "vise");
+        assert_eq!(name(spot(&st, "carpentry_bench", false, from(-0.4, 0.05), down).0), "pile_3");
+        assert_eq!(name(spot(&st, "carpentry_bench", false, from(0.0, -0.1), down).0), "pile_2");
         assert_eq!(name(spot(&st, "carpentry_bench", false, from(0.1, -0.3), down).0), "stone");
         assert_eq!(name(spot(&st, "carpentry_bench", true, from(0.2, 0.32), down).0), "made");
         let st = Station { kind: StationKind::CampMat, ..st };
-        assert_eq!(name(spot(&st, "camp_mat", false, from(-0.3, 0.1), down).0), "base");
-        assert_eq!(name(spot(&st, "camp_mat", false, from(0.25, -0.2), down).0), "tie");
+        assert_eq!(name(spot(&st, "camp_mat", false, from(-0.3, 0.1), down).0), "pile_3");
+        assert_eq!(name(spot(&st, "camp_mat", false, from(-0.1, -0.1), down).0), "pile_2");
         assert_eq!(name(spot(&st, "camp_mat", false, from(0.35, 0.23), down).0), "stone");
         assert_eq!(name(spot(&st, "camp_mat", true, from(-0.2, -0.33), down).0), "made");
         let st = Station { kind: StationKind::CookingPot, ..st };

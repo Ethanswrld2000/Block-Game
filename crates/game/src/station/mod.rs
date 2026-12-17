@@ -102,6 +102,7 @@ impl Plugin for StationPlugin {
                 (
                     aim,
                     place_urn,
+                    place_station,
                     use_station,
                     grab::grab_update,
                     steps_done,
@@ -192,6 +193,22 @@ pub struct Urns {
     /// Where you arranged each urn's stations (urn name -> station name -> spot), see `arrange`.
     #[serde(default)]
     pub arranged: BTreeMap<String, BTreeMap<String, Arranged>>,
+    /// Stations set down from items (crafting mat, carpentry station, cooking pot, map table).
+    #[serde(default)]
+    pub stations: Vec<SetDown>,
+}
+
+/// A station set down from its item: which (`StationKind::step` name), where its foot is, its quarter turns.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct SetDown {
+    pub kind: String,
+    pub pos: (f32, f32, f32),
+    pub turns: u8,
+}
+
+/// The stations that are made as items and set down by hand; urns no longer place them.
+pub fn set_by_hand(kind: StationKind) -> bool {
+    matches!(kind, StationKind::CampMat | StationKind::CarpentryBench | StationKind::CookingPot | StationKind::MapTable)
 }
 
 /// A station moved by hand round its urn: how far along and to the side of
@@ -273,8 +290,10 @@ static NOTHING_YET: Progress = Progress { done: Vec::new(), given: BTreeMap::new
 
 impl Urns {
     /// Whether a step is done, in any urn.
+    /// Whether an urn step is done, or a station of that name has been set down by hand
+    /// (so "map_table" holds once the map table item stands somewhere).
     pub fn has(&self, step: &str) -> bool {
-        self.progress.values().any(|p| p.is_done(step))
+        self.progress.values().any(|p| p.is_done(step)) || self.stations.iter().any(|s| s.kind == step)
     }
 
     pub fn of(&self, urn: &str) -> &Progress {
@@ -363,9 +382,9 @@ impl StationKind {
     pub fn title(self) -> &'static str {
         match self {
             Self::Urn => "Urn",
-            Self::CampMat => "Camp Mat",
+            Self::CampMat => "Crafting Mat",
             Self::ToolBench => "Tool Bench",
-            Self::CarpentryBench => "Carpentry Bench",
+            Self::CarpentryBench => "Carpentry Station",
             Self::CarpentryTable => "Carpentry Table",
             Self::MachinationTable => "Machination Table",
             Self::PersonalStorage => "Personal Storage",
@@ -641,8 +660,9 @@ fn layout(camp: &Camp, world: &World, blocks: &Blocks, urns: &Urns, book: &UrnDa
             ]
         };
         out.push(Station { kind: StationKind::Urn, pos: ground(world, blocks, urn_at), turns: 0, urn: i });
+        // Benches with a board and the map table are made as items now; the urn's old steps don't place them.
         let placed = progress.done.iter().filter_map(|d| def.step(d)).filter_map(|s| match &s.gives {
-            Gives::Station(name) => StationKind::from_name(name).map(|k| (name, k)),
+            Gives::Station(name) => StationKind::from_name(name).filter(|k| board::board_name(*k).is_none() && !set_by_hand(*k)).map(|k| (name, k)),
             _ => None,
         });
         let saved = urns.arranged.get(&def.name);
@@ -654,7 +674,78 @@ fn layout(camp: &Camp, world: &World, blocks: &Blocks, urns: &Urns, book: &UrnDa
             out.push(Station { kind, pos: ground(world, blocks, spot), turns, urn: i });
         }
     }
+    for s in &urns.stations {
+        if let Some(kind) = StationKind::from_name(&s.kind) {
+            out.push(Station { kind, pos: Vec3::new(s.pos.0, s.pos.1, s.pos.2), turns: s.turns % 4, urn: 0 });
+        }
+    }
     out
+}
+
+/// Right click the ground with a station item: set it down there, facing you.
+#[allow(clippy::too_many_arguments)]
+fn place_station(
+    mouse: Res<ButtonInput<MouseButton>>,
+    cursor: Single<&CursorOptions, With<PrimaryWindow>>,
+    menus: Res<Menus>,
+    aimed: Res<StationAim>,
+    target: Res<crate::interact::Target>,
+    cam: Single<&Transform, With<FlyCamera>>,
+    (items, wielded): (Res<Items>, Res<Wielded>),
+    (world, blocks, stations): (Res<World>, Res<Blocks>, Query<&Station>),
+    mut inv: ResMut<Inventory>,
+    mut urns: ResMut<Urns>,
+    mut toast: MessageWriter<Notice>,
+) {
+    if !mouse.just_pressed(MouseButton::Right) || cursor.grab_mode == CursorGrabMode::None || menus.open || aimed.0.is_some() {
+        return;
+    }
+    let (Some(item), Some(hit)) = (wielded.0, target.hit) else { return };
+    let it = items.get(item);
+    let crate::items::ItemKind::Station(name) = &it.kind else { return };
+    let Some(kind) = StationKind::from_name(name) else { return };
+    if hit.before.y != hit.block.y + 1 {
+        toast.write(Notice::info(format!("Set the {} down on top of the ground", it.title)));
+        return;
+    }
+    let mut forward = cam.forward().as_vec3();
+    forward.y = 0.0;
+    // Its long side across your view, its front towards you.
+    let turns = if forward.x.abs() > forward.z.abs() { if forward.x > 0.0 { 1 } else { 3 } } else if forward.z > 0.0 { 2 } else { 0 };
+    let at = Vec3::new(hit.before.x as f32 + 0.5, hit.before.y as f32, hit.before.z as f32 + 0.5);
+    let new = Station { kind, pos: at, turns, urn: 0 };
+    let (min, max) = new.bounds();
+    let solid = |p: BlockPos| world.block(p).is_some_and(|b| blocks.registry.get(b).solid);
+    let blocked = (min.x.floor() as i32..=(max.x - 1e-3).floor() as i32).any(|x| {
+        (min.z.floor() as i32..=(max.z - 1e-3).floor() as i32).any(|z| {
+            (min.y.floor() as i32..=(max.y - 1e-3).floor() as i32).any(|y| solid(BlockPos::new(x, y, z)))
+        })
+    });
+    let overlaps = stations.iter().any(|s| {
+        let (a, b) = s.bounds();
+        a.x < max.x && b.x > min.x && a.z < max.z && b.z > min.z && a.y < max.y && b.y > min.y
+    });
+    if blocked || overlaps {
+        toast.write(Notice::info(format!("No room for the {} here", it.title)));
+        return;
+    }
+    if !inv.take(item, 1) {
+        return;
+    }
+    urns.stations.push(SetDown { kind: name.clone(), pos: (at.x, at.y, at.z), turns });
+    toast.write(Notice::info(format!("Set down the {}. Right click it to use it; crouch and right click with an empty hand to pick it up", it.title)));
+}
+
+/// Crouch and right click a set-down station with an empty hand: it goes back into your pockets.
+fn pick_up_station(urns: &mut Urns, items: &Items, inv: &mut Inventory, st: &Station, spill: &mut MessageWriter<Spill>, feet: Vec3) -> Option<String> {
+    let name = st.kind.step()?;
+    let i = urns.stations.iter().position(|s| s.kind == name && Vec3::new(s.pos.0, s.pos.1, s.pos.2).distance(st.pos) < 0.01)?;
+    let item = items.ids().find(|i| matches!(&items.get(*i).kind, crate::items::ItemKind::Station(n) if n == name))?;
+    urns.stations.remove(i);
+    if let Some(rest) = inv.add(items, Stack::new(item, 1)) {
+        spill.write(Spill { stack: rest, at: feet });
+    }
+    Some(items.get(item).title.clone())
 }
 
 /// The top of the ground under a spot, near the given height.
@@ -876,6 +967,15 @@ fn use_station(
             return;
         }
     }
+    // Crouch with an empty hand: a station set down by hand goes back into your pockets.
+    if wielded.0.is_none()
+        && player.crouching
+        && set_by_hand(kind)
+        && let Some(title) = pick_up_station(&mut urns, &items, &mut inv, &st, &mut spill, player.pos + Vec3::Y)
+    {
+        toast.write(Notice::info(format!("Picked up the {title}")));
+        return;
+    }
     let Some(book) = book else { return };
     let def = &book.0.urns[st.urn];
     match kind {
@@ -1005,17 +1105,25 @@ fn steps_done(
 }
 
 /// Benches know the recipes finished steps teach.
-fn sync_learned(urns: Res<Urns>, mut benches: ResMut<board::Benches>) {
-    if !urns.is_changed() && !benches.is_added() {
+fn sync_learned(urns: Res<Urns>, below: Option<Res<crate::delve::Below>>, mut benches: ResMut<board::Benches>) {
+    if !urns.is_changed() && !benches.is_added() && !below.as_ref().is_some_and(|b| b.is_changed()) {
         return;
     }
+    // Each spirit realm area cleared opens the next tier of recipes at every station.
+    let cleared = below.as_ref().map_or(0, |b| b.chain_cleared());
     let learned: std::collections::BTreeSet<String> =
         urns.progress.values().flat_map(|p| p.done.iter().cloned()).chain(urns.studied.iter().map(|i| format!("lens:{i}")))
             .chain(urns.taught.iter().cloned())
+            .chain((1..=cleared + 1).map(tier_key))
             .collect();
     if benches.0.learned != learned {
         benches.0.learned = learned;
     }
+}
+
+/// The `unlock` key of a recipe tier in benches.ron.
+pub fn tier_key(n: u8) -> String {
+    format!("tier:{n}")
 }
 
 fn spawn_label(mut commands: Commands, theme: Res<Theme>) {

@@ -1185,6 +1185,10 @@ fn describe(items: &Items, id: ItemId) -> (String, String, Vec<Line>) {
             lines.push((None, "Right click open ground to set it down".into(), colors::MUTED));
             "Machine".into()
         }
+        ItemKind::Station(_) => {
+            lines.push((None, "Right click the ground to set it down".into(), colors::MUTED));
+            "Station".into()
+        }
     };
     if it.damage > crate::items::FIST_DAMAGE && it.shield.is_none() {
         lines.push((Some("icon_sword"), format!("Hits for {:.0}", it.damage), colors::TEXT));

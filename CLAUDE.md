@@ -863,6 +863,15 @@ This is not a Minecraft clone: original names, art, creatures and systems only.
   the left and an icon for XP/level/place, newest at the bottom, at most `MOST` (4); the same words again just
   refresh. Rules in `notice::Board` (pure). Uses real time, so talks don't freeze them. Screenshot runs hold them;
   `BLOCKGAME_NOTICE=1` shows one of each kind.
+- Three stations (Ethan's simplification): the Crafting Mat (`camp_mat`, woven by hand in Tab), the Carpentry Station
+  (`carpentry_bench`, made on the mat; makes blocks, the cooking pot and the map table) and the Cooking Pot. They are
+  items of kind `Station("<name>")`: right click the ground to set one down (`station::place_station`, saved in
+  `Urns.stations`), crouch + empty hand right click picks it up; `Urns::has(name)` is true once one stands. Urns no
+  longer place any bench or the map table. The mat and carpentry station have one pile (`bench::pile`, four `Mix`
+  slots, recipes list a `mix`); knocks as before. Every recipe in benches.ron is at one of the three; `unlock: "tier:N"`
+  opens when spirit realm area N-1 is cleared (`station::tier_key`, `sync_learned`). Clicking a recipe in the bench's
+  book lays its parts out from your pockets (`board::lay_out`); the book's last page lists the upgrade tiers. Every
+  item's source: the "Every item" tab of the Claude Doc "Block Game: Gear Progression Plan". Urns themselves go next.
 - Next: see `docs/GAMEPLAY_LOOP.md`.
 
 ## Testing without a screen
