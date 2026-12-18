@@ -2,7 +2,9 @@
 //! pictures (what goes in, the fire's heat, how many goes of the tool, what
 //! comes out), the one your board matches lit up, and the bench's notes
 //! (fuel, sharpening, what the lens showed) at the foot of the page. It is a `crate::book`:
-//! turn the page with the corner arrows or Left/Right.
+//! turn the page with the corner arrows or Left/Right. Clicking a recipe lays its
+//! parts out from your pockets (`board::board_click`, `RecipeRow`); the last page
+//! lists the upgrades (recipe tiers) and the boss trophy that opens each.
 
 use bevy::prelude::*;
 
@@ -17,6 +19,10 @@ use crate::theme::{sizes, Theme};
 /// Recipes on one page.
 const PER_PAGE: usize = 5;
 const ICON: f32 = 40.0;
+
+/// A recipe's row in the book: its place in `BenchData::for_station`.
+#[derive(Component, Debug, Clone, Copy)]
+pub(super) struct RecipeRow(pub usize);
 
 /// What floats at the left of the bench and holds the book.
 #[derive(Component)]
@@ -38,10 +44,12 @@ pub(super) fn spawn_book(mut commands: Commands) {
 }
 
 /// One recipe as a row of pictures.
-fn recipe_row(p: &mut ChildSpawnerCommands, theme: &Theme, items: &Items, art: &ItemArt, r: &Recipe, go: &str, lit: bool) {
+#[allow(clippy::too_many_arguments)]
+fn recipe_row(p: &mut ChildSpawnerCommands, theme: &Theme, items: &Items, art: &ItemArt, r: &Recipe, go: &str, lit: bool, i: usize) {
     p.spawn((
         Node { flex_direction: FlexDirection::Column, padding: UiRect::all(Val::Px(4.0)), row_gap: Val::Px(2.0), ..default() },
         BackgroundColor(if lit { LIT } else { Color::NONE }),
+        RecipeRow(i),
     ))
     .with_children(|row| {
         row.spawn(Node { align_items: AlignItems::Center, column_gap: Val::Px(3.0), flex_wrap: FlexWrap::Wrap, ..default() }).with_children(|line| {
@@ -92,7 +100,18 @@ pub(super) fn board_book(
     let Some(art) = art else { return };
     let name = board_name(st.kind).unwrap_or("");
     let recipes: Vec<&Recipe> = benches.0.for_station(name).collect();
-    book.set_pages(recipes.len().div_ceil(PER_PAGE).max(1));
+    // The upgrades: each tier past the first, what opens it, and how many recipes it adds here.
+    let upgrades: Vec<(u8, bool, usize)> = (2..=5u8)
+        .map(|t| {
+            let key = super::tier_key(t);
+            let open = benches.0.learned.contains(&key);
+            let n = benches.0.recipes.iter().filter(|r| r.station == name && r.unlock.as_deref() == Some(key.as_str())).count();
+            (t, open, n)
+        })
+        .filter(|(_, _, n)| *n > 0)
+        .collect();
+    let recipe_pages = recipes.len().div_ceil(PER_PAGE).max(1);
+    book.set_pages(recipe_pages + usize::from(!upgrades.is_empty()));
     if built.is_empty() {
         book.open_at(at.book_page);
     }
@@ -131,7 +150,7 @@ pub(super) fn board_book(
         let fuel: Vec<String> = fuel.iter().map(|(h, t)| format!("{t} {h}")).collect();
         notes.push(format!("Heat from each fuel: {}", fuel.join(" · ")));
     }
-    let key = format!("{:?}{:?}{:?}{}", st.kind, recipes.iter().map(|r| *r as *const Recipe).collect::<Vec<_>>(), lit, notes.join("|"));
+    let key = format!("{:?}{:?}{:?}{}{upgrades:?}", st.kind, recipes.iter().map(|r| *r as *const Recipe).collect::<Vec<_>>(), lit, notes.join("|"));
     if *built != key {
         *built = key;
         book.refill();
@@ -143,9 +162,23 @@ pub(super) fn board_book(
     for (page_e, page_i) in book.shown() {
         commands.entity(page_e).despawn_related::<Children>();
         commands.entity(page_e).with_children(|p| {
+            if page_i >= recipe_pages {
+                p.spawn(ink("Upgrades", sizes::HEADING, INK));
+                p.spawn((ink("Each spirit realm area you clear opens more recipes at every station. Its boss drops a trophy to show for it.", sizes::SMALL, INK_FAINT), Node { max_width: Val::Px(290.0), ..default() }));
+                for (t, open, n) in &upgrades {
+                    let trophy = crate::delve::rules::trophy_for(t - 1).and_then(|n| items.id(n)).map_or(String::new(), |i| items.get(i).title.clone());
+                    let state = if *open { "open" } else { "locked" };
+                    let line = format!("Tier {t} ({state}): clear area {}, {trophy}. {n} new recipe{}", t - 1, if *n == 1 { "" } else { "s" });
+                    p.spawn((ink(line, sizes::BODY, if *open { INK } else { INK_FAINT }), Node { max_width: Val::Px(290.0), ..default() }));
+                }
+                return;
+            }
             p.spawn(ink(st.kind.title(), sizes::HEADING, INK));
-            for r in recipes.iter().skip(page_i * PER_PAGE).take(PER_PAGE) {
-                recipe_row(p, &theme, &items, &art, r, go, lit == Some(*r as *const Recipe));
+            if page_i == 0 && !recipes.is_empty() {
+                p.spawn(ink("Click a recipe to lay out its parts", sizes::SMALL, INK_FAINT));
+            }
+            for (i, r) in recipes.iter().enumerate().skip(page_i * PER_PAGE).take(PER_PAGE) {
+                recipe_row(p, &theme, &items, &art, r, go, lit == Some(*r as *const Recipe), i);
             }
             if recipes.is_empty() && notes.is_empty() {
                 p.spawn(ink("Nothing to make here yet", sizes::SMALL, INK_FAINT));

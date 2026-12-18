@@ -73,6 +73,15 @@ pub struct Commission {
     /// Made only once per world (a quest, not a service).
     #[serde(default)]
     pub once: bool,
+    /// Offered only once this many story dungeons are cleared (0 = from the start), so a
+    /// commission can't hand out a tier of gear before its place in the progression.
+    #[serde(default)]
+    pub cleared: u8,
+}
+
+/// The talk flag that says the first `n` story dungeons are cleared.
+pub fn cleared_flag(n: u8) -> String {
+    format!("cleared:{n}")
 }
 
 /// The story flag for a `once` commission that's been made.
@@ -183,7 +192,8 @@ fn add_choices(mut book: ResMut<NpcBook>, data: Res<Services>, trades: Res<Trade
                 if m.once {
                     without.push(format!("got:{}", m.makes));
                 }
-                plain_choice(format!("{title} ({})", list(&items, &m.needs)), format!("commission:{i}"), Vec::new(), without)
+                let needs = if m.cleared > 0 { vec![cleared_flag(m.cleared)] } else { Vec::new() };
+                plain_choice(format!("{title} ({})", list(&items, &m.needs)), format!("commission:{i}"), needs, without)
             })
             .collect();
         add(tree, "commission", made);
@@ -221,6 +231,7 @@ fn offers(
     items: Res<Items>,
     clock: Res<WorldClock>,
     story: Option<Res<crate::cutscene::Story>>,
+    below: Option<Res<crate::delve::Below>>,
 ) {
     let Some(npc) = talk.with().and_then(|e| npcs.get(e).ok()) else { return };
     let Some(tree) = book.kinds.get(npc.kind).map(|k| k.dialogue.clone()) else { return };
@@ -240,13 +251,16 @@ fn offers(
             }
         }
     }
+    for n in 1..=below.as_ref().map_or(0, |b| b.chain_cleared()) {
+        extra.insert(cleared_flag(n));
+    }
     if tree == "wren" {
         for i in stock(clock.day, trades.per_visit, trades.trades.len()) {
             extra.insert(format!("stock:{}", trades.trades[i].id));
         }
     }
     // Keep what others put there (`delve` adds the dungeon at hand).
-    extra.extend(talk.extra.iter().filter(|f| !f.starts_with("knows:") && !f.starts_with("stock:") && !f.starts_with("got:")).cloned());
+    extra.extend(talk.extra.iter().filter(|f| !f.starts_with("knows:") && !f.starts_with("stock:") && !f.starts_with("got:") && !f.starts_with("cleared:")).cloned());
     if talk.extra != extra {
         talk.extra = extra;
     }

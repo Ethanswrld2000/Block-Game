@@ -6,12 +6,15 @@
 //   found:    the story flag that says they're free (set by their cutscene), so they're not chained again
 //   crystal:  an item Brindlespheimer must be brought before the place opens (his "I brought a crystal" reply,
 //             service `crystal` in game::cast::services; sets story flag `crystal:<chain>`)
+//   strength: health and damage scale of its foes and boss (default 1), times the pressure of staying longer.
+//             One step per place, matched to that tier's gear (Claude Doc "Block Game: Gear Progression Plan").
 // A place opens once the one before it is cleared and, if it asks for one, its crystal has been given.
 (
     areas: [
         (
             chain: 1,
             kind: Islands,
+            strength: 1.0,
             title: "The Rotting Gate",
             text: "Rotten stone adrift in the plane, moss and mud on every island. The court keeps someone here. The longer you stay, the more come for you.",
             prisoner: Some("messler"),
@@ -20,6 +23,7 @@
         (
             chain: 2,
             kind: Islands,
+            strength: 1.25,
             title: "The Flooded Crypt",
             text: "Drowned stone adrift in the plane, bridges between. The court keeps its enemies here. The longer you stay, the more come for you.",
             prisoner: Some("liora"),
@@ -28,6 +32,7 @@
         (
             chain: 3,
             kind: Islands,
+            strength: 1.5,
             title: "The Root-choked Hall",
             text: "Islands the roots took long ago, still being taken. Something old sleeps on one of them.",
             crystal: Some("vision_crystal"),
@@ -35,6 +40,7 @@
         (
             chain: 4,
             kind: Islands,
+            strength: 1.85,
             title: "The Collapsed Mine",
             text: "Broken rock and old tunnels torn loose into the plane. Someone dug too deep and the deep dug back.",
             crystal: Some("vision_crystal"),
@@ -42,6 +48,7 @@
         (
             chain: 5,
             kind: Islands,
+            strength: 2.3,
             title: "The Castle Vault",
             text: "The castle's vault, cold the way a held breath is cold, scattered across the plane. Only the heart of the Shardfall Isle shows the way.",
             crystal: Some("heart_crystal"),

@@ -53,6 +53,19 @@ pub fn urn_for(chain: u8) -> Option<&'static str> {
     }
 }
 
+/// The trophy a story dungeon's last boss drops the first time it falls (items.ron): it opens
+/// the next tier's forge step in urns.ron, so no tier of gear can be skipped.
+pub fn trophy_for(chain: u8) -> Option<&'static str> {
+    match chain {
+        1 => Some("rotcrown"),
+        2 => Some("tidebell"),
+        3 => Some("heartwood"),
+        4 => Some("foremans_lamp"),
+        5 => Some("rimecrown"),
+        _ => None,
+    }
+}
+
 /// The boss of a floor (foes.ron name): the theme's warden on every floor but
 /// the last, the theme's own boss there.
 pub fn boss_for<'a>(warden: &'a str, boss: &'a str, floor: u8, floors: u8) -> &'a str {
@@ -262,6 +275,7 @@ mod tests {
         assert_eq!(d.claim_urn(3), Some("hearth_urn"));
         assert_eq!(d.claim_urn(4), Some("vehicle_urn"));
         assert_eq!(d.claim_urn(5), None, "the star urn waits on the castle's tower");
+        assert!((1..=5).all(|n| trophy_for(n).is_some()), "every story dungeon drops a trophy");
         let ids = [(1, 10), (2, 20), (3, 30)];
         assert_eq!(d.chain_cleared(&ids), 0);
         let mut r = d.begin(20, Some(2), 1);

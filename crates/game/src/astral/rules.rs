@@ -25,11 +25,25 @@ pub struct Place {
     /// An item Brindlespheimer must be brought before this place opens (`crystal_flag` once given).
     #[serde(default)]
     pub crystal: Option<String>,
+    /// How hard its foes are: health and damage scale, on top of the time pressure (1 = the first place).
+    #[serde(default = "one")]
+    pub strength: f32,
+}
+
+fn one() -> f32 {
+    1.0
 }
 
 #[derive(Deserialize, Debug, Clone)]
 pub struct AstralData {
     pub areas: Vec<Place>,
+}
+
+impl AstralData {
+    /// The strength of story place `chain` (1 when it isn't listed).
+    pub fn strength(&self, chain: u8) -> f32 {
+        self.areas.iter().find(|a| a.chain == chain).map_or(1.0, |a| a.strength)
+    }
 }
 
 pub fn load(text: &str) -> Result<AstralData, String> {

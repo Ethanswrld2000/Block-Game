@@ -623,7 +623,8 @@ impl WorldGen {
         let here = hash3(self.seed ^ 0x0F, x, y, z);
         match cell % 1000 {
             0..=9 if !here.is_multiple_of(3) => self.ids.coal,
-            10..=14 if y < SEA_LEVEL - 10 && here.is_multiple_of(2) => self.ids.iron,
+            // Iron: 12 cluster cells in 1000 (was 5): enough for the iron anvil and tier 2 kit in a few trips.
+            10..=21 if y < SEA_LEVEL - 10 && here.is_multiple_of(2) => self.ids.iron,
             _ => rock,
         }
     }

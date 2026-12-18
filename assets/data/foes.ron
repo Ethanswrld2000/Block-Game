@@ -360,9 +360,9 @@
     (
         name: "rotting_king",
         title: "The Rotting King",
-        health: 420.0,
+        health: 320.0,
         weapon: "iron_axe",
-        damage: 22.0,
+        damage: 18.0,
         cause: Blunt,
         reach: 3.0,
         swing: 1.3,
@@ -376,10 +376,10 @@
         boss: Some((
             phases: [0.66, 0.33],
             attacks: [
-                (name: "Royal Rot", phase: 0, every: 7.0, wind: 1.2, kind: Slam(radius: 4.0, damage: 20.0)),
-                (name: "The King's March", phase: 0, every: 10.0, wind: 1.0, kind: Charge(speed: 8.0, damage: 18.0)),
+                (name: "Royal Rot", phase: 0, every: 7.0, wind: 1.2, kind: Slam(radius: 4.0, damage: 16.0)),
+                (name: "The King's March", phase: 0, every: 10.0, wind: 1.0, kind: Charge(speed: 8.0, damage: 15.0)),
                 (name: "Court of Rot", phase: 1, every: 18.0, wind: 1.4, kind: Summon(kind: "hollow", count: 3)),
-                (name: "Spore Crown", phase: 2, every: 9.0, wind: 0.9, kind: Volley(count: 7, damage: 7.0)),
+                (name: "Spore Crown", phase: 2, every: 9.0, wind: 0.9, kind: Volley(count: 7, damage: 6.0)),
             ],
         )),
         looks: (
@@ -396,9 +396,9 @@
     (
         name: "drowned_abbess",
         title: "The Drowned Abbess",
-        health: 460.0,
+        health: 352.0,
         weapon: "stick",
-        damage: 12.0,
+        damage: 14.0,
         cause: Chill,
         reach: 14.0,
         swing: 1.0,
@@ -413,10 +413,10 @@
         boss: Some((
             phases: [0.66, 0.33],
             attacks: [
-                (name: "Brackish Hymn", phase: 0, every: 6.0, wind: 0.9, kind: Volley(count: 5, damage: 7.0)),
-                (name: "Tidal Fall", phase: 0, every: 9.0, wind: 1.3, kind: Slam(radius: 4.5, damage: 16.0)),
+                (name: "Brackish Hymn", phase: 0, every: 6.0, wind: 0.9, kind: Volley(count: 5, damage: 8.0)),
+                (name: "Tidal Fall", phase: 0, every: 9.0, wind: 1.3, kind: Slam(radius: 4.5, damage: 18.0)),
                 (name: "Drowned Choir", phase: 1, every: 18.0, wind: 1.4, kind: Summon(kind: "shade", count: 3)),
-                (name: "Undertow", phase: 2, every: 8.0, wind: 0.8, kind: Charge(speed: 10.0, damage: 14.0)),
+                (name: "Undertow", phase: 2, every: 8.0, wind: 0.8, kind: Charge(speed: 10.0, damage: 16.0)),
             ],
         )),
         looks: (
@@ -437,9 +437,9 @@
     (
         name: "root_mother",
         title: "The Root Mother",
-        health: 520.0,
+        health: 373.0,
         weapon: "stick",
-        damage: 20.0,
+        damage: 19.0,
         cause: Blunt,
         reach: 3.2,
         swing: 1.4,
@@ -453,10 +453,10 @@
         boss: Some((
             phases: [0.66, 0.33],
             attacks: [
-                (name: "Root Upheaval", phase: 0, every: 8.0, wind: 1.4, kind: Slam(radius: 5.0, damage: 16.0)),
+                (name: "Root Upheaval", phase: 0, every: 8.0, wind: 1.4, kind: Slam(radius: 5.0, damage: 15.0)),
                 (name: "Seedlings", phase: 0, every: 16.0, wind: 1.2, kind: Summon(kind: "mire_skitter", count: 3)),
                 (name: "Thorn Burst", phase: 1, every: 7.0, wind: 0.8, kind: Volley(count: 7, damage: 6.0)),
-                (name: "Bramble Rush", phase: 2, every: 10.0, wind: 1.0, kind: Charge(speed: 9.0, damage: 16.0)),
+                (name: "Bramble Rush", phase: 2, every: 10.0, wind: 1.0, kind: Charge(speed: 9.0, damage: 15.0)),
             ],
         )),
         looks: (
@@ -478,9 +478,9 @@
     (
         name: "pit_foreman",
         title: "The Pit Foreman",
-        health: 500.0,
+        health: 389.0,
         weapon: "iron_hammer",
-        damage: 22.0,
+        damage: 19.0,
         cause: Blunt,
         reach: 2.9,
         swing: 1.3,
@@ -494,10 +494,10 @@
         boss: Some((
             phases: [0.66, 0.33],
             attacks: [
-                (name: "Cart Rush", phase: 0, every: 8.0, wind: 1.0, kind: Charge(speed: 11.0, damage: 18.0)),
-                (name: "Cave-in", phase: 0, every: 9.0, wind: 1.3, kind: Slam(radius: 4.0, damage: 18.0)),
+                (name: "Cart Rush", phase: 0, every: 8.0, wind: 1.0, kind: Charge(speed: 11.0, damage: 15.0)),
+                (name: "Cave-in", phase: 0, every: 9.0, wind: 1.3, kind: Slam(radius: 4.0, damage: 15.0)),
                 (name: "Shift Change", phase: 1, every: 20.0, wind: 1.4, kind: Summon(kind: "rot_brute", count: 2)),
-                (name: "Blasting Shot", phase: 2, every: 8.0, wind: 0.9, kind: Volley(count: 3, damage: 10.0)),
+                (name: "Blasting Shot", phase: 2, every: 8.0, wind: 0.9, kind: Volley(count: 3, damage: 9.0)),
             ],
         )),
         looks: (
@@ -518,9 +518,9 @@
     (
         name: "frost_regent",
         title: "The Frost Regent",
-        health: 600.0,
+        health: 400.0,
         weapon: "steel_sword",
-        damage: 20.0,
+        damage: 19.0,
         cause: Piercing,
         reach: 3.0,
         swing: 1.0,
@@ -535,9 +535,9 @@
             phases: [0.66, 0.33],
             attacks: [
                 (name: "Hailstorm", phase: 0, every: 6.0, wind: 0.9, kind: Volley(count: 6, damage: 7.0)),
-                (name: "Frozen Decree", phase: 0, every: 9.0, wind: 1.4, kind: Slam(radius: 5.0, damage: 18.0)),
+                (name: "Frozen Decree", phase: 0, every: 9.0, wind: 1.4, kind: Slam(radius: 5.0, damage: 17.0)),
                 (name: "Honour Guard", phase: 1, every: 18.0, wind: 1.4, kind: Summon(kind: "hollow", count: 2)),
-                (name: "Glacier Step", phase: 2, every: 9.0, wind: 0.9, kind: Charge(speed: 10.0, damage: 16.0)),
+                (name: "Glacier Step", phase: 2, every: 9.0, wind: 0.9, kind: Charge(speed: 10.0, damage: 15.0)),
             ],
         )),
         looks: (
