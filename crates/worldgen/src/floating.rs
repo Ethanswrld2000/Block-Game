@@ -36,6 +36,83 @@ pub enum Land {
     Main,
     /// One of the islands out in the distance.
     Outer,
+    /// The Far Reach: the big island a long flight away, where the aunt lives.
+    Far,
+}
+
+/// The Far Reach: a floating island about a quarter the main island's size (half its
+/// radius), far out past the coast, with four biomes, one per quarter (`Biomes::far`).
+/// Only an airship gets you there.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct Far {
+    pub x: i32,
+    pub z: i32,
+    /// Base height of its top (its rim; the middle rises a little above it).
+    pub y: i32,
+}
+
+/// Radius of the Far Reach (a quarter of the main island's area).
+pub const FAR_RADIUS: f32 = MAIN_RADIUS * 0.5;
+/// Its middle lies this far from the main island's.
+pub const FAR_FROM_SPAWN: f32 = 4400.0;
+const FAR_WOBBLE: f32 = 0.12;
+/// Base height of its top, and its thickness under the middle.
+const FAR_TOP: i32 = SEA_LEVEL + 40;
+const FAR_DEPTH: f32 = 260.0;
+/// How wide (radians each side) the blend between two quarters' land is.
+const FAR_BLEND: f32 = 0.14;
+
+/// Where the Far Reach lies for a world: out along one of the two diagonals that
+/// keep it clear of the dungeon pocket (+x, -z) and the astral region (-x, +z).
+pub(crate) fn place_far(seed: u64, center: (i32, i32)) -> Far {
+    let h = hash2(seed ^ 0xFA_2EAC, 3, 5);
+    let side = if h & 1 == 0 { 0.25 } else { 1.25 } * std::f32::consts::PI;
+    let a = side + (unit(h.rotate_left(19)) - 0.5) * 0.6;
+    Far {
+        x: center.0 + (a.cos() * FAR_FROM_SPAWN) as i32,
+        z: center.1 + (a.sin() * FAR_FROM_SPAWN) as i32,
+        y: FAR_TOP,
+    }
+}
+
+/// 0 at the Far Reach's middle, 1 on its coast, above 1 off it.
+pub(crate) fn far_edge(wg: &WorldGen, x: i32, z: i32) -> f32 {
+    let f = wg.far;
+    let (dx, dz) = ((x - f.x) as f32, (z - f.z) as f32);
+    let d2 = dx * dx + dz * dz;
+    let reach = FAR_RADIUS * (1.0 + FAR_WOBBLE);
+    if d2 > reach * reach {
+        return 2.0;
+    }
+    // The main coastline's noise at twice the frequency, moved so the shapes differ.
+    let n = wg.coast.get_noise_2d(dx * 2.0 + 5300.0, dz * 2.0 - 4100.0);
+    d2.sqrt() / (FAR_RADIUS * (1.0 + FAR_WOBBLE * n))
+}
+
+/// How much each quarter (north, east, south, west) owns a Far Reach column: the
+/// borders wander (`warp`, -1..1) and blend over `FAR_BLEND`. Sums to 1 (pure).
+pub fn far_quarters(dx: f32, dz: f32, warp: f32) -> [f32; 4] {
+    // Angle from north (-z), turning east (+x).
+    let a = dx.atan2(-dz) + warp * 0.35;
+    let mut w = [0.0f32; 4];
+    for (k, wk) in w.iter_mut().enumerate() {
+        let c = k as f32 * std::f32::consts::FRAC_PI_2;
+        let d = (a - c + std::f32::consts::PI).rem_euclid(std::f32::consts::TAU) - std::f32::consts::PI;
+        *wk = smoothstep(std::f32::consts::FRAC_PI_4 + FAR_BLEND, std::f32::consts::FRAC_PI_4 - FAR_BLEND, d.abs());
+    }
+    let sum: f32 = w.iter().sum();
+    w.map(|v| v / sum.max(1e-6))
+}
+
+/// Bottom of a Far Reach column under a top based at `top`.
+pub(crate) fn far_underside(wg: &WorldGen, x: i32, z: i32, e: f32) -> i32 {
+    underside(wg, x, z, wg.far.y as f32, e, FAR_DEPTH, 1.0)
+}
+
+/// Clear sky round the Far Reach for outer islands.
+fn near_far(wg: &WorldGen, x: i32, z: i32, radius: f32) -> bool {
+    let (dx, dz) = ((x - wg.far.x) as f32, (z - wg.far.z) as f32);
+    (dx * dx + dz * dz).sqrt() < FAR_RADIUS * (1.0 + FAR_WOBBLE) + radius * 1.3 + OUTER_GAP
 }
 
 /// An island out past the main one.
@@ -131,6 +208,10 @@ fn outer_in_cell(wg: &WorldGen, cx: i32, cz: i32) -> Option<Outer> {
     // Keep clear of the main island.
     let (dx, dz) = ((x - wg.center.0) as f32, (z - wg.center.1) as f32);
     if (dx * dx + dz * dz).sqrt() < MAIN_RADIUS * (1.0 + COAST_WOBBLE) + radius * 1.3 + OUTER_GAP {
+        return None;
+    }
+    // Nor round the Far Reach.
+    if near_far(wg, x, z, radius) {
         return None;
     }
     // None in the dungeon pocket's columns, which are built from its floors.

@@ -88,15 +88,12 @@ pub fn island_name(g: &WorldGen, p: [i32; 3]) -> &'static str {
     if let Some((bottom, _)) = g.island_span(x, z)
         && y >= bottom - 2
     {
-        let aunt = g.aunt_island().is_some_and(|a| {
-            let (dx, dz) = ((x - a.center[0]) as f32, (z - a.center[2]) as f32);
-            (dx * dx + dz * dz).sqrt() <= a.radius + 6.0
-        });
-        return if aunt { "Aunt's island" } else { "Sky island" };
+        return "Sky island";
     }
     match g.column(x, z).land {
         Land::Main => "Main island",
         Land::Outer => "Outer island",
+        Land::Far => "The Far Reach",
         Land::Void => "Open sky",
     }
 }

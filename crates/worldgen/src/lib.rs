@@ -33,11 +33,11 @@ mod trees;
 mod util;
 
 pub use astral::{in_astral, Area, Isle, IsleKind, ASTRAL};
-pub use biome::{Biome, Biomes, Guaranteed, Region, TreeKind};
+pub use biome::{Biome, Biomes, Guaranteed, Quadrant, Region, TreeKind};
 pub use delve::{in_old_pocket, in_pocket, Delves, Floor, FloorPlan, RoomType, POCKET};
 pub use dungeons::{Aabb, Dungeon, Look, SpawnKind, SpawnPoint};
-pub use floating::{Land, MAIN_RADIUS};
-pub use landmarks::{AuntIsland, Castle, Forge, HeartIsle, Stones, AUNT_RADIUS, HEART_RADIUS, SPORROW_RADIUS, STONES_RADIUS};
+pub use floating::{far_quarters, Far, Land, FAR_RADIUS, MAIN_RADIUS};
+pub use landmarks::{AuntIsland, Castle, Forge, HeartIsle, Stones, HEART_RADIUS, SPORROW_RADIUS, STONES_RADIUS};
 pub use structures::{Barrow, Hut, Village};
 
 use std::sync::Arc;
@@ -130,6 +130,17 @@ struct Ids {
     star_crystal: BlockId,
     glimmer_moss: BlockId,
     skyheart: BlockId,
+    // The Far Reach's trees and formations.
+    lanternwood_log: BlockId,
+    lanternwood_leaves: BlockId,
+    lantern_pod: BlockId,
+    bone_block: BlockId,
+    basalt: BlockId,
+    ember_vent: BlockId,
+    ash_soil: BlockId,
+    reefstone: BlockId,
+    coral_branch: BlockId,
+    coral_tip: BlockId,
 }
 
 /// The world generator. Build once, share between threads with `Arc`.
@@ -177,6 +188,8 @@ pub struct WorldGen {
     landmarks: Landmarks,
     /// Areas of guaranteed biomes on the main island (one per such biome).
     zones: Vec<Zone>,
+    /// The Far Reach, the big island a long flight away.
+    far: floating::Far,
 }
 
 /// Where a guaranteed biome (`Biome::guaranteed`) lies on the main island.
@@ -218,6 +231,16 @@ impl WorldGen {
             star_crystal: b("star_crystal")?,
             glimmer_moss: b("glimmer_moss")?,
             skyheart: b("skyheart")?,
+            lanternwood_log: b("lanternwood_log")?,
+            lanternwood_leaves: b("lanternwood_leaves")?,
+            lantern_pod: b("lantern_pod")?,
+            bone_block: b("bone_block")?,
+            basalt: b("basalt")?,
+            ember_vent: b("ember_vent")?,
+            ash_soil: b("ash_soil")?,
+            reefstone: b("reefstone")?,
+            coral_branch: b("coral_branch")?,
+            coral_tip: b("coral_tip")?,
             dirt: b("dirt")?,
             water: b("water")?,
             coal: b("coal_ore")?,
@@ -267,9 +290,11 @@ impl WorldGen {
             chain: Vec::new(),
             landmarks: Landmarks::default(),
             zones: Vec::new(),
+            far: floating::place_far(seed, (0, 0)),
         };
         wg.spawn = wg.search_spawn();
         wg.center = (wg.spawn[0], wg.spawn[2]);
+        wg.far = floating::place_far(seed, wg.center);
         wg.zones = wg.search_zones();
         // The story dungeons, with Sporrow and the castle placed by the Gate.
         wg.search_chain();
@@ -307,6 +332,10 @@ impl WorldGen {
             col.height = col.height.max(col.bottom + 1);
             return col;
         }
+        let fe = floating::far_edge(self, x, z);
+        if fe < 1.0 {
+            return self.far_column(x, z, fe, terrain.climate);
+        }
         let Some((isl, e)) = floating::outer_at(self, x, z) else {
             return Column::void(terrain.climate, terrain.biome);
         };
@@ -326,6 +355,50 @@ impl WorldGen {
                 self.biomes.select_in(Region::Outer, c.temperature, c.humidity, rel).unwrap_or_else(|| self.biomes.select(c.temperature, c.humidity, rel))
             },
             land: Land::Outer,
+            bottom,
+            water: i32::MIN,
+        }
+    }
+
+    /// The Far Reach.
+    pub fn far(&self) -> Far {
+        self.far
+    }
+
+    /// A Far Reach column: each quarter has its own lay of the land (rolling
+    /// Lanternwood hills, flat Bone Steppe, stepped Ember Wastes mesas, tiered
+    /// Sky Reef shelves), blended where two quarters meet. No water up here.
+    fn far_column(&self, x: i32, z: i32, e: f32, climate: Climate) -> Column {
+        let (fx, fz) = (x as f32, z as f32);
+        let f = self.far;
+        let warp = self.warp_x.get_noise_2d(fx * 0.5, fz * 0.5);
+        let w = far_quarters(fx - f.x as f32, fz - f.z as f32, warp);
+        let d = self.detail.get_noise_2d(fx, fz);
+        let unit_noise = |n: &FastNoiseLite, k: f32, ox: f32| (n.get_noise_2d(fx * k + ox, fz * k - ox) * 0.5 + 0.5).clamp(0.0, 1.0);
+        let shapes = [
+            // North, Lanternwood: rolling hills.
+            12.0 + self.erosion.get_noise_2d(fx * 2.2 + 911.0, fz * 2.2) * 16.0 + d * 2.0,
+            // East, Bone Steppe: wide, nearly flat grassland.
+            4.0 + self.continents.get_noise_2d(fx * 3.0, fz * 3.0 - 777.0) * 5.0 + d * 0.8,
+            // South, Ember Wastes: flat-topped mesas in steps of six.
+            {
+                let m = unit_noise(&self.ridges, 1.6, 300.0).powi(3) * 60.0;
+                5.0 + (m / 6.0).floor() * 6.0 + d * 0.8
+            },
+            // West, Sky Reef: broad shelves stepping up in fives.
+            8.0 + (unit_noise(&self.erosion, 3.2, -500.0) * 5.0).floor() * 5.0 + d * 1.2,
+        ];
+        let relief: f32 = shapes.iter().zip(w).map(|(s, k)| s * k).sum();
+        let fall = 1.0 - e.powi(4);
+        let dome = floating::FAR_RADIUS * 0.02 * (1.0 - e * e);
+        let top = (f.y as f32 + dome + relief * fall).floor() as i32;
+        let bottom = floating::far_underside(self, x, z, e);
+        let q = (0..4).max_by(|a, b| w[*a].total_cmp(&w[*b])).unwrap_or(0);
+        Column {
+            height: top.max(bottom + 1),
+            climate: Climate { overhang: 0.0, ..climate },
+            biome: self.biomes.far[q],
+            land: Land::Far,
             bottom,
             water: i32::MIN,
         }
@@ -600,7 +673,11 @@ impl WorldGen {
                     } else {
                         depth += 1;
                         let underwater = col.height < col.water;
-                        let rock = if y < DEEP_LEVEL + (wx ^ wz) % 3 { ids.deeprock } else { ids.stone };
+                        let rock = match biome.rock {
+                            Some(r) => r,
+                            None if y < DEEP_LEVEL + (wx ^ wz) % 3 => ids.deeprock,
+                            None => ids.stone,
+                        };
                         let mut b = if depth == 1 {
                             if underwater {
                                 biome.underwater
@@ -897,6 +974,82 @@ mod tests {
             }
         }
         assert!(outer > 200, "only {outer} sampled outer island columns");
+    }
+
+    #[test]
+    fn the_far_reach_is_a_quarter_of_the_main_island_with_four_biomes() {
+        let tiles = voxel::TileSheet::from_ron(include_str!("../../../assets/textures/blocks.ron")).unwrap();
+        let reg = voxel::BlockRegistry::from_ron(include_str!("../../../assets/data/blocks.ron"), &tiles).unwrap();
+        for seed in [1u64, 7, 42, 99, 1234] {
+            let g = WorldGen::new(seed, &reg, include_str!("../../../assets/data/biomes.ron")).unwrap();
+            let f = g.far();
+            let (cx, cz) = g.island_center();
+            let d = (((f.x - cx) as f32).powi(2) + ((f.z - cz) as f32).powi(2)).sqrt();
+            assert!(d > floating::MAIN_RADIUS * 1.14 + floating::FAR_RADIUS * 1.12 + 500.0, "seed {seed}: open sky between the islands");
+            assert_eq!(g.column(f.x, f.z).land, Land::Far);
+            // Clear of the dungeon pocket and the astral region.
+            for (dx, dz) in [(1, 0), (-1, 0), (0, 1), (0, -1), (1, 1), (-1, -1), (1, -1), (-1, 1)] {
+                let r = (floating::FAR_RADIUS * 1.15) as i32;
+                let (x, z) = (f.x + dx * r, f.z + dz * r);
+                assert!(!in_pocket(x, z) && !in_astral(x, z), "seed {seed}: Far Reach edge ({x}, {z}) in a special region");
+            }
+            // About half the main island's radius: a quarter of its area.
+            let reach = |dx: i32, dz: i32| (1..).map(|i| i * 8).find(|r| g.column(f.x + dx * r, f.z + dz * r).land != Land::Far).unwrap() as f32;
+            for (dx, dz) in [(1, 0), (-1, 0), (0, 1), (0, -1)] {
+                let r = reach(dx, dz);
+                assert!((850.0..1150.0).contains(&r), "seed {seed}: radius {r}");
+            }
+            // One biome per quarter (north = -z), and floating: open air under it.
+            for (q, (dx, dz)) in [(0, -1), (1, 0), (0, 1), (-1, 0)].into_iter().enumerate() {
+                let c = g.column(f.x + dx * 500, f.z + dz * 500);
+                assert_eq!(c.land, Land::Far);
+                assert_eq!(c.biome, g.biomes.far[q], "seed {seed}: quarter {q}");
+                assert!(c.bottom > WORLD_FLOOR && c.bottom < c.height - 20, "seed {seed}: an underside");
+                assert!(c.height < 200, "under the cloud decks");
+            }
+            let names: std::collections::HashSet<_> = g.biomes.far.iter().map(|b| g.biomes.get(*b).name.clone()).collect();
+            assert_eq!(names.len(), 4);
+        }
+    }
+
+    #[test]
+    fn far_reach_quarters_blend_only_at_their_borders() {
+        let n = far_quarters(0.0, -100.0, 0.0);
+        assert!((n[0] - 1.0).abs() < 1e-4, "{n:?}");
+        let e = far_quarters(100.0, 0.0, 0.0);
+        assert!((e[1] - 1.0).abs() < 1e-4, "{e:?}");
+        let border = far_quarters(100.0, -100.0, 0.0);
+        assert!((border[0] - 0.5).abs() < 0.01 && (border[1] - 0.5).abs() < 0.01, "{border:?}");
+        for (x, z) in [(3.0, 7.0), (-50.0, 2.0), (9.0, 9.0)] {
+            assert!((far_quarters(x, z, 0.3).iter().sum::<f32>() - 1.0).abs() < 1e-4);
+        }
+    }
+
+    #[test]
+    fn far_reach_biomes_grow_their_own_trees() {
+        let g = wg();
+        let f = g.far();
+        for (q, (dx, dz)) in [(0, -1), (1, 0), (0, 1), (-1, 0)].into_iter().enumerate() {
+            let want = match q {
+                0 => g.ids.lanternwood_log,
+                1 => g.ids.bone_block,
+                2 => g.ids.basalt,
+                _ => g.ids.coral_branch,
+            };
+            let mut found = false;
+            'look: for k in 0..40 {
+                let (x, z) = (f.x + dx * 400 + (k % 8) * 32, f.z + dz * 400 + (k / 8) * 32);
+                let h = g.column(x, z).height;
+                for cy in [h.div_euclid(32), h.div_euclid(32) + 1] {
+                    let chunk = g.generate(voxel::ChunkPos { x: x.div_euclid(32), y: cy, z: z.div_euclid(32) });
+                    if chunk.to_dense().contains(&want) {
+                        found = true;
+                        break 'look;
+                    }
+                }
+            }
+            assert!(found, "quarter {q} has its trees");
+        }
     }
 
     #[test]

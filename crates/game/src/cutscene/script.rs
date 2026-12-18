@@ -92,6 +92,9 @@ pub enum Step {
     Place(Mark, String),
     /// An actor follows you from now on (rescued, recruited).
     Follow(String),
+    /// An actor joins your crew (`npc::homes::CREW`): follows you everywhere, boards
+    /// your airship with you, and never heads home.
+    Crew(String),
     /// An actor leaves the world for good.
     Remove(String),
     /// Put you on the ground at a mark, facing a target. Your body shows whenever the
@@ -155,7 +158,7 @@ pub fn load(text: &str) -> Result<Vec<Cutscene>, String> {
     for c in &list {
         for s in &c.steps {
             let who = match s {
-                Step::Say(a, _) | Step::Walk(a, _) | Step::Face(a, _) | Step::Follow(a) | Step::Remove(a) => Some(a),
+                Step::Say(a, _) | Step::Walk(a, _) | Step::Face(a, _) | Step::Follow(a) | Step::Crew(a) | Step::Remove(a) => Some(a),
                 _ => None,
             };
             if let Some(a) = who
@@ -231,7 +234,7 @@ pub fn clear_line(from: Vec3, to: Vec3, solid: impl Fn(IVec3) -> bool) -> bool {
 
 /// A step whose effect stays when the cutscene is skipped.
 pub fn lasts(s: &Step) -> bool {
-    matches!(s, Step::Flag(_) | Step::Clue(_) | Step::Give(..) | Step::Swap { .. } | Step::Place(..) | Step::Encounter(_) | Step::Follow(_) | Step::Remove(_))
+    matches!(s, Step::Flag(_) | Step::Clue(_) | Step::Give(..) | Step::Swap { .. } | Step::Place(..) | Step::Encounter(_) | Step::Follow(_) | Step::Crew(_) | Step::Remove(_))
 }
 
 /// How a step ends.
@@ -261,6 +264,7 @@ pub fn until(s: &Step) -> Until {
         | Step::Swap { .. }
         | Step::Place(..)
         | Step::Follow(_)
+        | Step::Crew(_)
         | Step::Remove(_)
         | Step::Stand(..)
         | Step::Cut(..)

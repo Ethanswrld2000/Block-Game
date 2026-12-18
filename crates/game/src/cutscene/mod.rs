@@ -856,7 +856,7 @@ fn direct(
                 fx.apply(step, player_pos, &|m| resolve(m, &where_is));
             }
             Step::Wait(_) => {}
-            Step::Follow(_) | Step::Remove(_) => {
+            Step::Follow(_) | Step::Crew(_) | Step::Remove(_) => {
                 cast(step, &scene.actors, &mut npcs, &mut commands);
             }
             Step::Give(name, _) => {
@@ -974,6 +974,18 @@ fn cast(step: &Step, actors: &HashMap<String, Entity>, npcs: &mut Query<(Entity,
                 npc.order = Order::Follow;
                 npc.post = None;
                 npc.flags.insert(crate::npc::dialogue::FOLLOWING.to_string());
+            }
+            true
+        }
+        Step::Crew(a) => {
+            if let Some(e) = actors.get(a)
+                && let Ok((_, _, mut npc)) = npcs.get_mut(*e)
+            {
+                npc.order = Order::Follow;
+                npc.post = None;
+                npc.flags.insert(crate::npc::dialogue::FOLLOWING.to_string());
+                npc.flags.insert(crate::npc::homes::CREW.to_string());
+                npc.flags.remove(crate::npc::homes::HOMEWARD);
             }
             true
         }
@@ -1300,7 +1312,10 @@ mod tests {
         assert!(r.over(&c.steps));
         assert_eq!(walked, vec!["wren", "liora"]);
         let who: Vec<&str> = said.iter().map(|(a, _)| a.as_str()).collect();
-        assert_eq!(who, vec!["wren", "player", "wren", "liora"]);
+        assert_eq!(who, vec!["wren", "player", "wren", "liora", "wren", "liora", "player"]);
         assert!(matches!(c.steps.last(), Some(Step::Flag(f)) if f == "airship_built"));
+        // Both join your crew.
+        let crew: Vec<&str> = c.steps.iter().filter_map(|s| if let Step::Crew(a) = s { Some(a.as_str()) } else { None }).collect();
+        assert_eq!(crew, vec!["wren", "liora"]);
     }
 }

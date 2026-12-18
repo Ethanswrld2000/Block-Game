@@ -39,5 +39,11 @@
         "silverwood_log": (66, 66, 20, 20),
         "star_crystal": (88, 66, 20, 20),
         "waystone": (110, 66, 20, 20),
+        "lantern_pod": (132, 66, 20, 20),
+        "chalk": (216, 66, 20, 20),
+        "bone_block": (44, 86, 20, 20),
+        "basalt": (154, 86, 20, 20),
+        "reefstone": (176, 86, 20, 20),
+        "coral_branch": (0, 88, 20, 20),
     },
 )

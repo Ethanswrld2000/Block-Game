@@ -51,6 +51,7 @@ impl Plugin for AirshipPlugin {
                     .before(crate::interact::InteractSet),
             )
             .add_systems(crate::menu::GameUpdate, draw_ships.after(steer))
+            .add_systems(crate::menu::GameUpdate, crew.after(walk_deck).after(crate::npc::NpcSet))
             .add_systems(Last, save_ships_on_exit.run_if(crate::menu::in_game));
     }
 }
@@ -104,6 +105,56 @@ pub fn over_rail(local: Vec3) -> Vec3 {
         Vec3::new(p.x, HELM.y, -HALF.z - 0.6)
     } else {
         Vec3::new(p.x, HELM.y, HALF.z + 0.6)
+    }
+}
+
+/// Where your crew stand on deck (ship frame): ahead of the helm, either side of
+/// the mast, then by the rails astern if there are more of them.
+pub const CREW_SPOTS: [Vec3; 4] = [
+    Vec3::new(-0.7, HELM.y, -2.0),
+    Vec3::new(0.7, HELM.y, -2.0),
+    Vec3::new(-1.0, HELM.y, 2.9),
+    Vec3::new(1.0, HELM.y, 2.9),
+];
+
+/// Where crew step down beside you when you leave the ship (pure): either side of
+/// you, across the way you face.
+pub fn crew_step_off(player: Vec3, yaw: f32, slot: usize) -> Vec3 {
+    let right = Vec3::new(yaw.cos(), 0.0, -yaw.sin());
+    let side = if slot.is_multiple_of(2) { -1.0 } else { 1.0 };
+    player + right * side * (1.0 + 0.6 * (slot / 2) as f32)
+}
+
+/// Your crew (`npc::homes::CREW`) board with you: while you're at the helm or on
+/// deck, every crew member following you stands at a spot on deck and goes where
+/// the ship goes; when you step off, they step off beside you. Crew told to wait
+/// stay behind.
+fn crew(ships: Res<Airships>, player: Res<Player>, cam: Single<&FlyCamera>, mut q: Query<(&mut Transform, &mut crate::npc::Npc)>) {
+    let ship = ships.aboard.or(ships.deck.map(|d| d.0)).and_then(|i| ships.ships.get(i).copied());
+    let mut crew: Vec<_> = q
+        .iter_mut()
+        .filter(|(_, n)| n.flags.contains(crate::npc::homes::CREW) && (n.riding || (n.order == crate::npc::Order::Follow && n.cue.is_none())))
+        .collect();
+    crew.sort_by_key(|(_, n)| n.kind);
+    for (slot, (tf, npc)) in crew.iter_mut().enumerate() {
+        match ship {
+            Some(s) if npc.cue.is_none() && (npc.riding || npc.order == crate::npc::Order::Follow) => {
+                npc.riding = true;
+                tf.translation = s.to_world(CREW_SPOTS[slot % CREW_SPOTS.len()]);
+                npc.vel = Vec3::ZERO;
+                npc.want = Vec3::ZERO;
+                npc.on_ground = true;
+                if !npc.talking {
+                    npc.yaw = s.yaw;
+                }
+            }
+            _ if npc.riding && ship.is_none() => {
+                npc.riding = false;
+                tf.translation = crew_step_off(player.pos, cam.yaw, slot);
+                npc.vel = Vec3::ZERO;
+            }
+            _ => {}
+        }
     }
 }
 
@@ -546,6 +597,17 @@ pub fn build_model(commands: &mut Commands, meshes: &mut Assets<Mesh>, materials
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn crew_stand_on_deck_and_step_off_beside_you() {
+        for spot in CREW_SPOTS {
+            assert_eq!(on_deck(spot), spot, "{spot} is inside the rails");
+            assert!(spot.distance(HELM) > HELM_REACH, "{spot} leaves the helm free");
+        }
+        // Facing -z: the first steps off to your left (-x), the second to your right.
+        let (a, b) = (crew_step_off(Vec3::ZERO, 0.0, 0), crew_step_off(Vec3::ZERO, 0.0, 1));
+        assert!(a.x < -0.9 && b.x > 0.9 && a.z.abs() < 1e-5 && b.z.abs() < 1e-5, "{a} {b}");
+    }
 
     #[test]
     fn the_deck_keeps_you_inside_the_rails_and_steps_off_over_the_nearest() {

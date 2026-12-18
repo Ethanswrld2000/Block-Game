@@ -131,7 +131,7 @@
     (id: "C13_06", speaker: "nayphen", text: "Come back with me. There's a place for you, and a better view."),
     (id: "C13_07", speaker: "orrin", text: "...Wind's turning east. Good day for walking. Fine.", direction: "Starts following"),
     // C14 The telescope (first look through it at camp)
-    (id: "C14_01", speaker: "orrin", text: "There. Past the cloud line. The island with the broken arch.", direction: "Telescope view"),
+    (id: "C14_01", speaker: "orrin", text: "There. Far out past the coast, a whole island adrift. See the broken arch?", direction: "Telescope view"),
     (id: "C14_02", speaker: "nayphen", text: "There's smoke. Someone lives there."),
     (id: "C14_03", speaker: "orrin", text: "Your aunt watched that island every night. I'd wager she's on it now.", direction: "Clue 3 added"),
     (id: "C14_04", speaker: "nayphen", text: "Then I need a ship."),
@@ -140,6 +140,9 @@
     (id: "C15_02", speaker: "nayphen", text: "Will it fly?"),
     (id: "C15_03", speaker: "wren", text: "It'll fly. Whether it lands is up to you."),
     (id: "C15_04", speaker: "liora", text: "Go. Find her."),
+    (id: "C15_05", speaker: "wren", text: "And you're not flying it alone. Someone has to keep it in the air."),
+    (id: "C15_06", speaker: "liora", text: "We're coming with you. Both of us.", direction: "They join your crew"),
+    (id: "C15_07", speaker: "nayphen", text: "Then get aboard."),
     // C16 The aunt (landing on her island)
     (id: "C16_01", speaker: "aunt", text: "...Nayphen?"),
     (id: "C16_02", speaker: "nayphen", text: "You ran."),

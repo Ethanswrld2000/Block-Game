@@ -116,4 +116,34 @@
         surface: "cloud_moss", subsurface: "skystone", underwater: "skystone",
         trees: none, tree_chance: 0.0, fog: (0.7, 0.8, 0.95),
     ),
+    // The Far Reach (worldgen::floating::Far): one biome per quarter of the island, never picked
+    // by climate. `quadrant` says which; `rock` (optional) is what lies under the surface layers there.
+    (
+        name: "lanternwood", title: "Lanternwood", region: far, quadrant: Some(north),
+        temperature: 0.0, humidity: 0.0, min_height: -2000, max_height: 2000,
+        surface: "duskmoss", subsurface: "dirt", underwater: "dirt",
+        trees: lantern, tree_chance: 0.022, bushes: 0.02, fog: (0.42, 0.36, 0.6), haze: 0.7,
+        plants: [(block: "lantern_fern", chance: 0.3), (block: "duskbell", chance: 0.1)],
+    ),
+    (
+        name: "bone_steppe", title: "Bone Steppe", region: far, quadrant: Some(east),
+        temperature: 0.0, humidity: 0.0, min_height: -2000, max_height: 2000,
+        surface: "chalk_soil", subsurface: "chalk", underwater: "chalk",
+        trees: bone, tree_chance: 0.004, bushes: 0.006, fog: (0.86, 0.8, 0.66), haze: 1.15,
+        plants: [(block: "pale_grass", chance: 0.5), (block: "saltbloom", chance: 0.06)],
+    ),
+    (
+        name: "ember_wastes", title: "Ember Wastes", region: far, quadrant: Some(south), rock: Some("basalt"),
+        temperature: 0.0, humidity: 0.0, min_height: -2000, max_height: 2000,
+        surface: "ash_soil", subsurface: "cinder", underwater: "cinder",
+        trees: basalt, tree_chance: 0.01, bushes: 0.012, fog: (0.55, 0.38, 0.3), haze: 0.6,
+        plants: [(block: "ashen_stalk", chance: 0.12), (block: "cinderbloom", chance: 0.04)],
+    ),
+    (
+        name: "sky_reef", title: "Sky Reef", region: far, quadrant: Some(west), rock: Some("reefstone"),
+        temperature: 0.0, humidity: 0.0, min_height: -2000, max_height: 2000,
+        surface: "shell_sand", subsurface: "shell_sand", underwater: "shell_sand",
+        trees: coral, tree_chance: 0.018, bushes: 0.02, fog: (0.6, 0.78, 0.85), haze: 1.0,
+        plants: [(block: "reef_fan", chance: 0.15), (block: "tube_coral", chance: 0.1)],
+    ),
 ]
