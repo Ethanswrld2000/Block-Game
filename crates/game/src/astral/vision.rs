@@ -72,6 +72,8 @@ fn spawn_ui(mut commands: Commands, mut mats: ResMut<Assets<UrnVoid>>) {
     commands
         .spawn((
             VisionRoot,
+            // Shows and hides itself: the cast must not put it away and bring it back.
+            crate::npc::talk::KeepShown,
             Node {
                 position_type: PositionType::Absolute,
                 width: Val::Percent(100.0),
