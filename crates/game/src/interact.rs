@@ -501,25 +501,17 @@ fn notch_progress(blocks: &Blocks, b: BlockId) -> f32 {
     d.notch.map_or(0.0, |n| n.stage as f32 / (voxel::NOTCH_STAGES + 1) as f32)
 }
 
-/// The block stone or ore `b` at `pos` becomes once `progress` (0..1) of the way
-/// mined: a few more chunks knocked out per share of the work, from the face
-/// being struck now. Strike another face and the hole moves there, at least as
-/// deep as before and with at least as many ore chunks out (so no ore comes
-/// out twice). `None` = no change (can't be chipped, or not further yet).
-fn chip(reg: &BlockRegistry, pos: BlockPos, b: BlockId, face: voxel::Face, progress: f32) -> Option<BlockId> {
+/// The block stone or ore `b` becomes once `progress` (0..1) of the way
+/// mined: a few more chunks knocked out per share of the work. The hole stays
+/// in the face first struck and keeps growing there whichever face you hit
+/// next, so the block wears away where you started instead of the hole
+/// jumping about as you look round it. `None` = no change (can't be chipped,
+/// or not further yet).
+fn chip(reg: &BlockRegistry, b: BlockId, face: voxel::Face, progress: f32) -> Option<BlockId> {
     let base = reg.base(b);
     let stage = ((progress * (voxel::CHIP_STAGES + 1) as f32) as u8).min(voxel::CHIP_STAGES);
-    match reg.get(b).chip {
-        None => (stage > 0).then(|| reg.chipped(base, face, stage)).flatten(),
-        Some(c) if c.face == face => (stage > c.stage).then(|| reg.chipped(base, face, stage)).flatten(),
-        Some(c) => {
-            let out = chipping(reg, pos, b).map_or(0, |k| k.popped.len());
-            (stage.max(c.stage)..=voxel::CHIP_STAGES)
-                .filter_map(|s| reg.chipped(base, face, s))
-                .find(|&n| chipping(reg, pos, n).is_some_and(|k| k.popped.len() >= out))
-                .or_else(|| (stage > c.stage).then(|| reg.chipped(base, c.face, stage)).flatten())
-        }
-    }
+    let (face, have) = reg.get(b).chip.map_or((face, 0), |c| (c.face, c.stage));
+    (stage > have).then(|| reg.chipped(base, face, stage)).flatten()
 }
 
 /// The block a standing trunk `b` becomes once `progress` (0..1) of the way
@@ -977,7 +969,7 @@ fn use_hands(
             // Stone and ore show it too: chunks knocked out of the struck face.
             // Not in warded places (dungeons), whose blocks are checked by name.
             let face = voxel::Face::ALL.into_iter().find(|f| f.normal() == [hit.before.x - pos.x, hit.before.y - pos.y, hit.before.z - pos.z]);
-            let chipped = face.filter(|_| !warded(pos)).and_then(|f| chip(&blocks.registry, pos, b, f, mining.progress));
+            let chipped = face.filter(|_| !warded(pos)).and_then(|f| chip(&blocks.registry, b, f, mining.progress));
             let popped_before = chipped.and_then(|_| chipping(&blocks.registry, pos, b)).map_or(0, |c| c.popped.len());
             if let Some(n) = wedge(&blocks, b, side, mining.progress).or(chipped)
                 && world.set_block(pos, n)
@@ -985,7 +977,7 @@ fn use_hands(
                 // Ore chunks the pick has just dug free pop out of the struck face.
                 if let (Some(c), Some(f)) = (chipped.and_then(|_| chipping(&blocks.registry, pos, n)), face) {
                     let out = Vec3::from(f.normal().map(|v| v as f32)) * 0.6;
-                    // The newest ones (a hole moved to another face counts what was already out).
+                    // The newest ones.
                     let new = c.popped.len().saturating_sub(popped_before);
                     for &cell in &c.popped[c.popped.len() - new..] {
                         ore_chunks.write(OreChunk { block: blocks.registry.base(n), at: point_in(pos, voxel::chips::centre(cell)) + out });
@@ -1189,23 +1181,23 @@ mod tests {
     }
 
     #[test]
-    fn chipping_follows_the_struck_face_and_never_gives_ore_twice() {
+    fn chipping_keeps_to_the_first_face_and_never_gives_ore_twice() {
         let tiles = voxel::TileSheet::from_ron(include_str!("../../../assets/textures/blocks.ron")).unwrap();
         let reg = BlockRegistry::from_ron(include_str!("../../../assets/data/blocks.ron"), &tiles).unwrap();
         let ore = reg.expect("iron_ore");
         for x in 0..40 {
             let pos = BlockPos::new(x, 3, 5);
-            let a = chip(&reg, pos, ore, voxel::Face::PosZ, 0.5).unwrap();
+            let a = chip(&reg, ore, voxel::Face::PosZ, 0.3).unwrap();
             assert_eq!(reg.get(a).chip.unwrap().face, voxel::Face::PosZ);
             let out = chipping(&reg, pos, a).unwrap().popped.len();
-            // Struck on another face: the hole moves there, no shallower, with no fewer chunks out.
-            if let Some(b) = chip(&reg, pos, a, voxel::Face::NegX, 0.5) {
-                let c = reg.get(b).chip.unwrap();
-                assert!(c.stage >= reg.get(a).chip.unwrap().stage);
-                if c.face == voxel::Face::NegX {
-                    assert!(chipping(&reg, pos, b).unwrap().popped.len() >= out);
-                }
-            }
+            // Struck on another face: the same hole goes deeper, no chunk comes out twice.
+            let b = chip(&reg, a, voxel::Face::NegX, 0.6).unwrap();
+            let c = reg.get(b).chip.unwrap();
+            assert_eq!(c.face, voxel::Face::PosZ);
+            assert!(c.stage > reg.get(a).chip.unwrap().stage);
+            assert!(chipping(&reg, pos, b).unwrap().popped.len() >= out);
+            // No more work, no change.
+            assert_eq!(chip(&reg, b, voxel::Face::PosY, 0.6), None);
         }
     }
 

@@ -64,7 +64,10 @@ fn sample_tile(base: u32, uv: vec2<f32>, world: vec3<f32>, normal: vec3<f32>, fi
         packed = 0u;
     }
     let count = (packed >> 10u) & 15u;
-    let h = cell_hash(vec3<i32>(floor(world - normal * 0.5)));
+    // Just inside the face: faces inside a block (a dug layer's top at half
+    // height, chipped stone) sit on a half-block line, where `normal * 0.5`
+    // would land on the boundary and flicker between two blocks' versions.
+    let h = cell_hash(vec3<i32>(floor(world - normal * 0.02)));
     var layer = base;
     if count > 1u {
         let k = h % count;
