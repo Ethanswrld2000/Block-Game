@@ -848,21 +848,19 @@ This is not a Minecraft clone: original names, art, creatures and systems only.
   Isle (`worldgen::landmarks::HeartIsle`, `WorldGen::heart_isle`, once per world, 900-1600 from spawn, `SKY_MIN` + 270, above
   every other island: a glimmer-moss meadow with star-crystal spires on one long downward spike, floating shards round it,
   `islands::span` shapes it). Giving the last vision crystal marks it on the map. Main quest step `crystal`.
-- Giant worm: `game::worm` (numbers in `assets/data/worm.ron`, pure rules in `worm::rules`). A chain of box segments led by a
-  fanged head that swims through solid ground (doesn't dig it): `Mode::Wander` round its home underground, `Burrow` after you
-  within `sense` (heads under you, dives deeper when close), `Leap` out at you once close and `leap_depth` below (ballistic,
-  tops out `leap_over` above you), falling back in. Out of the ground it falls. Segments follow the head like a rope. Each
-  segment has its own health (fists/tools via `Aimed`/`Strike`, swords via `Swung`); a destroyed one splits the worm
-  (`Worm::split`): every run of living segments at least `min_segments` long is a worm, its front segment a new head.
-  Head bites, body bruises (`hit_every`). Not saved; ignores a flying player. `SpawnWorm { at }` or Ctrl+Shift+U spawns one.
-  Screenshots: `BLOCKGAME_WORM=10` arches a still worm out of the ground that many blocks ahead of the camera, side on.
-- Notices: `game::notice` is the one way to tell the player something on screen (the old `survival::Toast` and the
-  big place title cards are gone). Write a `notice::Notice` message: `Notice::info(..)`, `good`, `warn`, `xp(why, xp)`,
-  `place(name, about)`, plus `.detail(..)` (smaller words after), `.keyed(..)` (replaces the showing one with that key,
-  e.g. eating's count), `.hold(secs)`. Slim `panel_light` pills under the compass (top 27%), a tone-coloured bar on
-  the left and an icon for XP/level/place, newest at the bottom, at most `MOST` (4); the same words again just
-  refresh. Rules in `notice::Board` (pure). Uses real time, so talks don't freeze them. Screenshot runs hold them;
-  `BLOCKGAME_NOTICE=1` shows one of each kind.
+- Giant worm: `game::worm` (numbers in `assets/data/worm.ron`, pure rules in `worm::rules`). A chain of 30 box segments led by a
+  fanged head that swims through solid ground (doesn't dig it; unloaded ground counts as solid): `Mode::Wander` round its home
+  underground in long sweeps (`wander_turn`, a new far goal every `wander_every`), `Burrow` after you within `sense` (heads under
+  you, dives deeper when close), `Leap` out at you once close and `leap_depth` below (ballistic, tops out `leap_over` above you),
+  falling back in. Out of the ground it falls. The head weaves gently (`sway`) and steers clear of its own body; the body is a
+  chain pulled by the head (`Worm::follow`: each segment exactly its gap behind the one ahead, each joint bent at most `bend`,
+  pushed out of earlier segments). Segments face along the body's line at their joint (`Worm::tangent`), turned without roll
+  and eased at `turn_ease` (`draw`). Each segment has its own health (fists/tools via `Aimed`/`Strike`, swords via `Swung`); a
+  destroyed one splits the worm (`Worm::split`): every run of living segments at least `min_segments` long is a worm, its front
+  segment a new head. Head bites, body bruises (`hit_every`). Not saved; ignores a flying player. `SpawnWorm { at }`, the
+  dev menu's Creatures tab ("Giant worm") or Ctrl+Shift+U spawns one.
+  Screenshots: `BLOCKGAME_WORM=19[:1.2]` runs a worm's hunt for a spot that far ahead of the camera until it's that many
+  seconds into a leap, then holds it still.
 - Next: see `docs/GAMEPLAY_LOOP.md`.
 
 ## Testing without a screen

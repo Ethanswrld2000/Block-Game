@@ -9,12 +9,14 @@ use serde::Deserialize;
 pub const GRAVITY: f32 = 25.0;
 /// A leap that hasn't come back down by now gives up and burrows.
 const LEAP_MAX: f32 = 6.0;
-/// Seconds before a wandering worm picks a new place to head for.
-const WANDER_EVERY: f32 = 5.0;
 /// How far under you it heads while chasing from afar.
 const UNDER: f32 = 6.0;
 /// How deep it dives to win room for a leap when it's close but too high.
-const DIVE: f32 = 10.0;
+const DIVE: f32 = 14.0;
+/// The head steers clear of its own body within this many sizes.
+const SHY: f32 = 1.6;
+/// Body segments keep this share of their summed half sizes apart.
+const ROOM: f32 = 0.95;
 
 /// A worm kind (`assets/data/worm.ron`).
 #[derive(Deserialize, Debug, Clone)]
@@ -31,6 +33,12 @@ pub struct WormKind {
     pub wander_speed: f32,
     pub burrow_speed: f32,
     pub turn: f32,
+    pub wander_turn: f32,
+    pub wander_every: f32,
+    pub bend: f32,
+    pub turn_ease: f32,
+    pub sway: f32,
+    pub sway_rate: f32,
     pub roam: f32,
     pub sense: f32,
     pub leap_range: f32,
@@ -101,6 +109,8 @@ pub struct Worm<T> {
     pub hit_cd: f32,
     /// The head was in the ground last step.
     pub buried: bool,
+    /// Seconds alive (drives the weave).
+    pub age: f32,
 }
 
 /// A small random source: a 0..1 number per call.
@@ -130,7 +140,7 @@ impl<T> Worm<T> {
             let max = if i == 0 { kind.head_health } else { kind.segment_health };
             segs.push(Seg { pos: at, size, health: max, max, part: part(i) });
         }
-        Self { segs, vel: -back * kind.wander_speed, mode: Mode::Wander, home: head, goal: head, timer: WANDER_EVERY, cooldown: 0.0, hit_cd: 0.0, buried: true }
+        Self { segs, vel: -back * kind.wander_speed, mode: Mode::Wander, home: head, goal: head, timer: kind.wander_every, cooldown: 0.0, hit_cd: 0.0, buried: true, age: 0.0 }
     }
 
     pub fn head(&self) -> Vec3 {
@@ -154,6 +164,7 @@ impl<T> Worm<T> {
         let head = self.head();
         let buried = solid(head);
         self.timer += dt;
+        self.age += dt;
         self.cooldown = (self.cooldown - dt).max(0.0);
         self.hit_cd = (self.hit_cd - dt).max(0.0);
         let near = target.filter(|t| t.distance(head) <= kind.sense);
@@ -176,14 +187,14 @@ impl<T> Worm<T> {
         // Where the head wants to go, and how fast.
         let want = match self.mode {
             Mode::Wander => {
-                if self.timer >= WANDER_EVERY || self.goal.distance(head) < 2.0 {
+                if self.timer >= kind.wander_every || self.goal.distance(head) < kind.size * 2.0 {
                     self.timer = 0.0;
                     let a = dice.next() * std::f32::consts::TAU;
-                    let r = kind.roam * (0.3 + 0.7 * dice.next());
+                    let r = kind.roam * (0.5 + 0.5 * dice.next());
                     let y = -(2.0 + dice.next() * 6.0);
                     self.goal = self.home + Vec3::new(a.cos() * r, y, a.sin() * r);
                 }
-                Some((self.goal, kind.wander_speed))
+                Some((self.goal, kind.wander_speed, kind.wander_turn))
             }
             Mode::Burrow => {
                 let t = kept.unwrap_or(head);
@@ -195,18 +206,24 @@ impl<T> Worm<T> {
                     event = Some(Event::Leap(head));
                     None
                 } else if flat <= kind.leap_range {
-                    Some((t - Vec3::Y * DIVE, kind.burrow_speed))
+                    Some((t - Vec3::Y * DIVE, kind.burrow_speed, kind.turn))
                 } else {
-                    Some((t - Vec3::Y * UNDER, kind.burrow_speed))
+                    Some((t - Vec3::Y * UNDER, kind.burrow_speed, kind.turn))
                 }
             }
             Mode::Leap => None,
         };
 
         match want {
-            Some((goal, speed)) if buried => {
-                let desired = (goal - head).normalize_or(self.facing());
-                let dir = turn_towards(self.vel.normalize_or(desired), desired, kind.turn.to_radians() * dt);
+            Some((goal, speed, turn)) if buried => {
+                let mut desired = (goal - head).normalize_or(self.facing());
+                // Weave gently side to side, like something swimming.
+                let side = Vec3::Y.cross(desired).normalize_or_zero();
+                let weave = (self.age * kind.sway_rate * std::f32::consts::TAU).sin() * kind.sway.to_radians();
+                desired = (desired + side * weave.tan()).normalize_or(desired);
+                // Steer clear of its own body.
+                desired = (desired + self.shy_of_self()).normalize_or(desired);
+                let dir = turn_towards(self.vel.normalize_or(desired), desired, turn.to_radians() * dt);
                 let now = self.vel.length();
                 let speed = now + (speed - now) * (dt * 2.0).min(1.0);
                 self.vel = dir * speed;
@@ -231,17 +248,60 @@ impl<T> Worm<T> {
         self.timer = 0.0;
     }
 
-    /// Each segment keeps its gap from the one ahead (a rope pulled by the head).
+    /// Each segment hangs its gap behind the one ahead (a chain pulled by the
+    /// head), each joint bending at most `bend`, and never inside an earlier
+    /// part of the body.
     pub fn follow(&mut self, kind: &WormKind) {
+        let bend = kind.bend.to_radians();
+        let mut ahead_dir = self.facing();
         for i in 1..self.segs.len() {
             let (ahead, size) = (self.segs[i - 1].pos, self.segs[i - 1].size);
-            let s = &mut self.segs[i];
-            let want = gap(kind, size, s.size);
-            let d = s.pos - ahead;
-            if d.length() > want {
-                s.pos = ahead + d.normalize() * want;
+            let want = gap(kind, size, self.segs[i].size);
+            let pull = (ahead - self.segs[i].pos).normalize_or(ahead_dir);
+            let dir = turn_towards(ahead_dir, pull, bend);
+            let mut at = ahead - dir * want;
+            // Pushed out of any earlier segment it would sit in.
+            for j in 0..i.saturating_sub(2) {
+                let o = &self.segs[j];
+                let room = (o.size + self.segs[i].size) / 2.0 * ROOM;
+                let d = at - o.pos;
+                let len = d.length();
+                if len < room {
+                    at = o.pos + d.normalize_or(-dir) * room;
+                    at = ahead + (at - ahead).normalize_or(-dir) * want;
+                }
+            }
+            ahead_dir = (ahead - at).normalize_or(ahead_dir);
+            self.segs[i].pos = at;
+        }
+    }
+
+    /// A push away from the body for the head, stronger the closer it is.
+    fn shy_of_self(&self) -> Vec3 {
+        let head = self.head();
+        let mut push = Vec3::ZERO;
+        for s in self.segs.iter().skip(4) {
+            let reach = (self.segs[0].size + s.size) / 2.0 * SHY;
+            let d = head - s.pos;
+            let len = d.length();
+            if len < reach && len > 1e-3 {
+                push += d / len * (1.0 - len / reach) * 2.0;
             }
         }
+        push
+    }
+
+    /// Which way the body runs at segment `i`: along the line from the one
+    /// behind to the one ahead, so each segment shares the bend with its
+    /// neighbours (the head faces where it's going).
+    pub fn tangent(&self, i: usize) -> Vec3 {
+        let n = self.segs.len();
+        if i == 0 || n < 2 {
+            return self.facing();
+        }
+        let ahead = self.segs[i - 1].pos;
+        let behind = if i + 1 < n { self.segs[i + 1].pos } else { self.segs[i].pos };
+        (ahead - behind).normalize_or(self.facing())
     }
 
     /// A blow on segment `i`. Returns true if it was destroyed.
@@ -258,7 +318,7 @@ impl<T> Worm<T> {
         if self.segs.iter().all(|s| s.health > 0.0) {
             return Split { worms: vec![self], gone: Vec::new() };
         }
-        let Worm { segs, vel, mode, home, goal, timer, cooldown, hit_cd, buried } = self;
+        let Worm { segs, vel, mode, home, goal, timer, cooldown, hit_cd, buried, age } = self;
         let mut out = Split { worms: Vec::new(), gone: Vec::new() };
         let mut pieces: Vec<(usize, Vec<Seg<T>>)> = Vec::new();
         for (i, s) in segs.into_iter().enumerate() {
@@ -276,12 +336,12 @@ impl<T> Worm<T> {
                 out.gone.extend(piece);
             } else if start == 0 {
                 // Still the old head: it carries on as it was.
-                out.worms.push(Worm { segs: piece, vel, mode, home, goal, timer, cooldown, hit_cd, buried });
+                out.worms.push(Worm { segs: piece, vel, mode, home, goal, timer, cooldown, hit_cd, buried, age });
             } else {
                 // A new head: it heads on the way it was facing and hunts.
                 let head = piece[0].pos;
                 let dir = piece.get(1).map_or(Vec3::NEG_Y, |s| (head - s.pos).normalize_or(Vec3::NEG_Y));
-                out.worms.push(Worm { segs: piece, vel: dir * kind.wander_speed, mode: Mode::Burrow, home: head, goal: head, timer: 0.0, cooldown: kind.leap_cooldown * 0.5, hit_cd: kind.hit_every, buried });
+                out.worms.push(Worm { segs: piece, vel: dir * kind.wander_speed, mode: Mode::Burrow, home: head, goal: head, timer: 0.0, cooldown: kind.leap_cooldown * 0.5, hit_cd: kind.hit_every, buried, age });
             }
         }
         out
@@ -379,7 +439,7 @@ mod tests {
         let mut d = dice();
         for _ in 0..60 * 30 {
             w.step(&k, 1.0 / 60.0, None, ground, &mut d);
-            assert!(w.head().distance(w.home) < k.roam + 12.0);
+            assert!(w.head().distance(w.home) < k.roam + 30.0);
         }
     }
 
@@ -403,6 +463,32 @@ mod tests {
         }
         assert!(leapt, "never leapt");
         assert!(breached, "never broke the surface");
+    }
+
+    /// Hunting you round and round for a minute: no joint bends past the
+    /// limit (a little slack for the pushes apart) and no two segments that
+    /// aren't neighbours overlap.
+    #[test]
+    fn bends_and_stays_out_of_itself() {
+        let k = kind();
+        let mut w = worm();
+        let mut d = dice();
+        for f in 0..60 * 60 {
+            let t = f as f32 / 60.0;
+            let you = Vec3::new((t * 0.7).cos() * 10.0, 0.0, (t * 0.7).sin() * 10.0);
+            w.step(&k, 1.0 / 60.0, Some(you), ground, &mut d);
+            for i in 2..w.segs.len() {
+                let a = (w.segs[i - 2].pos - w.segs[i - 1].pos).normalize();
+                let b = (w.segs[i - 1].pos - w.segs[i].pos).normalize();
+                assert!(a.angle_between(b).to_degrees() <= k.bend * 2.0 + 1.0, "joint {i} bent {}", a.angle_between(b).to_degrees());
+            }
+            for i in 3..w.segs.len() {
+                for j in 0..i - 2 {
+                    let room = (w.segs[i].size + w.segs[j].size) / 2.0 * 0.8;
+                    assert!(w.segs[i].pos.distance(w.segs[j].pos) >= room, "{i} inside {j}");
+                }
+            }
+        }
     }
 
     #[test]
