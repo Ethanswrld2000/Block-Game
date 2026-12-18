@@ -877,6 +877,16 @@ This is not a Minecraft clone: original names, art, creatures and systems only.
   opens when spirit realm area N-1 is cleared (`station::tier_key`, `sync_learned`). Clicking a recipe in the bench's
   book lays its parts out from your pockets (`board::lay_out`); the book's last page lists the upgrade tiers. Every
   item's source: the "Every item" tab of the Claude Doc "Block Game: Gear Progression Plan". Urns themselves go next.
+- Ore veins: `worldgen::ores` (pure) + `assets/data/ores.ron`: each kind has a y band, the rocks it grows in, a chance per
+  16-block cell, vein length and thickness, and fill. Veins are capsules worked out from world cells after the terrain and
+  caves are filled, so they cross chunk edges and show on cave walls. Ores: coal and copper shallow, iron mid, silver from
+  y -70, gold and garnet in deeprock below y -150 (drop `raw_copper`, `raw_silver`, `raw_gold`, `garnet`). blocks.ron
+  `rock:` names the rock an ore sits in (shown round its chunks when chipped; default stone).
+  Chipping follows the face you strike: hit another face and the hole moves there (`interact::chip`), never shallower
+  and never with fewer ore chunks out, so no ore drops twice.
+- Caves (`worldgen::CaveField`): chambers open wider with depth (`CHEESE_SHALLOW` 0.62 to `CHEESE_DEEP` 0.47 by y -260),
+  two crossing tunnel networks whose width wanders (`TUNNEL_THIN`..`TUNNEL_WIDE`, `cave_width` noise), and cave mouths
+  on the main island where `cave_mouth` noise is over `CAVE_MOUTH` (tunnels may break the surface there).
 - Next: see `docs/GAMEPLAY_LOOP.md`.
 
 ## Testing without a screen

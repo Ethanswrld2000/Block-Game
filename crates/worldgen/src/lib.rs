@@ -10,7 +10,8 @@
 //!    swamp basins, rolling hills and tall ridged mountain ranges.
 //! 3. **3D density** near the surface in mountains for overhangs and cliffs.
 //! 4. **Biome** per column from data (`biomes.ron`), picking surface blocks.
-//! 5. **Caves**: big chambers plus long tunnels, from 3D noise sampled on a
+//! 5. **Caves**: chambers (wider deeper down) plus two crossing tunnel networks of varying width, with
+//!    the odd cave mouth at the surface, from 3D noise sampled on a
 //!    coarse grid and interpolated (cheap).
 //! 6. **Ores, trees, barrows (`structures`), landmarks, sky islands.**
 //!
@@ -25,6 +26,7 @@ mod dungeons;
 mod floating;
 mod islands;
 mod landmarks;
+pub mod ores;
 mod plants;
 mod structures;
 mod trees;
@@ -44,7 +46,7 @@ use fastnoise_lite::{FastNoiseLite, FractalType};
 use voxel::chunk::{index, CHUNK_VOLUME};
 use voxel::{BlockId, BlockRegistry, Chunk, ChunkPos, CHUNK_SIZE, CHUNK_SIZE_I32};
 
-use util::{hash3, lerp, noise, smoothstep, spline};
+use util::{lerp, noise, smoothstep, spline};
 
 /// Sea level in blocks.
 pub const SEA_LEVEL: i32 = 0;
@@ -100,7 +102,6 @@ struct Ids {
     dirt: BlockId,
     water: BlockId,
     coal: BlockId,
-    iron: BlockId,
     log: BlockId,
     leaves: BlockId,
     swamp_log: BlockId,
@@ -146,6 +147,13 @@ pub struct WorldGen {
     cheese: FastNoiseLite,
     tunnel_a: FastNoiseLite,
     tunnel_b: FastNoiseLite,
+    /// A second tunnel network, crossing the first.
+    tunnel_c: FastNoiseLite,
+    tunnel_d: FastNoiseLite,
+    /// How wide tunnels run here.
+    cave_width: FastNoiseLite,
+    /// Where tunnels may break out at the surface (cave mouths).
+    cave_mouth: FastNoiseLite,
     island_shape: FastNoiseLite,
     /// Clumps ground plants into patches.
     plant_patch: FastNoiseLite,
@@ -161,6 +169,8 @@ pub struct WorldGen {
     center: (i32, i32),
     /// Dungeon themes and room templates (`dungeons.ron`, `rooms.ron`).
     pub delves: delve::Delves,
+    /// Ore veins (`ores.ron`).
+    pub ores: ores::Ores,
     /// The five story dungeons, in order (`None` where the land had no room).
     chain: Vec<Option<Arc<dungeons::Dungeon>>>,
     /// Sporrow, Gilm's hut and the castle (one each per world).
@@ -211,7 +221,6 @@ impl WorldGen {
             dirt: b("dirt")?,
             water: b("water")?,
             coal: b("coal_ore")?,
-            iron: b("iron_ore")?,
             log: b("log")?,
             leaves: b("leaves")?,
             swamp_log: b("swamp_log")?,
@@ -238,8 +247,12 @@ impl WorldGen {
             detail: noise(seed, 8, 0.035, 3, FBm),
             overhang: noise(seed, 9, 0.022, 3, FBm),
             cheese: noise(seed, 10, 0.014, 2, FBm),
-            tunnel_a: noise(seed, 11, 0.012, 1, FBm),
-            tunnel_b: noise(seed, 12, 0.012, 1, FBm),
+            tunnel_a: noise(seed, 11, 0.009, 1, FBm),
+            tunnel_b: noise(seed, 12, 0.009, 1, FBm),
+            tunnel_c: noise(seed, 17, 0.011, 1, FBm),
+            tunnel_d: noise(seed, 18, 0.011, 1, FBm),
+            cave_width: noise(seed, 19, 0.02, 1, FBm),
+            cave_mouth: noise(seed, 20, 0.006, 1, FBm),
             island_shape: noise(seed, 13, 0.04, 2, FBm),
             plant_patch: noise(seed, 14, 0.045, 2, FBm),
             coast: noise(seed, 15, 0.0011, 4, FBm),
@@ -249,6 +262,7 @@ impl WorldGen {
             structures: structures::Cache::default(),
             spawn: [0, 0, 0],
             center: (0, 0),
+            ores: ores::Ores::load(include_str!("../../../assets/data/ores.ron"), blocks)?,
             delves: delve::Delves::load(include_str!("../../../assets/data/dungeons.ron"), include_str!("../../../assets/data/rooms.ron"), blocks)?,
             chain: Vec::new(),
             landmarks: Landmarks::default(),
@@ -525,6 +539,7 @@ impl WorldGen {
         if hi > i32::MIN && min_y <= top_reach && max_y > lo {
             any = true;
             self.fill_terrain(pos, &cols, &mut dense);
+            self.ores.place(self.seed, pos, &mut dense);
             trees::place(self, pos, &mut dense);
             structures::place(self, pos, &mut dense);
             plants::place(self, pos, &cols, &mut dense);
@@ -570,6 +585,7 @@ impl WorldGen {
                 }
                 let biome = self.biomes.get(col.biome);
                 let (wx, wz) = (origin.x + lx as i32, origin.z + lz as i32);
+                let mouth = col.land == Land::Main && self.cave_mouth.get_noise_2d(wx as f32, wz as f32) > CAVE_MOUTH;
                 // Depth below the nearest air above, scanning down from just above the chunk.
                 let mut depth = 0;
                 for y in (min_y + CHUNK_SIZE_I32..min_y + CHUNK_SIZE_I32 + 4).rev() {
@@ -600,32 +616,17 @@ impl WorldGen {
                         } else {
                             rock
                         };
-                        // Caves: carved below the surface layers, never right under the sea floor.
-                        if depth > 4 && y > col.bottom + 6 && !(underwater && y > col.height - 12) && caves.is_cave(lx, ly, lz) {
+                        // Caves: carved below the surface layers, never right under the sea floor;
+                        // where a cave mouth is, tunnels may break out at the surface.
+                        let cover = if mouth && !underwater && y > col.water { 0 } else { 4 };
+                        if depth > cover && y > col.bottom + 6 && !(underwater && y > col.height - 12) && caves.is_cave(lx, ly, lz, y, depth <= 4) {
                             b = BlockId::AIR;
-                        } else if b == rock {
-                            b = self.ore(wx, y, wz, rock);
                         }
                         b
                     };
                     dense[index(lx, ly, lz)] = b;
                 }
             }
-        }
-    }
-
-    fn ore(&self, x: i32, y: i32, z: i32, rock: BlockId) -> BlockId {
-        if rock != self.ids.stone {
-            return rock;
-        }
-        // Ores come in small clusters: the cluster cell decides, the block jitters.
-        let cell = hash3(self.seed ^ 0x0E, x.div_euclid(3), y.div_euclid(3), z.div_euclid(3));
-        let here = hash3(self.seed ^ 0x0F, x, y, z);
-        match cell % 1000 {
-            0..=9 if !here.is_multiple_of(3) => self.ids.coal,
-            // Iron: 12 cluster cells in 1000 (was 5): enough for the iron anvil and tier 2 kit in a few trips.
-            10..=21 if y < SEA_LEVEL - 10 && here.is_multiple_of(2) => self.ids.iron,
-            _ => rock,
         }
     }
 
@@ -646,13 +647,26 @@ impl WorldGen {
 }
 
 /// Cave noise sampled every 4 blocks and interpolated: ~50x cheaper than per block.
+/// Chambers (`cheese`) open wider the deeper you go; two crossing tunnel networks
+/// (where two noises are both near zero) wind between them, wider in places.
 struct CaveField {
     cheese: Vec<f32>,
+    /// How far inside a tunnel (below 0 = inside), the nearer of the two networks.
     tunnel: Vec<f32>,
 }
 
 const CAVE_STEP: usize = 4;
 const CAVE_N: usize = CHUNK_SIZE / CAVE_STEP + 1;
+/// Chambers open where `cheese` is above this near the surface ...
+const CHEESE_SHALLOW: f32 = 0.62;
+/// ... and above this from `CHEESE_DEEP_Y` down.
+const CHEESE_DEEP: f32 = 0.47;
+const CHEESE_DEEP_Y: f32 = -260.0;
+/// Tunnel radius (in squared noise) where they're thinnest and widest.
+const TUNNEL_THIN: f32 = 0.012;
+const TUNNEL_WIDE: f32 = 0.04;
+/// Cave mouths open where the mouth noise is above this (a few per square km).
+const CAVE_MOUTH: f32 = 0.62;
 
 impl CaveField {
     fn new(wg: &WorldGen, pos: ChunkPos) -> Self {
@@ -667,9 +681,12 @@ impl CaveField {
                     let z = (o.z + (iz * CAVE_STEP) as i32) as f32;
                     let i = ix + iz * CAVE_N + iy * CAVE_N * CAVE_N;
                     cheese[i] = wg.cheese.get_noise_3d(x, y * 1.7, z);
-                    let a = wg.tunnel_a.get_noise_3d(x, y * 1.3, z);
-                    let b = wg.tunnel_b.get_noise_3d(x, y * 1.3, z);
-                    tunnel[i] = a * a + b * b;
+                    // Squashed in y, so tunnels mostly run level and slope gently.
+                    let (a, b) = (wg.tunnel_a.get_noise_3d(x, y * 1.6, z), wg.tunnel_b.get_noise_3d(x, y * 1.6, z));
+                    let (c, d) = (wg.tunnel_c.get_noise_3d(x, y * 1.4, z), wg.tunnel_d.get_noise_3d(x, y * 1.4, z));
+                    let w = wg.cave_width.get_noise_3d(x, y, z) * 0.5 + 0.5;
+                    let radius = lerp(TUNNEL_THIN, TUNNEL_WIDE, w * w);
+                    tunnel[i] = (a * a + b * b).min(c * c + d * d) - radius;
                 }
             }
         }
@@ -689,8 +706,14 @@ impl CaveField {
         l(l(x00, x10, fy), l(x01, x11, fy), fz)
     }
 
-    fn is_cave(&self, lx: usize, ly: usize, lz: usize) -> bool {
-        Self::sample(&self.cheese, lx, ly, lz) > 0.58 || Self::sample(&self.tunnel, lx, ly, lz) < 0.006
+    /// Open cave at this cell (world height `y`). `shallow` = within the surface
+    /// layers (only at a cave mouth): tunnels only, no chambers caving the ground in.
+    fn is_cave(&self, lx: usize, ly: usize, lz: usize, y: i32, shallow: bool) -> bool {
+        if Self::sample(&self.tunnel, lx, ly, lz) < 0.0 {
+            return true;
+        }
+        let thr = lerp(CHEESE_SHALLOW, CHEESE_DEEP, smoothstep(0.0, CHEESE_DEEP_Y, y as f32));
+        !shallow && Self::sample(&self.cheese, lx, ly, lz) > thr
     }
 }
 

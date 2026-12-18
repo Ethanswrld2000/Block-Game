@@ -770,6 +770,28 @@ def skyheart(s):
 TILES += [("skyheart", skyheart)]
 
 
+def garnet_ore(s):
+    """Deep red crystals set in deeprock."""
+    img = deeprock(s)
+    r = np.random.default_rng(s + 91)
+    for _ in range(5):
+        cx, cy = r.integers(4, T - 4, 2)
+        for dx in range(-2, 3):
+            for dy in range(-2, 3):
+                if abs(dx) + abs(dy) <= 2:
+                    light = 1.25 if dx + dy < 0 else (0.7 if dx + dy > 1 else 1.0)
+                    img[(cy + dy) % T, (cx + dx) % T, :3] = np.clip(np.array((150, 30, 46)) * light, 0, 255)
+        img[(cy - 1) % T, (cx - 1) % T, :3] = (255, 170, 180)
+    return img
+
+
+# Ores added in the mining update (appended so nothing else moves).
+TILES += [("copper_ore", lambda s: ore(s, stone, (196, 110, 60))),
+          ("silver_ore", lambda s: ore(s, stone, (214, 222, 232))),
+          ("gold_ore", lambda s: ore(s, deeprock, (240, 196, 60))),
+          ("garnet_ore", garnet_ore)]
+
+
 def main():
     root = os.path.join(os.path.dirname(__file__), "..", "assets", "textures")
     os.makedirs(root, exist_ok=True)

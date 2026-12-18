@@ -114,6 +114,10 @@
         "waystone": 107,
         "waystone_top": 108,
         "skyheart": 109,
+        "copper_ore": 110,
+        "silver_ore": 111,
+        "gold_ore": 112,
+        "garnet_ore": 113,
     },
     variants: {
         "grass_top": (tiles: ["grass_top_2", "grass_top_3", "grass_top_4"], turn: true),

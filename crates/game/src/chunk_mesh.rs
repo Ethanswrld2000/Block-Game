@@ -459,10 +459,10 @@ pub fn chip_boxes(face: voxel::Face, depth: u8, pos: [i32; 3], ore: bool) -> Vec
 }
 
 /// Chipped stone or ore: the block's own tile on stone, and for ore blocks
-/// the plain stone tile round the ore chunks, which keep the ore tile.
+/// the plain tile of its rock (`rock`, default stone) round the ore chunks, which keep the ore tile.
 fn push_chips(def: &voxel::BlockDef, registry: &BlockRegistry, cell: [f32; 3], face: voxel::Face, depth: u8, b: &mut Buffers) {
     let ore = def.material == "ore";
-    let stone = registry.id("stone").map(|s| registry.get(s).textures);
+    let stone = def.rock.or_else(|| registry.id("stone")).map(|s| registry.get(s).textures);
     let pos = cell.map(|v| v as i32);
     for (lo, hi, is_ore) in chip_boxes(face, depth, pos, ore) {
         let tiles = if ore && !is_ore { stone.unwrap_or(def.textures) } else { def.textures };
