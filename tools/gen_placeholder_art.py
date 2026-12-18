@@ -792,6 +792,264 @@ TILES += [("copper_ore", lambda s: ore(s, stone, (196, 110, 60))),
           ("garnet_ore", garnet_ore)]
 
 
+
+# The Far Reach (four biomes, one per quarter of the island), appended so nothing moves.
+
+def _topped(s, top_fn, base_fn, lo=4, hi=9):
+    """A side tile: the base with the top's colour hanging a few pixels down."""
+    img = base_fn(s)
+    top = top_fn(s + 1)
+    r = np.random.default_rng(s)
+    for x in range(T):
+        d = int(r.integers(lo, hi))
+        img[:d, x] = top[:d, x]
+    return img
+
+
+def _stalks(s, colors, count, tall=(10, 26), lean=0.25, tip=None):
+    """Thin stalks for a crossed-quad plant, optionally with a coloured tip."""
+    img = np.zeros((T, T, 4))
+    r = np.random.default_rng(s)
+    for _ in range(count):
+        x = int(r.integers(3, T - 3))
+        h = int(r.integers(*tall))
+        ln = r.uniform(-lean, lean)
+        shade = 0.75 + r.random() * 0.4
+        for i in range(h):
+            xx = int(round(x + ln * i)) % T
+            img[T - 1 - i, xx] = (*np.minimum(np.array(colors[i * len(colors) // h]) * shade, 255), 255)
+        if tip is not None:
+            xx = int(round(x + ln * (h - 1))) % T
+            for dx, dy in ((0, 0), (-1, 0), (1, 0), (0, -1)):
+                if 0 <= xx + dx < T and 0 <= T - h + dy < T:
+                    img[T - h + dy, xx + dx] = (*tip, 255)
+    return img
+
+
+# Lanternwood (north): deep teal moss, dark leaning trees with violet crowns, glowing pods.
+def duskmoss(s):
+    img = noisy(s, [(24, 58, 66), (34, 82, 88), (52, 108, 110)], (4, 2))
+    dots = np.random.default_rng(s).random((T, T)) < 0.03
+    img[dots, :3] = (120, 200, 190)
+    return img
+
+
+def duskmoss_side(s):
+    return _topped(s, duskmoss, dirt)
+
+
+def lantern_pod(s):
+    """A hanging seed pod lit from inside: warm amber with darker ribs."""
+    img = noisy(s, [(220, 140, 40), (250, 190, 80), (255, 232, 150)], (8, 4))
+    ys, xs = np.mgrid[0:T, 0:T]
+    img[(xs % 8 == 0), :3] = (150, 80, 30)
+    d = np.sqrt((xs - 15.5) ** 2 + (ys - 15.5) ** 2)
+    img[d < 5, :3] = (255, 246, 200)
+    return img
+
+
+def lantern_fern(s):
+    """Curled violet fronds."""
+    img = np.zeros((T, T, 4))
+    r = np.random.default_rng(s)
+    for side in (-1, 1, -0.5, 0.5):
+        shade = 0.8 + r.random() * 0.3
+        for i in range(22):
+            t = i / 22
+            x = int(round(15.5 + side * t * 11 - side * (t ** 3) * 6))
+            y = int(round(T - 1 - t * 22))
+            if 0 <= x < T and 0 <= y < T:
+                img[y, x] = (*(np.array([96, 64, 150]) * shade), 255)
+                if i % 3 == 0 and i > 2:
+                    for d in (-2, -1, 1, 2):
+                        if 0 <= x + d < T and y + 1 < T:
+                            img[y + 1, x + d] = (*(np.array([130, 96, 188]) * shade), 255)
+    return img
+
+
+def duskbell(s):
+    """Nodding bell flowers, pale blue, on thin stems."""
+    img = np.zeros((T, T, 4))
+    r = np.random.default_rng(s)
+    for x in (8, 15, 23):
+        h = int(r.integers(12, 22))
+        img[T - h:, x] = (52, 90, 84, 255)
+        y = T - h
+        img[y:y + 4, x + 1:x + 4] = (150, 200, 236, 255)
+        img[y + 3, x + 1:x + 4] = (210, 236, 255, 255)
+    return img
+
+
+# Bone Steppe (east): pale chalk, straw grass, old white bone.
+def chalk(s):
+    return noisy(s, [(196, 190, 172), (216, 210, 192), (232, 228, 214)], (8, 4))
+
+
+def chalk_soil(s):
+    img = noisy(s, [(170, 150, 92), (196, 176, 110), (222, 204, 140)], (4, 2))
+    dots = np.random.default_rng(s).random((T, T)) < 0.05
+    img[dots, :3] = (236, 228, 200)
+    return img
+
+
+def chalk_soil_side(s):
+    return _topped(s, chalk_soil, chalk)
+
+
+def bone_block(s):
+    img = noisy(s, [(206, 198, 176), (226, 220, 200), (242, 238, 224)], (8, 4))
+    ys, xs = np.mgrid[0:T, 0:T]
+    img[(ys % 16 == 0), :3] = (176, 166, 140)
+    r = np.random.default_rng(s)
+    for _ in range(14):
+        img[int(r.integers(0, T)), int(r.integers(0, T)), :3] = (168, 156, 130)
+    return img
+
+
+def bone_block_top(s):
+    """The cut end of a bone: a ring of hard bone round a spongy middle."""
+    img = noisy(s, [(206, 198, 176), (232, 226, 208)], (8, 4))
+    ys, xs = np.mgrid[0:T, 0:T]
+    d = np.sqrt((xs - 15.5) ** 2 + (ys - 15.5) ** 2)
+    inner = d < 9
+    img[inner, :3] = (190, 164, 140)
+    holes = inner & (np.random.default_rng(s).random((T, T)) < 0.25)
+    img[holes, :3] = (150, 120, 100)
+    return img
+
+
+def pale_grass(s):
+    return _stalks(s, [(150, 128, 70), (184, 164, 96), (214, 198, 136)], 18)
+
+
+def saltbloom(s):
+    return _stalks(s, [(110, 120, 80), (130, 140, 96)], 5, tall=(10, 20), lean=0.15, tip=(246, 244, 236))
+
+
+# Ember Wastes (south): grey ash, black cinder, basalt, glowing vents.
+def ash_soil(s):
+    img = noisy(s, [(70, 66, 64), (92, 88, 84), (118, 112, 106)], (4, 2))
+    dots = np.random.default_rng(s).random((T, T)) < 0.02
+    img[dots, :3] = (200, 96, 40)
+    return img
+
+
+def cinder(s):
+    img = noisy(s, [(30, 26, 26), (48, 40, 38), (70, 58, 52)], (4, 2))
+    dots = np.random.default_rng(s).random((T, T)) < 0.03
+    img[dots, :3] = (150, 60, 30)
+    return img
+
+
+def basalt(s):
+    """Dark grey-black column faces, with vertical joints."""
+    img = noisy(s, [(36, 36, 42), (52, 52, 58), (66, 66, 72)], (8, 4))
+    ys, xs = np.mgrid[0:T, 0:T]
+    img[(xs % 11 == 0), :3] = (22, 22, 26)
+    img[(xs % 11 == 1), :3] = (78, 78, 86)
+    return img
+
+
+def basalt_top(s):
+    """Hexagonal column ends."""
+    img = noisy(s, [(44, 44, 50), (60, 60, 66)], (8, 4))
+    ys, xs = np.mgrid[0:T, 0:T].astype(float)
+    for cx, cy in ((8, 8), (24, 8), (16, 22), (0, 22), (32, 22), (8, 36), (24, 36), (8, -6), (24, -6)):
+        dx, dy = np.abs(xs - cx), np.abs(ys - cy)
+        hexd = np.maximum(dx * 0.866 + dy * 0.5, dy)
+        img[(hexd > 6.2) & (hexd < 7.4), :3] = (24, 24, 28)
+    return img
+
+
+def ember_vent(s):
+    """Cracked dark rock with molten light in the cracks."""
+    img = basalt_top(s)
+    ys, xs = np.mgrid[0:T, 0:T].astype(float)
+    for k, (a, b) in enumerate(((0.9, 3.0), (-1.3, 20.0), (0.2, 12.0))):
+        crack = np.abs(ys - (a * (xs - 15.5) + 15.5 + np.sin(xs * 0.5 + b) * 2)) < 1.1
+        img[crack, :3] = (255, 150, 40)
+    d = np.sqrt((xs - 15.5) ** 2 + (ys - 15.5) ** 2)
+    img[d < 4, :3] = (255, 220, 120)
+    return img
+
+
+def cinderbloom(s):
+    """Black stems with red-orange glowing petals."""
+    return _stalks(s, [(40, 30, 28), (60, 40, 34)], 4, tall=(12, 22), lean=0.12, tip=(255, 110, 40))
+
+
+def ashen_stalk(s):
+    return _stalks(s, [(84, 80, 76), (120, 114, 106), (150, 142, 130)], 12, tall=(8, 22), lean=0.35)
+
+
+# Sky Reef (west): a dried coral reef raised into the sky.
+def shell_sand(s):
+    img = noisy(s, [(214, 190, 170), (232, 210, 190), (244, 228, 212)], (4, 2))
+    r = np.random.default_rng(s)
+    for _ in range(10):
+        x, y = int(r.integers(1, T - 2)), int(r.integers(1, T - 2))
+        img[y, x:x + 2, :3] = (250, 170, 160)
+    return img
+
+
+def reefstone(s):
+    """Pink porous stone."""
+    img = noisy(s, [(170, 104, 120), (196, 130, 142), (222, 166, 172)], (8, 4))
+    holes = np.random.default_rng(s).random((T, T)) < 0.08
+    img[holes, :3] = (120, 70, 86)
+    return img
+
+
+def coral_branch(s):
+    img = noisy(s, [(200, 96, 80), (226, 124, 100), (246, 160, 130)], (4, 2))
+    dots = np.random.default_rng(s).random((T, T)) < 0.12
+    img[dots, :3] = (160, 64, 60)
+    return img
+
+
+def coral_tip(s):
+    img = noisy(s, [(120, 230, 220), (170, 246, 236), (220, 255, 250)], (8, 4))
+    ys, xs = np.mgrid[0:T, 0:T]
+    d = np.sqrt((xs - 15.5) ** 2 + (ys - 15.5) ** 2)
+    img[d < 6, :3] = (240, 255, 252)
+    return img
+
+
+def reef_fan(s):
+    """A sea fan: a flat lattice spreading up from one stem."""
+    img = np.zeros((T, T, 4))
+    ys, xs = np.mgrid[0:T, 0:T]
+    fan = ((xs - 15.5) ** 2 / 169 + (ys - 28) ** 2 / 484 < 1) & (ys < 28)
+    lattice = fan & (((xs + ys) % 4 == 0) | ((xs - ys) % 4 == 0))
+    img[lattice] = (180, 90, 200, 255)
+    img[26:, 15:17] = (120, 60, 140, 255)
+    return img
+
+
+def tube_coral(s):
+    img = np.zeros((T, T, 4))
+    r = np.random.default_rng(s)
+    for x in (7, 12, 17, 22, 26):
+        h = int(r.integers(8, 20))
+        img[T - h:, x:x + 3] = (240, 170, 60, 255)
+        img[T - h:, x] = (200, 130, 40, 255)
+        img[T - h, x:x + 3] = (130, 70, 20, 255)
+    return img
+
+
+TILES += [("duskmoss", duskmoss), ("duskmoss_side", duskmoss_side),
+          ("lanternwood_log_side", lambda s: log_side(s, (34, 26, 36), (62, 48, 64))),
+          ("lanternwood_log_top", lambda s: log_top(s, (34, 26, 36), (120, 92, 110))),
+          ("lanternwood_leaves", lambda s: leaves(s, ((60, 36, 100), (92, 60, 140), (140, 100, 190)))),
+          ("lantern_pod", lantern_pod), ("lantern_fern", lantern_fern), ("duskbell", duskbell),
+          ("chalk_soil", chalk_soil), ("chalk_soil_side", chalk_soil_side), ("chalk", chalk),
+          ("bone_block", bone_block), ("bone_block_top", bone_block_top),
+          ("pale_grass", pale_grass), ("saltbloom", saltbloom),
+          ("ash_soil", ash_soil), ("cinder", cinder), ("basalt", basalt), ("basalt_top", basalt_top),
+          ("ember_vent", ember_vent), ("cinderbloom", cinderbloom), ("ashen_stalk", ashen_stalk),
+          ("shell_sand", shell_sand), ("reefstone", reefstone), ("coral_branch", coral_branch),
+          ("coral_tip", coral_tip), ("reef_fan", reef_fan), ("tube_coral", tube_coral)]
+
 def main():
     root = os.path.join(os.path.dirname(__file__), "..", "assets", "textures")
     os.makedirs(root, exist_ok=True)

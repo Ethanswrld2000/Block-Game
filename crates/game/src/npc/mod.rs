@@ -140,6 +140,9 @@ pub struct Npc {
     pub chore: Option<routine::Chore>,
     /// Lying asleep on its bedroll (`body` lays it down and shuts its eyes).
     pub asleep: bool,
+    /// Standing on your airship's deck (`airship::crew` carries it with the ship):
+    /// no walking or gravity of its own.
+    pub riding: bool,
 }
 
 impl Npc {
@@ -167,6 +170,7 @@ impl Npc {
             stall: CueStall::default(),
             chore: None,
             asleep: false,
+            riding: false,
         }
     }
 }
@@ -302,6 +306,12 @@ fn think(time: Res<Time>, player: Res<Player>, book: Res<NpcBook>, mut dice: Res
         let dist = to_player.length();
         npc.want = Vec3::ZERO;
         npc.asleep = false;
+        if npc.riding {
+            if npc.talking {
+                npc.yaw = yaw_of(to_player);
+            }
+            continue;
+        }
         // A cutscene directs it: walk to the mark, then face where it's told.
         if let Some(c) = npc.cue {
             let d = Vec3::new(c.x - pos.x, 0.0, c.z - pos.z);
@@ -406,7 +416,7 @@ fn walk(time: Res<Time>, world: Res<World>, blocks: Res<Blocks>, mut q: Query<(&
         return;
     }
     for (mut tf, mut npc) in &mut q {
-        if world.block(BlockPos::from_world(tf.translation.to_array())).is_none() {
+        if npc.riding || world.block(BlockPos::from_world(tf.translation.to_array())).is_none() {
             continue;
         }
         let blend = if npc.on_ground { (6.0 * dt).min(1.0) } else { (1.5 * dt).min(1.0) };

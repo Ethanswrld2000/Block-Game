@@ -73,8 +73,10 @@ fn load(mut commands: Commands, dir: Res<SaveDir>, generator: Option<Res<Generat
     if let Some(s) = g.0.brindle_stones() {
         info!("Brindlespheimer's stones at {:?}", s.center);
     }
+    let f = g.0.far();
+    info!("the Far Reach at ({}, {}), {} blocks across", f.x, f.z, (worldgen::FAR_RADIUS * 2.0) as i32);
     if let Some(a) = g.0.aunt_island() {
-        info!("the aunt's island at {:?}, her cottage at {:?}", a.center, a.cottage);
+        info!("the aunt's cottage on the Far Reach at {:?}", a.cottage);
     }
 }
 
@@ -92,10 +94,17 @@ fn set_star_urn(mut cast: ResMut<Cast>, mut urns: ResMut<crate::station::Urns>, 
     urns.placed.insert("star".into(), crate::station::Placed { pos: (x, y, z), along_x: true, back: 1.0 });
 }
 
+/// Where the aunt is placed is remembered under this key. Before the Far Reach she
+/// lived on a small sky island (key `aunt`); worlds that placed her there place her
+/// again at her new home, and the old one goes.
+const AUNT_KEY: &str = "aunt_far";
+
 /// Gilm at his hut, Orrin on the castle tower, the aunt at her cottage: once each,
 /// when you first come near.
 #[allow(clippy::too_many_arguments)]
 fn place_cast(
+    mut commands: Commands,
+    npcs: Query<(Entity, &Npc)>,
     time: Res<Time>,
     mut timer: Local<f32>,
     mut cast: ResMut<Cast>,
@@ -126,18 +135,27 @@ fn place_cast(
     }
     if let Some(a) = g.0.aunt_island() {
         let arch = Vec3::new(a.arch[0] as f32 + 0.5, a.arch[1] as f32, a.arch[2] as f32 + 0.5);
-        spots.push(("aunt", Vec3::from_array(a.stand), arch, false));
+        spots.push((AUNT_KEY, Vec3::from_array(a.stand), arch, false));
     }
-    for (who, at, look, wander) in spots {
-        if cast.placed.contains(who) || Vec2::new(at.x - player.pos.x, at.z - player.pos.z).length() > NEAR {
+    for (key, at, look, wander) in spots {
+        if cast.placed.contains(key) || Vec2::new(at.x - player.pos.x, at.z - player.pos.z).length() > NEAR {
             continue;
         }
+        let who = if key == AUNT_KEY { "aunt" } else { key };
         let Some(kind) = book.kinds.iter().position(|k| k.dialogue == who) else { continue };
         let Some(feet) = ground_near(&world, &blocks, at + Vec3::Y * 2.0) else { continue };
+        if key == AUNT_KEY {
+            // An aunt from an older world, left where her old island was.
+            for (e, n) in &npcs {
+                if n.kind == kind {
+                    commands.entity(e).despawn();
+                }
+            }
+        }
         let mut npc = Npc::new(kind, yaw_of(look - feet));
         npc.order = if wander { Order::Wander { home: feet } } else { Order::Stay };
         spawn.write(SpawnNpc { npc, at: feet });
-        cast.placed.insert(who.to_string());
+        cast.placed.insert(key.to_string());
         info!("{who} is at {feet}");
     }
 }

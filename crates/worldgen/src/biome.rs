@@ -16,6 +16,32 @@ pub enum TreeKind {
     Redwood,
     /// Pale silverwood with a weeping crown; its "bushes" are glowing crystal spires.
     Silverwood,
+    /// Far Reach, Lanternwood: leaning dark trunks under flat violet crowns hung with
+    /// glowing pods; its "bushes" are low fern mounds of the same leaves.
+    Lantern,
+    /// Far Reach, Bone Steppe: the ribs of something huge, arching out of the ground;
+    /// its "bushes" are lone tusks.
+    Bone,
+    /// Far Reach, Ember Wastes: clusters of basalt columns; its "bushes" are glowing
+    /// ember vents set in the ground.
+    Basalt,
+    /// Far Reach, Sky Reef: branching coral with glowing tips; its "bushes" are
+    /// round mounds of reef stone.
+    Coral,
+}
+
+/// Which quarter of the Far Reach a `far` biome covers (north = -z).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Quadrant {
+    North,
+    East,
+    South,
+    West,
+}
+
+impl Quadrant {
+    pub const ALL: [Quadrant; 4] = [Quadrant::North, Quadrant::East, Quadrant::South, Quadrant::West];
 }
 
 /// Where a biome can appear.
@@ -31,6 +57,8 @@ pub enum Region {
     Sky,
     /// Open air: the void between islands and the sky above the land.
     Air,
+    /// The Far Reach (`floating::Far`): one biome per quadrant (`quadrant`).
+    Far,
 }
 
 /// A biome placed once per world on the main island, whatever the climate there.
@@ -68,6 +96,10 @@ struct BiomeSpec {
     region: Region,
     #[serde(default)]
     guaranteed: Option<Guaranteed>,
+    #[serde(default)]
+    quadrant: Option<Quadrant>,
+    #[serde(default)]
+    rock: Option<String>,
 }
 
 #[derive(Debug, Clone, Deserialize)]
@@ -117,6 +149,10 @@ pub struct Biome {
     pub region: Region,
     /// Placed once per world on the main island; never picked by climate.
     pub guaranteed: Option<Guaranteed>,
+    /// The Far Reach quarter it covers (`far` biomes only).
+    pub quadrant: Option<Quadrant>,
+    /// Rock under the surface layers (stone / deeprock if not set).
+    pub rock: Option<BlockId>,
 }
 
 #[derive(Debug, Clone)]
@@ -125,6 +161,8 @@ pub struct Biomes {
     /// The default sky island biome (the first `sky` one).
     pub sky: usize,
     pub spawn: usize,
+    /// The Far Reach's biomes by quarter: north, east, south, west.
+    pub far: [usize; 4],
 }
 
 impl Biomes {
@@ -140,6 +178,7 @@ impl Biomes {
                 .iter()
                 .map(|p| Ok(Plant { block: block(&s.name, &p.block)?, chance: p.chance, shore: p.shore }))
                 .collect::<Result<Vec<_>, String>>()?;
+            let rock = s.rock.as_deref().map(|r| block(&s.name, r)).transpose()?;
             list.push(Biome {
                 surface: block(&s.name, &s.surface)?,
                 subsurface: block(&s.name, &s.subsurface)?,
@@ -158,6 +197,8 @@ impl Biomes {
                 bushes: s.bushes,
                 region: s.region,
                 guaranteed: s.guaranteed,
+                quadrant: s.quadrant,
+                rock,
             });
         }
         for b in &list {
@@ -170,7 +211,20 @@ impl Biomes {
         }
         let sky = list.iter().position(|b| b.region == Region::Sky).ok_or("biomes.ron needs a sky biome")?;
         let spawn = list.iter().position(|b| b.name == "great_swamp").ok_or("biomes.ron needs a 'great_swamp' biome")?;
-        Ok(Self { list, sky, spawn })
+        for b in &list {
+            if (b.region == Region::Far) != b.quadrant.is_some() {
+                return Err(format!("biome '{}': `far` biomes, and only they, name a quadrant", b.name));
+            }
+        }
+        let mut far = [0; 4];
+        for (k, q) in Quadrant::ALL.into_iter().enumerate() {
+            let mut of = list.iter().enumerate().filter(|(_, b)| b.quadrant == Some(q));
+            far[k] = of.next().map(|(i, _)| i).ok_or_else(|| format!("biomes.ron needs a `far` biome for the {q:?} quadrant"))?;
+            if of.next().is_some() {
+                return Err(format!("biomes.ron: two `far` biomes for the {q:?} quadrant"));
+            }
+        }
+        Ok(Self { list, sky, spawn, far })
     }
 
     pub fn get(&self, i: usize) -> &Biome {

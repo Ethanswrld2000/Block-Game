@@ -72,6 +72,7 @@ pub(crate) fn place(wg: &WorldGen, pos: ChunkPos, dense: &mut [BlockId]) {
             let col = wg.column(tx, tz);
             let biome = wg.biomes.get(col.biome);
             let stones = wg.brindle_stones().is_some_and(|s| (s.center[0] - tx).pow(2) + (s.center[2] - tz).pow(2) <= (crate::STONES_RADIUS + 4).pow(2));
+            let stones = stones || wg.aunt_island().is_some_and(|a| a.keeps_clear(tx, tz));
             if col.land == crate::Land::Void || col.climate.overhang > 0.02 || stones || crate::structures::in_village(&villages, tx, tz) || gates.iter().any(|g| (g[0] - tx).abs() <= 11 && (g[2] - tz).abs() <= 11) {
                 continue;
             }
@@ -218,6 +219,10 @@ pub(crate) fn draw(wg: &WorldGen, c: &mut Canvas, kind: TreeKind, x: i32, ground
             }
             twigs(wg, c, x, ground + 2, bend, z, h, 0.06);
         }
+        TreeKind::Lantern => lantern_tree(c, &ids, x, ground, z, h, var),
+        TreeKind::Bone => ribs(c, &ids, x, ground, z, h, var),
+        TreeKind::Basalt => basalt_columns(c, &ids, x, ground, z, h, var),
+        TreeKind::Coral => coral(c, &ids, x, ground, z, h, var),
         TreeKind::Mushroom => {
             // A pale stem under a broad cap with a rim hanging one block down.
             // Mostly mid-sized, a few giants.
@@ -333,13 +338,17 @@ fn disc2(c: &mut Canvas, x: i32, y: i32, z: i32, r: f32, b: BlockId) {
 /// A leafy bush sitting on the ground: a mound of the biome's tree leaves.
 fn draw_bush(wg: &WorldGen, c: &mut Canvas, kind: TreeKind, x: i32, ground: i32, z: i32, h: u64) {
     let ids = wg.ids;
-    if kind == TreeKind::Silverwood {
-        crystal_spire(c, x, ground, z, h, ids.star_crystal);
-        return;
+    match kind {
+        TreeKind::Silverwood => return crystal_spire(c, x, ground, z, h, ids.star_crystal),
+        TreeKind::Bone => return tusk(c, &ids, x, ground, z, h),
+        TreeKind::Basalt => return ember_vent(c, &ids, x, ground, z, h),
+        TreeKind::Coral => return reef_mound(c, &ids, x, ground, z, h),
+        _ => {}
     }
     let leaves = match kind {
         TreeKind::Swamp => ids.swamp_leaves,
         TreeKind::Redwood => ids.redwood_leaves,
+        TreeKind::Lantern => ids.lanternwood_leaves,
         _ => ids.leaves,
     };
     let big = h & 1 == 1;
@@ -389,6 +398,152 @@ pub(crate) fn crystal_spire(c: &mut Canvas, x: i32, ground: i32, z: i32, h: u64,
             c.put(x + dx, ground, z + dz, crystal);
             for y in ground + 1..=ground + hgt {
                 c.fill(x + dx, y, z + dz, crystal);
+            }
+        }
+    }
+}
+
+/// Lanternwood: a dark trunk that leans as it climbs, a flat wide crown of violet
+/// leaves, and glowing pods hanging under the crown's rim.
+fn lantern_tree(c: &mut Canvas, ids: &crate::Ids, x: i32, ground: i32, z: i32, h: u64, var: i32) {
+    let top = ground + 7 + var % 5;
+    let (lx, lz) = [(1, 0), (-1, 0), (0, 1), (0, -1)][(h >> 40) as usize % 4];
+    let lean_at = ground + (top - ground) / 2;
+    let (mut tx, mut tz) = (x, z);
+    for y in ground + 1..=top {
+        if y == lean_at || y == top - 1 {
+            tx += lx;
+            tz += lz;
+        }
+        c.put(tx, y, tz, ids.lanternwood_log);
+    }
+    disc2(c, tx, top + 1, tz, 4.3, ids.lanternwood_leaves);
+    disc2(c, tx, top + 2, tz, 2.6, ids.lanternwood_leaves);
+    for k in 0..7 {
+        let kh = hash3(h ^ 0x1A_4707, k, 0, 0);
+        if unit(kh) > 0.65 {
+            continue;
+        }
+        let a = unit(kh.rotate_left(9)) * std::f32::consts::TAU;
+        let r = 2.0 + unit(kh.rotate_left(21)) * 2.0;
+        let (px, pz) = (tx + (a.cos() * r).round() as i32, tz + (a.sin() * r).round() as i32);
+        c.fill(px, top, pz, ids.lantern_pod);
+        if unit(kh.rotate_left(33)) < 0.4 {
+            c.fill(px, top - 1, pz, ids.lantern_pod);
+        }
+    }
+}
+
+/// Bone Steppe: the ribs of something huge, arching out of the ground in a row
+/// over a sunken spine; some ribs snapped part way.
+fn ribs(c: &mut Canvas, ids: &crate::Ids, x: i32, ground: i32, z: i32, h: u64, var: i32) {
+    let along_x = h & 1 == 0;
+    let span = 4 + var % 3;
+    let height = 6 + (var >> 3) % 5;
+    let count = 3 + ((h >> 12) & 1) as i32;
+    let at = |off: i32, u: i32| if along_x { (x + off, z + u) } else { (x + u, z + off) };
+    for i in 0..count {
+        let off = (i - count / 2) * 2;
+        let kh = hash3(h ^ 0xB0_4E, i, 0, 0);
+        let broken = unit(kh) < 0.35;
+        // Ribs shrink towards the ends of the cage.
+        let s = 1.0 - off.abs() as f32 * 0.1;
+        for step in 0..=40 {
+            let t = step as f32 / 40.0 * std::f32::consts::PI;
+            if broken && t > std::f32::consts::PI * 0.62 {
+                break;
+            }
+            let u = (t.cos() * span as f32 * s).round() as i32;
+            let v = (t.sin() * height as f32 * s).round() as i32;
+            let (px, pz) = at(off, u);
+            c.put(px, ground + v, pz, ids.bone_block);
+        }
+    }
+    // The spine, half buried along the middle.
+    let ends = (count / 2) * 2 + 1;
+    for off in -ends..=ends {
+        let (px, pz) = at(off, 0);
+        c.put(px, ground, pz, ids.bone_block);
+    }
+}
+
+/// A lone bone tusk curving up out of the steppe.
+fn tusk(c: &mut Canvas, ids: &crate::Ids, x: i32, ground: i32, z: i32, h: u64) {
+    let tall = 2 + (h >> 8) as i32 % 3;
+    let (dx, dz) = [(1, 0), (-1, 0), (0, 1), (0, -1)][(h >> 20) as usize % 4];
+    for y in ground..=ground + tall {
+        let bend = (y - ground) * 2 > tall + 1;
+        c.put(x + if bend { dx } else { 0 }, y, z + if bend { dz } else { 0 }, ids.bone_block);
+    }
+}
+
+/// Ember Wastes: a cluster of basalt columns, tallest in the middle.
+fn basalt_columns(c: &mut Canvas, ids: &crate::Ids, x: i32, ground: i32, z: i32, h: u64, var: i32) {
+    let tall = 5 + var % 8;
+    for dz in -2i32..=2 {
+        for dx in -2i32..=2 {
+            let d = dx * dx + dz * dz;
+            if d > 5 {
+                continue;
+            }
+            let kh = hash3(h ^ 0xBA_5A17, dx, 0, dz);
+            if d > 0 && unit(kh) < 0.35 {
+                continue;
+            }
+            let hgt = (tall as f32 * (1.0 - d as f32 * 0.13) * (0.7 + unit(kh.rotate_left(7)) * 0.3)).max(1.0) as i32;
+            for y in ground - 1..=ground + hgt {
+                c.put(x + dx, y, z + dz, ids.basalt);
+            }
+        }
+    }
+}
+
+/// A glowing ember vent set into the ground, ringed with ash.
+fn ember_vent(c: &mut Canvas, ids: &crate::Ids, x: i32, ground: i32, z: i32, h: u64) {
+    c.put(x, ground, z, ids.ember_vent);
+    for (i, (dx, dz)) in [(1, 0), (-1, 0), (0, 1), (0, -1)].into_iter().enumerate() {
+        if unit(hash3(h, i as i32, 1, 0)) < 0.8 {
+            c.put(x + dx, ground, z + dz, ids.ash_soil);
+        }
+    }
+}
+
+/// Sky Reef: a short coral stem splitting into arms that reach up and out, each
+/// ending in a glowing tip.
+fn coral(c: &mut Canvas, ids: &crate::Ids, x: i32, ground: i32, z: i32, h: u64, var: i32) {
+    let stem = 2 + var % 3;
+    for y in ground..=ground + stem {
+        c.put(x, y, z, ids.coral_branch);
+    }
+    let arms = 3 + (h >> 14) as i32 % 3;
+    for k in 0..arms {
+        let kh = hash3(h ^ 0xC0_2A1, k, 0, 0);
+        let a = unit(kh) * std::f32::consts::TAU + k as f32;
+        let (dx, dz) = (a.cos() * 0.8, a.sin() * 0.8);
+        let len = 3 + (kh >> 9) as i32 % 4;
+        let (mut px, mut py, mut pz) = (x as f32, ground + stem, z as f32);
+        for _ in 0..len {
+            px += dx;
+            pz += dz;
+            py += 1;
+            c.fill(px.round() as i32, py, pz.round() as i32, ids.coral_branch);
+        }
+        c.fill(px.round() as i32, py + 1, pz.round() as i32, ids.coral_tip);
+    }
+}
+
+/// A round mound of reef stone.
+fn reef_mound(c: &mut Canvas, ids: &crate::Ids, x: i32, ground: i32, z: i32, h: u64) {
+    let r = 1 + (h >> 6) as i32 % 2;
+    for dz in -r..=r {
+        for dx in -r..=r {
+            let d = dx * dx + dz * dz;
+            if d > r * r + 1 {
+                continue;
+            }
+            let hgt = if d <= 1 { r } else { r - 1 };
+            for y in ground..=ground + hgt {
+                c.put(x + dx, y, z + dz, ids.reefstone);
             }
         }
     }
