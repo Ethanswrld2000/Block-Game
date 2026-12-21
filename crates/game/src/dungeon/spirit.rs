@@ -430,7 +430,7 @@ fn cast_hands(
 #[allow(clippy::type_complexity)]
 fn hide_for_cast(
     mut spirit: ResMut<Spirit>,
-    mut roots: Query<(Entity, &mut Visibility), (With<Node>, Without<ChildOf>, Without<CastUi>)>,
+    mut roots: Query<(Entity, &mut Visibility), (With<Node>, Without<ChildOf>, Without<CastUi>, Without<crate::npc::talk::KeepShown>)>,
     mut hands: Query<&mut Visibility, (With<crate::hands::HandRoot>, Without<Node>)>,
 ) {
     let on = spirit.hides_hands();

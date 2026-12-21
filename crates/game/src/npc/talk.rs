@@ -164,7 +164,7 @@ impl Talk {
 #[derive(Component)]
 struct TalkUi;
 
-/// A root UI node the talk (and cutscenes) leave showing when they hide the HUD.
+/// A root UI node the talk, cutscenes and the spirit cast leave alone when they hide the HUD.
 #[derive(Component)]
 pub struct KeepShown;
 #[derive(Component)]
