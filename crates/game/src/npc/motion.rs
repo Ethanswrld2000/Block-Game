@@ -147,7 +147,7 @@ pub fn act(anim: Anim, t: f32, leg: f32) -> Pose {
             Pose {
                 twist: -0.08,
                 shoulder: [0.0, 0.25],
-                arm_out: [0.0, 2.35 + 0.28 * sweep],
+                arm_out: [0.0, 2.35 + 0.34 * sweep],
                 elbow: [0.0, 0.35],
                 nod: 0.05,
                 ..Pose::default()
@@ -221,24 +221,63 @@ fn smooth(x: f32) -> f32 {
     x * x * (3.0 - 2.0 * x)
 }
 
-/// Standing: weight shifting slowly from foot to foot, breathing, arms hanging
-/// a little away from the body with soft elbows. `t` is seconds.
+/// Standing, after motion-capture idles: the weight rests on one leg for
+/// several seconds (that knee locked, the other soft, the hip dropping on
+/// the relaxed side, the shoulders tilting against it), then moves over to
+/// the other; the body sways a little over the ankles, the chest rises with
+/// each slow breath, the arms hang a little away from the body with soft
+/// elbows and drift with the breath. `t` is seconds (give each body its own
+/// offset so a crowd doesn't move in step).
 pub fn idle(t: f32) -> Pose {
-    let breath = (t * 1.7).sin();
-    let shift = (t * 0.37).sin();
+    let breath = (t * 1.6).sin();
+    // Two slow waves pushed hard towards ±1: it holds on one foot, then
+    // changes over in about a second, at uneven times.
+    let hold = (2.6 * ((t * 0.29).sin() + 0.45 * (t * 0.71 + 1.3).sin())).tanh();
+    let left = hold.max(0.0);
+    let right = (-hold).max(0.0);
+    let sway = (t * 0.55 + 0.4).sin();
     Pose {
-        bob: 0.006 * breath,
-        shift: -0.012 * shift,
-        roll: 0.025 * shift,
-        lean: 0.02 + 0.01 * breath,
-        twist: 0.03 * (t * 0.23).sin(),
-        hip: [0.02 * shift, -0.02 * shift],
-        knee: [0.04 + 0.04 * shift.max(0.0), 0.04 + 0.04 * (-shift).max(0.0)],
-        shoulder: [0.03 * breath, 0.03 * (t * 1.7 + 0.6).sin()],
-        arm_out: [0.07 + 0.015 * breath, 0.07 + 0.015 * breath],
-        elbow: [0.14, 0.16],
+        bob: 0.005 * breath - 0.008 * hold.abs(),
+        shift: -0.03 * hold,
+        roll: 0.055 * hold,
+        lean: 0.02 + 0.008 * breath + 0.012 * sway,
+        twist: 0.035 * (t * 0.23).sin() + 0.02 * hold,
+        // The relaxed leg rests a little forward, the knee bent.
+        hip: [0.05 * left - 0.02 * right, 0.05 * right - 0.02 * left],
+        knee: [0.03 + 0.14 * left, 0.03 + 0.14 * right],
+        shoulder: [0.025 * (t * 1.6 - 0.5).sin() + 0.02 * sway, 0.025 * (t * 1.6 + 0.3).sin() + 0.02 * sway],
+        arm_out: [0.07 + 0.012 * breath + 0.02 * right, 0.07 + 0.012 * breath + 0.02 * left],
+        elbow: [0.14 + 0.03 * left, 0.16 + 0.03 * right],
         ..Pose::default()
     }
+}
+
+/// How quickly each joint follows the stance (seconds; `Pose` order), so
+/// the body moves with overlap like motion capture: hips and legs first, the
+/// chest after them, upper arms behind the chest and forearms last, trailing
+/// and settling after the rest (follow-through), the head kept quick.
+pub const EASE: [f32; Pose::JOINTS] = [
+    0.07, // bob
+    0.11, // shift
+    0.09, // roll
+    0.09, // lean
+    0.1,  // twist
+    0.07, 0.07, // hip
+    0.07, 0.07, // knee
+    0.1, 0.1, // shoulder
+    0.09, 0.09, // arm_out
+    0.15, 0.15, // elbow
+    0.07, // nod
+    0.07, // shake
+];
+
+/// Small steps while turning on the spot (instead of the feet sliding round),
+/// from the body's turn rate (radians a second): how big the steps are, as a
+/// walking `pace`, and how fast the stride cycle runs (radians a second).
+pub fn turn_steps(turn_rate: f32) -> (f32, f32) {
+    let r = turn_rate.abs();
+    let pace = (smooth((r - 0.4) / 2.0) * 0.45).min(0.45);
+    (pace, r * 2.2)
 }
 
 /// How much of a run `pace` is: 0 up to walking pace (1), easing to a full
@@ -365,15 +404,21 @@ const BACKWARDS: f32 = 95.0 * PI / 180.0;
 /// is how much the speaker is putting into it; `t` is seconds.
 pub fn gesture(t: f32, energy: f32) -> Pose {
     let e = energy.clamp(0.0, 1.0);
-    // Two slow waves so the beat never quite repeats.
-    let w1 = (t * 2.3).sin();
-    let w2 = (t * 1.3 + 1.1).sin();
+    // Like recorded talking: the leading (right) hand beats on uneven
+    // rhythms, the other joins in only now and then and otherwise hangs; the
+    // chest leans into the beats. Several waves so it never quite repeats.
+    let beat = |a: f32, b: f32, c: f32| (t * a).sin() * 0.6 + (t * b + 0.7).sin() * 0.3 + (t * c + 2.1).sin() * 0.1;
+    let r = beat(2.3, 3.7, 5.9);
+    let l = beat(1.7, 2.9, 4.3);
+    // The left hand joins for a few seconds at a time.
+    let joins = smooth((t * 0.31 + 0.8).sin() * 1.5 + 0.3);
     Pose {
-        lean: e * 0.03 * w2,
-        twist: e * 0.05 * w1,
-        shoulder: [e * (0.25 + 0.12 * w2), e * (0.45 + 0.18 * w1)],
-        arm_out: [e * 0.1, e * (0.12 + 0.06 * w2)],
-        elbow: [e * (0.6 + 0.2 * w1), e * (0.95 + 0.3 * w2)],
+        lean: e * (0.025 * r + 0.015 * (t * 0.7).sin()),
+        twist: e * (0.05 * r - 0.03 * l * joins),
+        shoulder: [e * joins * (0.28 + 0.12 * l), e * (0.42 + 0.2 * r)],
+        arm_out: [e * (0.04 + 0.08 * joins), e * (0.12 + 0.06 * (t * 1.3 + 1.1).sin())],
+        elbow: [e * joins * (0.7 + 0.25 * l), e * (0.95 + 0.35 * r)],
+        nod: e * 0.03 * r,
         ..Pose::default()
     }
 }
@@ -654,6 +699,46 @@ mod tests {
         let seat = LEG + p.bob;
         assert!((0.1..0.35).contains(&seat), "seat at {seat}");
         assert!(p.hip[0] > 1.5, "thighs forward");
+    }
+
+    #[test]
+    fn idle_rests_on_one_leg_then_the_other() {
+        // Most of the time the weight is clearly on one foot, not halfway.
+        let n = 2000;
+        let rolls: Vec<f32> = (0..n).map(|i| idle(i as f32 * 0.05).roll).collect();
+        let settled = rolls.iter().filter(|r| r.abs() > 0.04).count();
+        assert!(settled > n * 6 / 10, "settled {settled} of {n}");
+        assert!(rolls.iter().any(|r| *r > 0.04) && rolls.iter().any(|r| *r < -0.04), "both feet");
+        // The relaxed leg's knee is the bent one.
+        let p = (0..n).map(|i| idle(i as f32 * 0.05)).find(|p| p.roll > 0.05).unwrap();
+        assert!(p.knee[0] > p.knee[1] + 0.08);
+        // No snapping.
+        for i in 0..n {
+            let (x, y) = (idle(i as f32 * 0.05).to_array(), idle(i as f32 * 0.05 + 1.0 / 60.0).to_array());
+            for j in 0..Pose::JOINTS {
+                assert!((x[j] - y[j]).abs() < 0.01, "joint {j} jumps");
+            }
+        }
+    }
+
+    #[test]
+    fn steps_only_when_turning() {
+        assert_eq!(turn_steps(0.0).0, 0.0);
+        assert_eq!(turn_steps(0.3).0, 0.0, "a slow drift doesn't step");
+        let (pace, rate) = turn_steps(4.0);
+        assert!(pace > 0.3 && pace <= 0.45 && rate > 5.0);
+    }
+
+    #[test]
+    fn talking_hands_beat_without_snapping() {
+        for i in 0..1000 {
+            let t = i as f32 * 0.03;
+            let (x, y) = (gesture(t, 1.0).to_array(), gesture(t + 1.0 / 60.0, 1.0).to_array());
+            for j in 0..Pose::JOINTS {
+                assert!((x[j] - y[j]).abs() < 0.08, "joint {j} jumps at {t}");
+            }
+        }
+        assert_eq!(gesture(3.0, 0.0), Pose::default());
     }
 
     #[test]

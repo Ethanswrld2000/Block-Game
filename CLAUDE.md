@@ -300,7 +300,7 @@ This is not a Minecraft clone: original names, art, creatures and systems only.
   craft coming together that many seconds in).
 - NPCs: `game::npc` (kinds in `assets/data/npcs.ron`: name, title, looks colours, voice pitch/rate, walk speed,
   dialogue tree key). Ctrl+Shift+N (Cmd+Shift+N) spawns the first kind ahead of you. Pure parts:
-  `npc::motion` (critically damped `Spring` on every joint, `walk`/`idle`/`gesture` poses, `Gaze`: head on a slow
+  `npc::motion` (critically damped `Spring` on every joint, each with its own time in `motion::EASE` so arms trail the chest and forearms trail the arms; `walk`/`idle`/`gesture` poses (idle rests on one leg for seconds at a time, then shifts, offset per body by `Rig.idle_off`; talking hands beat unevenly, the left joining now and then); small steps when turning on the spot (`motion::turn_steps`); NPCs lean into starting and stopping like your body, `Gaze`: head on a slow
   spring, pupils lead on a fast one, idle glances, blinks), `npc::voice` (`speak`: text -> timed syllables; mouth,
   voice sounds `voice_0..3` and the typed subtitle all follow it), `npc::dialogue` (trees in `assets/data/dialogue.ron`,
   `goto: "node"` works without `Some`; flags, `needs`/`without`, `once`, tone tags, `again` opening, acts
