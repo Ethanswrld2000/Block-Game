@@ -186,4 +186,34 @@
     (name: "waystone", top: "waystone_top", side: "waystone", hardness: 4.0, material: "stone", light: 9),
     // The heart of the Shardfall Isle (`worldgen::landmarks::HeartIsle`): breaks into the Heart Crystal (drops.ron).
     (name: "skyheart", top: "skyheart", hardness: 3.0, material: "stone", light: 13),
+    // The Far Reach (worldgen::floating::Far): four biomes, one per quarter of the island.
+    // Lanternwood (north): teal moss, leaning dark trees with violet crowns, glowing pods.
+    (name: "duskmoss", top: "duskmoss", bottom: "dirt", side: "duskmoss_side", hardness: 1.2, material: "soil", dig_to: "dirt_layer_6"),
+    (name: "lanternwood_log", top: "lanternwood_log_top", side: "lanternwood_log_side", hardness: 3.75, material: "log", tree: trunk),
+    (name: "lanternwood_log_x", top: "lanternwood_log_top", side: "lanternwood_log_side", hardness: 3.75, material: "log", axis: x),
+    (name: "lanternwood_log_z", top: "lanternwood_log_top", side: "lanternwood_log_side", hardness: 3.75, material: "log", axis: z),
+    (name: "lanternwood_leaves", top: "lanternwood_leaves", opaque: false, hardness: 0.9, material: "plant", tree: crown),
+    (name: "lantern_pod", top: "lantern_pod", hardness: 0.4, material: "plant", tree: crown, light: 12),
+    (name: "lantern_fern", top: "lantern_fern", solid: false, opaque: false, hardness: 0.05, material: "plant", shape: plant, slows: 0.8),
+    (name: "duskbell", top: "duskbell", solid: false, opaque: false, hardness: 0.05, material: "plant", shape: plant),
+    // Bone Steppe (east): straw grass on chalk, and the ribs of something huge.
+    (name: "chalk_soil", top: "chalk_soil", bottom: "chalk", side: "chalk_soil_side", hardness: 1.2, material: "soil"),
+    (name: "chalk", top: "chalk", hardness: 1.6, material: "soil"),
+    (name: "bone_block", top: "bone_block_top", side: "bone_block", hardness: 3.0, material: "stone"),
+    (name: "pale_grass", top: "pale_grass", solid: false, opaque: false, hardness: 0.05, material: "plant", shape: plant, slows: 0.85),
+    (name: "saltbloom", top: "saltbloom", solid: false, opaque: false, hardness: 0.05, material: "plant", shape: plant),
+    // Ember Wastes (south): ash and cinder over basalt, columns and glowing vents.
+    (name: "ash_soil", top: "ash_soil", hardness: 1.0, material: "soil"),
+    (name: "cinder", top: "cinder", hardness: 1.2, material: "soil"),
+    (name: "basalt", top: "basalt_top", side: "basalt", hardness: 5.0, material: "stone"),
+    (name: "ember_vent", top: "ember_vent", side: "basalt", hardness: 4.0, material: "stone", light: 13),
+    (name: "cinderbloom", top: "cinderbloom", solid: false, opaque: false, hardness: 0.05, material: "plant", shape: plant, light: 6),
+    (name: "ashen_stalk", top: "ashen_stalk", solid: false, opaque: false, hardness: 0.05, material: "plant", shape: plant),
+    // Sky Reef (west): a dry coral reef raised into the sky, its coral tips glowing.
+    (name: "shell_sand", top: "shell_sand", hardness: 1.05, material: "soil"),
+    (name: "reefstone", top: "reefstone", hardness: 3.5, material: "stone"),
+    (name: "coral_branch", top: "coral_branch", hardness: 2.0, material: "stone"),
+    (name: "coral_tip", top: "coral_tip", hardness: 1.0, material: "stone", light: 10),
+    (name: "reef_fan", top: "reef_fan", solid: false, opaque: false, hardness: 0.05, material: "plant", shape: plant),
+    (name: "tube_coral", top: "tube_coral", solid: false, opaque: false, hardness: 0.05, material: "plant", shape: plant),
 ]

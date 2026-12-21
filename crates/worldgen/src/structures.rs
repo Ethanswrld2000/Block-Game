@@ -212,6 +212,9 @@ pub(crate) fn place(wg: &WorldGen, pos: ChunkPos, dense: &mut [BlockId]) {
     if let Some(k) = wg.castle().filter(|k| near(&k.bounds)) {
         crate::landmarks::draw_castle(wg, &mut canvas, k);
     }
+    if let Some(a) = wg.aunt_island().filter(|a| near(&a.bounds)) {
+        crate::landmarks::draw_aunt_home(wg, &mut canvas, a);
+    }
 }
 
 /// Is this column inside any village (trees keep out)?

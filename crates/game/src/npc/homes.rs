@@ -69,6 +69,12 @@ pub fn guiding(dialogue: &str, flags: &std::collections::BTreeSet<String>) -> bo
     dialogue == GUIDE && crate::guide::rules::day_one(flags)
 }
 
+/// Flag on an NPC in your crew (`cutscene` step `Crew`: Liora and Wren once the
+/// airship is built). Crew follow you everywhere and board your airship with you
+/// (`airship::crew`); they never head home, so `join`, `move_in`, `keep_home` and
+/// `arrive` leave them be. "Wait here" (dialogue) has them stand, "Come with me" follow.
+pub const CREW: &str = "crew";
+
 /// Flag on an NPC on its way to its urn (not moved in yet).
 pub const HOMEWARD: &str = "homeward";
 const FILE: &str = "homes.ron";
@@ -181,7 +187,7 @@ fn join(
             continue;
         }
         let Some(kind) = book.kinds.get(npc.kind) else { continue };
-        if guiding(&kind.dialogue, &story.flags) {
+        if guiding(&kind.dialogue, &story.flags) || npc.flags.contains(CREW) {
             continue;
         }
         let down = down.get_or_insert_with(|| urns_down(&urn_book, &stations));
@@ -258,6 +264,12 @@ fn arrive(
             continue;
         }
         let memory = homes.waiting.get(&key).cloned().unwrap_or_default();
+        // In your crew: it stays with you, and keeps what it remembered.
+        if let Some(mut npc) = q.iter_mut().find(|n| n.kind == k && n.flags.contains(CREW)) {
+            npc.flags.extend(memory.flags.into_iter().filter(|f| f.as_str() != HOMEWARD));
+            homes.waiting.remove(&key);
+            continue;
+        }
         // Already about (a cutscene brought it in): send that one.
         if let Some(mut npc) = q.iter_mut().find(|n| n.kind == k) {
             npc.order = Order::Wander { home: u };
@@ -296,7 +308,7 @@ fn move_in(
     stuck.retain(|e, _| q.get(*e).is_ok_and(|(_, _, n)| n.flags.contains(HOMEWARD)));
     let mut down = None;
     for (e, mut tf, mut npc) in &mut q {
-        if !npc.flags.contains(HOMEWARD) || npc.talking || npc.cue.is_some() {
+        if !npc.flags.contains(HOMEWARD) || npc.flags.contains(CREW) || npc.talking || npc.cue.is_some() {
             continue;
         }
         let Some(kind) = book.kinds.get(npc.kind) else { continue };
@@ -346,7 +358,7 @@ fn keep_home(
     *wait = 0.5;
     let down = urns_down(&urn_book, &stations);
     for (mut tf, mut npc) in &mut q {
-        if !npc.flags.contains(RECRUITED) || npc.talking || npc.cue.is_some() {
+        if !npc.flags.contains(RECRUITED) || npc.flags.contains(CREW) || npc.talking || npc.cue.is_some() {
             continue;
         }
         let Some(u) = book.kinds.get(npc.kind).and_then(|k| k.urn.as_ref()).and_then(|n| down.get(n)).copied() else { continue };

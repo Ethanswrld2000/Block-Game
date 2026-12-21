@@ -22,8 +22,6 @@ pub(crate) struct Island {
     pub(crate) y: i32,
     pub(crate) z: i32,
     pub(crate) radius: f32,
-    /// The aunt's island (`landmarks::AuntIsland`), not one of the grid's.
-    pub(crate) aunt: bool,
     /// The Shardfall Isle (`landmarks::HeartIsle`), not one of the grid's.
     pub(crate) heart: bool,
 }
@@ -31,7 +29,7 @@ pub(crate) struct Island {
 impl Island {
     /// One of the jittered grid's islands (they keep chests and shrines).
     fn grid(&self) -> bool {
-        !self.aunt && !self.heart
+        !self.heart
     }
 }
 
@@ -46,7 +44,6 @@ pub(crate) fn island_in_cell(wg: &WorldGen, cx: i32, cz: i32) -> Option<Island> 
         z: cz * CELL + 32 + (j(23) * (CELL - 64) as f32) as i32,
         y: SKY_MIN + 40 + (j(37) * 180.0) as i32,
         radius: 16.0 + j(49) * (MAX_RADIUS - 16) as f32,
-        aunt: false,
         heart: false,
     })
 }
@@ -58,13 +55,6 @@ fn islands_near(wg: &WorldGen, x0: i32, z0: i32, x1: i32, z1: i32) -> Vec<Island
             if let Some(i) = island_in_cell(wg, cx, cz) {
                 out.push(i);
             }
-        }
-    }
-    if let Some(a) = wg.aunt_island() {
-        let i = a.island();
-        let r = i.radius as i32 + 1;
-        if i.x + r >= x0 && i.x - r <= x1 && i.z + r >= z0 && i.z - r <= z1 {
-            out.push(i);
         }
     }
     if let Some(h) = wg.heart_isle() {
@@ -164,8 +154,7 @@ pub(crate) fn place(wg: &WorldGen, pos: ChunkPos, dense: &mut [BlockId]) -> bool
                     }
                     continue;
                 }
-                let clear = isl.aunt && wg.aunt_island().is_some_and(|a| a.keeps_clear(x, z));
-                if unit(h) < sky.tree_chance && top - bottom > 4 && !clear {
+                if unit(h) < sky.tree_chance && top - bottom > 4 {
                     draw(wg, &mut c, sky.trees, x, top, z, h);
                     any = true;
                 }
@@ -190,19 +179,6 @@ pub(crate) fn place(wg: &WorldGen, pos: ChunkPos, dense: &mut [BlockId]) -> bool
             }
             any = true;
         }
-    }
-    // The aunt's cottage and the broken arch.
-    if let Some(a) = wg.aunt_island()
-        && islands.iter().any(|i| i.aunt)
-        && a.bounds.min[0] <= x1
-        && a.bounds.max[0] >= o.x
-        && a.bounds.min[2] <= z1
-        && a.bounds.max[2] >= o.z
-        && a.bounds.min[1] < o.y + CHUNK_SIZE_I32
-        && a.bounds.max[1] >= o.y
-    {
-        crate::landmarks::draw_aunt_island(wg, &mut c, a);
-        any = true;
     }
     // The Shardfall Isle's pedestal and heart, and the shards floating round it.
     if let Some(h) = wg.heart_isle()

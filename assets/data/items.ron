@@ -110,6 +110,13 @@
         (name: "glimmer_moss", title: "Glimmer Moss", kind: Block("glimmer_moss"), mass: 1.0),
         (name: "silverwood_log", title: "Silverwood Log", kind: Block("silverwood_log"), mass: 2.0),
         (name: "star_crystal", title: "Star Crystal", kind: Block("star_crystal"), mass: 1.6),
+        // The Far Reach.
+        (name: "lantern_pod", title: "Lantern Pod", kind: Block("lantern_pod"), mass: 0.6),
+        (name: "chalk", title: "Chalk", kind: Block("chalk"), mass: 1.4),
+        (name: "bone_block", title: "Old Bone", kind: Block("bone_block"), mass: 1.8),
+        (name: "basalt", title: "Basalt", kind: Block("basalt"), mass: 2.2),
+        (name: "reefstone", title: "Reef Stone", kind: Block("reefstone"), mass: 1.6),
+        (name: "coral_branch", title: "Coral", kind: Block("coral_branch"), mass: 1.2),
         (name: "skystone", title: "Skystone", kind: Block("skystone"), mass: 1.5),
         (name: "cloud_moss", title: "Cloud Moss", kind: Block("cloud_moss"), mass: 0.3),
         (name: "campfire", title: "Campfire", kind: Block("campfire"), mass: 3.0, size: (2, 2), stack: 4),

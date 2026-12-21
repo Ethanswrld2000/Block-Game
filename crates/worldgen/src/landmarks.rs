@@ -9,7 +9,7 @@
 //!   inside the tower to its roof, where the Star Urn stands.
 //! - **Brindlespheimer's stones**: a clearing ringed with giant mossy boulders,
 //!   long abandoned, where Brindlespheimer stands (the only one on the island).
-//! - **The aunt's island**: a sky island of its own above the cloud line, with
+//! - **The aunt's home**: on the Far Reach (`floating::Far`), in its north quarter,
 //!   her stone cottage (chimney on the back wall) and a broken arch facing its door.
 //! - **The Shardfall Isle**: the highest sky island, a crystal meadow on one long
 //!   downward spike, ringed by floating crystal shards. A `skyheart` block on a
@@ -71,12 +71,11 @@ const STONES_FROM_SPAWN: (f32, f32) = (220.0, 520.0);
 /// Radius of the stones' clearing.
 pub const STONES_RADIUS: i32 = 18;
 
-/// The aunt's island, high above the clouds over the main island.
+/// The aunt's home on the Far Reach: her cottage and the broken arch.
 #[derive(Debug, Clone, PartialEq)]
 pub struct AuntIsland {
-    /// Centre of the island and the height its top is shaped around.
+    /// Middle of the homestead, on the ground.
     pub center: [i32; 3],
-    pub radius: f32,
     /// Centre of the cottage's footprint, floor level (feet height inside).
     pub cottage: [i32; 3],
     /// Which way the cottage door faces (a unit step in x or z).
@@ -88,21 +87,17 @@ pub struct AuntIsland {
     pub bounds: Aabb,
 }
 
-/// The aunt's island: this radius, its base this far above `SKY_MIN`, this far from spawn.
-pub const AUNT_RADIUS: f32 = 34.0;
-const AUNT_BASE: i32 = 40;
-const AUNT_FROM_SPAWN: (f32, f32) = (700.0, 1300.0);
+/// The cottage stands this far (share of the Far Reach's radius) north of its middle.
+const AUNT_OUT: f32 = 0.42;
 /// The cottage is 7 x 7, walls this tall.
 const COTTAGE_HALF: i32 = 3;
 const COTTAGE_WALL: i32 = 4;
 /// The arch stands this far in front of the door.
 const ARCH_AHEAD: i32 = 13;
+/// Everything of the homestead lies within this many blocks of the cottage.
+const HOMESTEAD: i32 = 18;
 
 impl AuntIsland {
-    pub(crate) fn island(&self) -> crate::islands::Island {
-        crate::islands::Island { x: self.center[0], y: self.center[1], z: self.center[2], radius: self.radius, aunt: true, heart: false }
-    }
-
     /// No trees here: round the cottage, the path and the arch.
     pub(crate) fn keeps_clear(&self, x: i32, z: i32) -> bool {
         let near = |p: [i32; 3], r: i32| (x - p[0]).pow(2) + (z - p[2]).pow(2) <= r * r;
@@ -125,7 +120,7 @@ pub struct HeartIsle {
 }
 
 /// The Shardfall Isle: this radius, its base this far above `SKY_MIN` (over every grid
-/// island and the aunt's), this far from spawn.
+/// island), this far from spawn.
 pub const HEART_RADIUS: f32 = 30.0;
 const HEART_BASE: i32 = 270;
 const HEART_FROM_SPAWN: (f32, f32) = (900.0, 1600.0);
@@ -135,7 +130,7 @@ const SHARD_OUT: f32 = 14.0;
 
 impl HeartIsle {
     pub(crate) fn island(&self) -> crate::islands::Island {
-        crate::islands::Island { x: self.center[0], y: self.center[1], z: self.center[2], radius: self.radius, aunt: false, heart: true }
+        crate::islands::Island { x: self.center[0], y: self.center[1], z: self.center[2], radius: self.radius, heart: true }
     }
 
     /// Where each floating shard hangs (its middle) and how big it is.
@@ -243,32 +238,15 @@ impl WorldGen {
         }
     }
 
-    /// A spot above the main island, clear of the other sky islands.
+    /// The aunt's home in the Far Reach's north quarter (Lanternwood), its door
+    /// facing back the way you fly in from the main island.
     pub(crate) fn search_aunt_island(&self) -> Option<AuntIsland> {
-        let [sx, _, sz] = self.spawn;
-        let room = AUNT_RADIUS as i32 + crate::islands::MAX_RADIUS + 24;
-        for k in 0..96u64 {
-            let h = hash2(self.seed ^ 0xA0_47, k as i32, 7);
-            let a = unit(h) * std::f32::consts::TAU;
-            let r = AUNT_FROM_SPAWN.0 + unit(h.rotate_left(17)) * (AUNT_FROM_SPAWN.1 - AUNT_FROM_SPAWN.0);
-            let (x, z) = (sx + (a.cos() * r) as i32, sz + (a.sin() * r) as i32);
-            let cells = (x - room).div_euclid(192)..=(x + room).div_euclid(192);
-            let crowded = cells.clone().any(|cx| {
-                ((z - room).div_euclid(192)..=(z + room).div_euclid(192)).any(|cz| {
-                    crate::islands::island_in_cell(self, cx, cz).is_some_and(|i| {
-                        let d = (((i.x - x) as f32).powi(2) + ((i.z - z) as f32).powi(2)).sqrt();
-                        d < AUNT_RADIUS + i.radius + 24.0
-                    })
-                })
-            });
-            if !crowded {
-                return Some(self.build_aunt_island(x, z));
-            }
-        }
-        None
+        let f = self.far();
+        let (x, z) = (f.x, f.z - (crate::floating::FAR_RADIUS * AUNT_OUT) as i32);
+        Some(self.build_aunt_island(x, z))
     }
 
-    /// A spot far out over the island, clear of the grid's sky islands and the aunt's.
+    /// A spot far out over the island, clear of the grid's sky islands.
     pub(crate) fn search_heart_isle(&self) -> Option<HeartIsle> {
         let [sx, _, sz] = self.spawn;
         let reach = HEART_RADIUS + SHARD_OUT + 6.0;
@@ -282,7 +260,7 @@ impl WorldGen {
             let crowded = ((x - room).div_euclid(192)..=(x + room).div_euclid(192)).any(|cx| {
                 ((z - room).div_euclid(192)..=(z + room).div_euclid(192))
                     .any(|cz| crate::islands::island_in_cell(self, cx, cz).is_some_and(|i| dist(i.x, i.z) < reach + i.radius + 24.0))
-            }) || self.aunt_island().is_some_and(|au| dist(au.center[0], au.center[2]) < reach + au.radius + 40.0);
+            });
             if !crowded {
                 return Some(self.build_heart_isle(x, z));
             }
@@ -292,7 +270,7 @@ impl WorldGen {
 
     fn build_heart_isle(&self, x: i32, z: i32) -> HeartIsle {
         let center = [x, crate::SKY_MIN + HEART_BASE, z];
-        let isl = crate::islands::Island { x, y: center[1], z, radius: HEART_RADIUS, aunt: false, heart: true };
+        let isl = crate::islands::Island { x, y: center[1], z, radius: HEART_RADIUS, heart: true };
         let top = crate::islands::span(self, &isl, x, z).map_or(center[1], |s| s.1);
         // A three-step pedestal, the heart on top.
         let heart = [x, top + 4, z];
@@ -302,13 +280,11 @@ impl WorldGen {
     }
 
     fn build_aunt_island(&self, x: i32, z: i32) -> AuntIsland {
-        let center = [x, crate::SKY_MIN + AUNT_BASE, z];
-        let isl = crate::islands::Island { x, y: center[1], z, radius: AUNT_RADIUS, aunt: true, heart: false };
-        // The door faces back towards spawn; the cottage sits a little behind the middle.
-        let (tx, tz) = (self.spawn[0] - x, self.spawn[2] - z);
+        // The door faces back towards the main island.
+        let (tx, tz) = (self.center.0 - x, self.center.1 - z);
         let door = if tx.abs() > tz.abs() { (tx.signum(), 0) } else { (0, tz.signum()) };
-        let (cx, cz) = (x - door.0 * 6, z - door.1 * 6);
-        let top = |px: i32, pz: i32| crate::islands::span(self, &isl, px, pz).map_or(center[1], |s| s.1);
+        let (cx, cz) = (x, z);
+        let top = |px: i32, pz: i32| self.column(px, pz).height;
         let mut hi = i32::MIN;
         for dz in -COTTAGE_HALF..=COTTAGE_HALF {
             for dx in -COTTAGE_HALF..=COTTAGE_HALF {
@@ -320,9 +296,15 @@ impl WorldGen {
         let arch = [ax, top(ax, az) + 1, az];
         let (fx, fz) = (cx + door.0 * (COTTAGE_HALF + 2), cz + door.1 * (COTTAGE_HALF + 2));
         let stand = [fx as f32 + 0.5, (top(fx, fz) + 1).max(floor - 1) as f32, fz as f32 + 0.5];
-        let r = AUNT_RADIUS as i32;
-        let bounds = b_box((x - r, x + r), (center[1] - 2 * r, floor + COTTAGE_WALL + 8), (z - r, z + r));
-        AuntIsland { center, radius: AUNT_RADIUS, cottage: [cx, floor, cz], door, arch, stand, bounds }
+        let r = HOMESTEAD;
+        let mut lo = floor;
+        for dz in (-r..=r).step_by(3) {
+            for dx in (-r..=r).step_by(3) {
+                lo = lo.min(top(cx + dx, cz + dz));
+            }
+        }
+        let bounds = b_box((cx - r, cx + r), (lo - 4, floor + COTTAGE_WALL + 8), (cz - r, cz + r));
+        AuntIsland { center: [x, top(x, z), z], cottage: [cx, floor, cz], door, arch, stand, bounds }
     }
 
     pub(crate) fn search_sporrow(&self) -> Option<(Village, Forge)> {
@@ -655,10 +637,9 @@ pub(crate) fn draw_heart_isle(wg: &WorldGen, c: &mut Canvas, h: &HeartIsle) {
 
 /// The aunt's cottage (stone, a plank roof, a chimney on the back wall, a lit hearth)
 /// and the broken arch in front of it.
-pub(crate) fn draw_aunt_island(wg: &WorldGen, c: &mut Canvas, a: &AuntIsland) {
+pub(crate) fn draw_aunt_home(wg: &WorldGen, c: &mut Canvas, a: &AuntIsland) {
     let ids = &wg.ids;
-    let isl = a.island();
-    let top = |x: i32, z: i32| crate::islands::span(wg, &isl, x, z).map(|s| s.1);
+    let top = |x: i32, z: i32| Some(wg.column(x, z).height);
     let [x, fl, z] = a.cottage;
     let (d, back) = (a.door, (-a.door.0, -a.door.1));
     let n = COTTAGE_HALF;
@@ -884,14 +865,14 @@ mod tests {
     }
 
     #[test]
-    fn the_aunt_lives_above_the_clouds_by_a_broken_arch() {
+    fn the_aunt_lives_on_the_far_reach_by_a_broken_arch() {
         let wg = crate::tests::wg();
-        let a = wg.aunt_island().expect("the aunt's island");
-        assert!(a.cottage[1] > 300 + 40, "above the highest clouds (floor {})", a.cottage[1]);
+        let a = wg.aunt_island().expect("the aunt's home");
+        let col = wg.column(a.center[0], a.center[2]);
+        assert_eq!(col.land, Land::Far, "on the Far Reach");
+        assert_eq!(wg.biomes.get(col.biome).quadrant, Some(crate::Quadrant::North), "in its north quarter");
         let d = (((a.center[0] - wg.spawn[0]).pow(2) + (a.center[2] - wg.spawn[2]).pow(2)) as f32).sqrt();
-        assert!((AUNT_FROM_SPAWN.0 - 1.0..AUNT_FROM_SPAWN.1 + 1.0).contains(&d), "{d} blocks from spawn");
-        // Its own island: the sky island there is this one.
-        assert_eq!(wg.island_top(a.center[0], a.center[2]), crate::islands::span(&wg, &a.island(), a.center[0], a.center[2]).map(|s| s.1));
+        assert!(d > crate::floating::MAIN_RADIUS * 1.4, "a long flight from spawn ({d} blocks)");
         let at = |x: i32, y: i32, z: i32| {
             let p = voxel::BlockPos::new(x, y, z);
             let chunk = wg.generate(p.chunk());

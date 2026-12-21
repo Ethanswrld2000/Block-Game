@@ -522,13 +522,28 @@ This is not a Minecraft clone: original names, art, creatures and systems only.
   J opens the journal (clue texts in story.ron `clues`; `BLOCKGAME_JOURNAL=1`). New NPC kinds `sporrow_elder` and `aunt`. The raid: C11 (night after C10, at camp) ends in encounter `raid_camp`
   (5 `court_soldier`s from an airship: rifle bolts at range, a cut within `close`, the new foes.ron field), then C12
   removes Bram, places a `grave` block at camp and swaps Sporrow's mushroom blocks for `burnt_stem`/`burnt_cap`.
-- The aunt's island: `worldgen::landmarks::AuntIsland` (`WorldGen::aunt_island`, once per world): a sky island of its
-  own (radius 34, base `SKY_MIN` + 40, so above every cloud layer) 700-1300 blocks from spawn over the main island, kept
-  clear of the grid's sky islands; `islands_near` includes it, so `island_top`/`island_span`, the LOD and the island XP
-  see it. Drawn in `islands::place` (`draw_aunt_island`): a 7x7 stone cottage with a plank roof, a hearth (torch) under
-  a chimney on the back wall, a stone path with steps from the door to a broken arch (one pillar whole with a stub of
-  the span, the other snapped low, fallen stones). No trees round them (`keeps_clear`). `game::cast` places the aunt
-  outside her door once (`cast.ron`), so the C16 beat can fire; the position is logged at startup. No smoke effect yet.
+- The Far Reach (the ending's island): `worldgen::floating::Far` (`WorldGen::far`, `Land::Far`), a floating island a quarter
+  the main island's area (`FAR_RADIUS` 1000), its middle `FAR_FROM_SPAWN` (4400) from spawn along one of the two diagonals
+  clear of the dungeon pocket and the astral region; top based at y 40, ~260 deep, no water; outer islands keep clear of it.
+  Only an airship gets there. Four biomes, one per quarter (`far_quarters`, pure: angle from north with wandering, blended
+  borders): biomes.ron `region: far` with `quadrant: Some(north|east|south|west)` (all four required) and optional
+  `rock: Some("..")` (rock under the surface layers). North Lanternwood (rolling hills, `duskmoss`, `TreeKind::Lantern`:
+  leaning `lanternwood_log`, flat violet crown, glowing `lantern_pod`s), east Bone Steppe (flat, `chalk_soil`/`chalk`,
+  `TreeKind::Bone`: rib cages of `bone_block`, tusks), south Ember Wastes (stepped mesas, `ash_soil`/`cinder` over
+  `basalt`, `TreeKind::Basalt` column clusters, `ember_vent`s glow), west Sky Reef (tiered shelves, `shell_sand` over
+  `reefstone`, `TreeKind::Coral` with glowing `coral_tip`s, reef mounds). Glow is block light (`light` in blocks.ron).
+  Tiles appended in `gen_placeholder_art.py` after the ores. No creatures of its own yet.
+  The aunt's home (`landmarks::AuntIsland`, still named so) is in the Lanternwood, `AUNT_OUT` (0.42 of the radius) north of
+  the middle: a 7x7 stone cottage with a plank roof, a hearth (torch) under a chimney on the back wall, a stone path to a
+  broken arch, door facing the main island; drawn by `structures::place` (`draw_aunt_home`), no trees round it.
+  `game::cast` places the aunt outside her door once (`cast.ron` key `aunt_far`; an aunt from an older world's sky island is
+  removed then). Waystones there say "The Far Reach".
+- Crew (Legacy ending): C15 (airship made) ends with Wren and Liora joining your crew (cutscene step `Crew(actor)`: order
+  Follow, npc flag `npc::homes::CREW`). Crew follow you everywhere and never head home (`join`, `move_in`, `keep_home`,
+  `arrive` skip them). "Wait here for me." has them stand; "Come with me." (needs `crew`) brings them back. Boarding:
+  `airship::crew` stands every following crew member on deck at `CREW_SPOTS` while you're at the helm or on deck
+  (`Npc.riding`: no walking or gravity of its own, carried with the ship), and steps them off beside you
+  (`crew_step_off`) when you leave the ship.
 - Inventory redesign: `inventory::ui` is one window with folder tabs (Items, Equipment, Stats, Abilities; submodules
   `ui/equipment.rs`, `ui/stats.rs`, `ui/abilities.rs`); `InvScreen { open, tab }` says which is up. Items: the pockets
   grid with the weapon and hand slots over it, the 1-9 hotbar under it (drop an item on a key to put it there, click a key
@@ -823,7 +838,7 @@ This is not a Minecraft clone: original names, art, creatures and systems only.
   `wakes` uniform (108) and `wake_slope` draws them as spreading rings. Reflections/glints unchanged.
 - Waystones: `game::waystone`. Block/item `waystone` (glowing stone, tiles `waystone`, `waystone_top`), made in pairs at the
   iron anvil (2 raw iron + 1 deepstone shard). Each one set down is remembered with the island it stands on
-  (`waystone::island_name`: Main / Outer / Sky / Aunt's island), saved to `waystones.ron`; breaking it removes it. Right click
+  (`waystone::island_name`: Main / Outer / Sky / The Far Reach), saved to `waystones.ron`; breaking it removes it. Right click
   one (`UseWaystone` from `interact`): a list of the other stones, nearest first, with island, distance and direction;
   click one and you come out on top of it (waits for the ground to load). Esc or Close shuts the list.
 - Astral plane: one Brindlespheimer, at his mossy stones (`worldgen::landmarks::Stones`, `WorldGen::brindle_stones`, place
