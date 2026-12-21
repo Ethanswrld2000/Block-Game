@@ -42,6 +42,7 @@ mod chest_lid;
 mod chop;
 mod interact;
 mod inventory;
+mod item_3d;
 mod item_art;
 mod item_model;
 mod items;
@@ -118,6 +119,7 @@ fn main() {
         .add_plugins((
             items::ItemsPlugin,
             item_art::ItemArtPlugin,
+            item_3d::Item3dPlugin,
             player::PlayerPlugin,
             hands::HandsPlugin,
             pov::PovPlugin,

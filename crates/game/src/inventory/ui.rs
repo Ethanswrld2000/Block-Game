@@ -1283,7 +1283,7 @@ struct Data<'w> {
 
 #[allow(clippy::too_many_arguments)]
 fn rebuild(mut commands: Commands, mut ui: ResMut<InvUi>, theme: Res<Theme>, d: Data, roots: Query<Entity, With<InvRoot>>) {
-    if !(ui.dirty || (ui.open && (d.inv.is_changed() || d.chests.is_changed() || d.hotbar.is_changed() || d.hands.is_changed()))) {
+    if !(ui.dirty || (ui.open && (d.inv.is_changed() || d.chests.is_changed() || d.hotbar.is_changed() || d.hands.is_changed() || d.art.as_ref().is_some_and(|a| a.is_changed())))) {
         return;
     }
     ui.dirty = false;

@@ -120,6 +120,7 @@ fn spawn_spills(
     mut meshes: ResMut<Assets<Mesh>>,
     mut materials: ResMut<Assets<StandardMaterial>>,
     art: Option<Res<ItemArt>>,
+    models: Option<Res<crate::item_3d::ItemModels>>,
     mut cube: Local<Option<Handle<Mesh>>>,
     mut grey: Local<Option<Handle<StandardMaterial>>>,
     mut block_cubes: Local<std::collections::HashMap<voxel::BlockId, Handle<Mesh>>>,
@@ -135,6 +136,13 @@ fn spawn_spills(
             (ItemKind::Block(b), Some(voxel_mat)) => {
                 let mesh = block_cubes.entry(*b).or_insert_with(|| meshes.add(crate::hands::block_mesh(blocks.registry.get(*b), DROP_SIZE))).clone();
                 e.insert((Mesh3d(mesh), MeshMaterial3d(voxel_mat.clone())));
+            }
+            // A station, urn or machine: a small copy of the thing, standing on its foot.
+            _ if let Some(model) = models.as_ref().and_then(|m| m.get(s.stack.item)) => {
+                let k = model.fit(DROP_SIZE * 1.8);
+                e.insert(Visibility::default()).with_children(|c| {
+                    c.spawn((Transform::from_xyz(0.0, model.size().y * k / 2.0 - DROP_SIZE / 2.0, 0.0), Visibility::default())).with_children(|c| model.spawn(c, k, ()));
+                });
             }
             // Anything else is its sprite, made solid, standing up.
             _ => match (art.as_ref().and_then(|a| a.model(s.stack.item)), art.as_ref().and_then(|a| a.size(s.stack.item))) {
