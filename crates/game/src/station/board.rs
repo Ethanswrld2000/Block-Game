@@ -1138,6 +1138,63 @@ fn spread(i: usize, n: usize) -> Vec2 {
     Vec2::new((cx - (cols as f32 - 1.0) / 2.0) * 0.12, (cy - (rows as f32 - 1.0) / 2.0) * 0.13 + if i.is_multiple_of(2) { -0.02 } else { 0.02 })
 }
 
+/// Where one thing lies on the board, seen from above, for heaping: its
+/// middle and half size along its own two axes (bench frame, x and z), how
+/// far it's turned about the up axis, the height of the surface it's set on
+/// and how thick it is.
+#[derive(Debug, Clone, Copy)]
+struct Footprint {
+    mid: Vec2,
+    half: Vec2,
+    angle: f32,
+    floor: f32,
+    thick: f32,
+}
+
+impl Footprint {
+    /// Its two axes in the bench's x/z plane (turned like `Quat::from_rotation_y`).
+    fn axes(&self) -> [Vec2; 2] {
+        let (s, c) = self.angle.sin_cos();
+        [Vec2::new(c, -s), Vec2::new(s, c)]
+    }
+
+    /// Whether two footprints overlap from above (separating axis test).
+    fn overlaps(&self, o: &Footprint) -> bool {
+        let d = o.mid - self.mid;
+        let (a, b) = (self.axes(), o.axes());
+        a.iter().chain(b.iter()).all(|&n| {
+            let r = |f: &Footprint, ax: [Vec2; 2]| f.half.x * ax[0].dot(n).abs() + f.half.y * ax[1].dot(n).abs();
+            d.dot(n).abs() < r(self, a) + r(o, b)
+        })
+    }
+}
+
+/// How high each thing's underside lies, set down in order: on its own
+/// surface, or on top of the highest thing already there that it overlaps,
+/// so a pile heaps up instead of things sinking into each other. A little
+/// overlap at the edges is let go, so things side by side stay flat.
+fn heap(things: &[Footprint]) -> Vec<f32> {
+    let mut bases: Vec<f32> = Vec::with_capacity(things.len());
+    for (i, t) in things.iter().enumerate() {
+        let shrunk = |f: &Footprint| Footprint { half: f.half * 0.85, ..*f };
+        let base = things[..i]
+            .iter()
+            .zip(&bases)
+            .filter(|(o, _)| shrunk(o).overlaps(&shrunk(t)))
+            .map(|(o, b)| b + o.thick)
+            .fold(t.floor, f32::max);
+        bases.push(base);
+    }
+    bases
+}
+
+/// A mesh's bounding box: its middle and half size.
+fn mesh_bounds(m: &Mesh) -> Option<(Vec3, Vec3)> {
+    let Some(bevy::mesh::VertexAttributeValues::Float32x3(ps)) = m.attribute(Mesh::ATTRIBUTE_POSITION) else { return None };
+    let (lo, hi) = ps.iter().map(|&p| Vec3::from(p)).fold((Vec3::MAX, Vec3::MIN), |(lo, hi), p| (lo.min(p), hi.max(p)));
+    (lo.x <= hi.x).then(|| ((lo + hi) / 2.0, (hi - lo) / 2.0))
+}
+
 /// Lying flat on the board, the sprite's top along the bench's length.
 fn flat() -> Quat {
     Quat::from_rotation_y(-std::f32::consts::FRAC_PI_2) * Quat::from_rotation_x(-std::f32::consts::FRAC_PI_2)
@@ -1156,6 +1213,7 @@ pub(super) fn board_models(
     mut models: Query<(Entity, &mut Transform, &BoardModel, Option<&Floating>), Without<FlyCamera>>,
     mut held_model: Query<(Entity, &mut Transform), (With<HeldModel>, Without<BoardModel>, Without<FlyCamera>)>,
     (mut showing, mut splash, mut bursts): (Local<Option<Stack>>, Local<f32>, MessageWriter<Burst>),
+    meshes: Res<Assets<Mesh>>,
 ) {
     let Some(art) = art else { return };
     let dt = time.delta_secs().min(0.1);
@@ -1206,6 +1264,8 @@ pub(super) fn board_models(
                     }
                 }
             };
+            // Things lying on the board (not floating): where, which, and how they lie.
+            let mut lying: Vec<(Option<(String, usize)>, ItemId, Vec2, f32, f32)> = Vec::new();
             for (slot, stack) in &at.board.slots {
                 let (c, _, y, _) = l.slot(slot);
                 let in_pot = defs.iter().any(|d| d.name == slot && d.kind == SlotKind::Mix);
@@ -1215,18 +1275,16 @@ pub(super) fn board_models(
                 let long = art.size(stack.item).is_some_and(|z| z.max_element() > 24);
                 for i in 0..n {
                     let (off, turn) = if n == 1 {
-                        (Vec2::ZERO, Quat::IDENTITY)
+                        (Vec2::ZERO, 0.0)
                     } else if long {
-                        (Vec2::new(0.0, (i as f32 - (n as f32 - 1.0) / 2.0) * 0.07), Quat::IDENTITY)
+                        (Vec2::new(0.0, (i as f32 - (n as f32 - 1.0) / 2.0) * 0.07), 0.0)
                     } else {
-                        (spread(i, n), Quat::from_rotation_y(i as f32 * 1.3))
+                        (spread(i, n), i as f32 * 1.3)
                     };
                     if in_pot && liquid.is_some() {
                         float(&mut commands, (slot.clone(), i), stack.item, c + off * 0.6);
                     } else {
-                        if let Some(e) = spawn(&mut commands, stack.item, to_world(&st, Vec3::new(c.x + off.x, y, c.y + off.y)), turn * r, true) {
-                            commands.entity(e).insert(PartOf((slot.clone(), i)));
-                        }
+                        lying.push((Some((slot.clone(), i)), stack.item, c + off, y, turn));
                     }
                 }
             }
@@ -1235,10 +1293,40 @@ pub(super) fn board_models(
                 if liquid.is_some() {
                     float(&mut commands, ("made".into(), 0), m.item, c);
                 } else {
-                    if let Some(e) = spawn(&mut commands, m.item, to_world(&st, Vec3::new(c.x, y, c.y)), r, true) {
-                        commands.entity(e).insert(MadeModel);
-                    }
+                    lying.push((None, m.item, c, y, 0.0));
                 }
+            }
+            // Heap them: each one rests on whatever it overlaps that was set down before it.
+            let px_of = |item: ItemId| art.size(item).map_or(0.0, |z| px_for(z, scale));
+            let flip_angle = if l.flip { std::f32::consts::PI } else { 0.0 };
+            // Each one's footprint, and how far its middle sits above its underside.
+            let (prints, lifts): (Vec<Footprint>, Vec<f32>) = lying
+                .iter()
+                .map(|&(_, item, mid, floor, turn)| {
+                    let px = px_of(item);
+                    // The model's bounds in its own space (x along the sprite, y up the sprite, z its thickness);
+                    // lying flat, the sprite's up runs along the bench's x and its x along the bench's z.
+                    let (centre, half) = art
+                        .model(item)
+                        .and_then(|(h, _)| meshes.get(&h))
+                        .and_then(mesh_bounds)
+                        .unwrap_or((Vec3::ZERO, Vec3::splat(0.5)));
+                    let angle = turn + flip_angle;
+                    let f = Footprint { mid, half: Vec2::new(half.y, half.x) * px, angle, floor, thick: half.z * 2.0 * px };
+                    let [u, v] = f.axes();
+                    (Footprint { mid: mid + (u * centre.y + v * centre.x) * px, ..f }, (half.z - centre.z) * px)
+                })
+                .unzip();
+            let bases = heap(&prints);
+            for (((key, item, mid, _, turn), base), lift) in lying.into_iter().zip(bases).zip(lifts) {
+                let rot = Quat::from_rotation_y(turn) * r;
+                // `spawn` lifts a thing half a pixel off the board; rest its underside on `base` instead.
+                let y = base + lift - px_of(item) * 0.5;
+                let Some(e) = spawn(&mut commands, item, to_world(&st, Vec3::new(mid.x, y, mid.y)), rot, true) else { continue };
+                match key {
+                    Some(k) => commands.entity(e).insert(PartOf(k)),
+                    None => commands.entity(e).insert(MadeModel),
+                };
             }
         }
         at.floaters = floating;
@@ -1954,6 +2042,23 @@ pub(super) fn board_for_screenshot(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn piled_things_rest_on_each_other_not_inside() {
+        let at = |x: f32, z: f32, angle: f32| Footprint { mid: Vec2::new(x, z), half: Vec2::new(0.2, 0.03), angle, floor: 1.0, thick: 0.02 };
+        // Two sticks crossing: the second lies on the first.
+        let b = heap(&[at(0.0, 0.0, 0.0), at(0.0, 0.0, 1.2)]);
+        assert_eq!(b, vec![1.0, 1.02]);
+        // A third over both goes on top of the higher.
+        let b = heap(&[at(0.0, 0.0, 0.0), at(0.0, 0.0, 1.2), at(0.05, 0.0, 0.4)]);
+        assert!((b[2] - 1.04).abs() < 1e-6);
+        // Side by side, apart: both on the board.
+        assert_eq!(heap(&[at(0.0, 0.0, 0.0), at(0.0, 0.07, 0.0)]), vec![1.0, 1.0]);
+        // Long ones end to end just touching don't climb on each other.
+        assert_eq!(heap(&[at(0.0, 0.0, 0.0), at(0.4, 0.0, 0.0)]), vec![1.0, 1.0]);
+        // A turned one reaching over a neighbour does.
+        assert!(heap(&[at(0.0, 0.0, 0.0), at(0.1, 0.15, std::f32::consts::FRAC_PI_2)])[1] > 1.0);
+    }
 
     #[test]
     fn the_view_looks_down_at_the_board_from_your_side() {
