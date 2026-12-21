@@ -787,6 +787,10 @@ This is not a Minecraft clone: original names, art, creatures and systems only.
   blocks hold 1-3 ore cubes (`chips::ore_cells`, ore tile; the stone round them uses the stone tile): the pick goes round
   them and one pops out as a drop (`interact::OreChunk`) once `POP_OPEN` (4) of its sides are open; the rest pop when the
   block breaks (`Mined.ore` = drops rolled). Ore takes `interact::ORE_EXTRA_SWINGS` (4) more swings than stone.
+- Soil-layer slopes: world generation keeps the ground's leftover height over each whole block (`Column::rise`, 0/2/4/6
+  eighths, `rise_of`) and, where a neighbouring column stands taller, puts that much of the surface soil on top
+  (`WorldGen::surface_layer`: `<surface>_layer_<n>` if such a block exists, else the surface's `dig_to` layers, so grass
+  gets `dirt_layer_*`). Not under water, on cliffs, snow caps or in cave mouths. Main, outer and Far Reach land.
 - Tool-based mining: bare hands can't break stone, ore, logs or wood (items.ron `hand` speeds 0; giant mushrooms are wood);
   hardness went up 1.5x (base tools take about 12 swings). Soil dug without a tool that lists its material (a shovel) goes
   down a quarter at a time: blocks.ron `dig_to` (dirt/grass/moss -> `dirt_layer_6` -> 4 -> 2 -> gone; sand, mud, gravel,

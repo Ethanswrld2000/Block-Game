@@ -227,6 +227,11 @@ impl Biomes {
         Ok(Self { list, sky, spawn, far })
     }
 
+    /// Every biome, in file order.
+    pub fn iter(&self) -> impl Iterator<Item = &Biome> {
+        self.list.iter()
+    }
+
     pub fn get(&self, i: usize) -> &Biome {
         &self.list[i]
     }
