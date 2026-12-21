@@ -23,14 +23,12 @@ pub enum Action {
     Journal,
     Kick,
     DrawWeapon,
-    Bedroll,
-    Sleep,
     Fly,
     ThirdPerson,
 }
 
 impl Action {
-    pub const ALL: [Action; 18] = [
+    pub const ALL: [Action; 16] = [
         Action::Forward,
         Action::Back,
         Action::Left,
@@ -45,8 +43,6 @@ impl Action {
         Action::Journal,
         Action::Kick,
         Action::DrawWeapon,
-        Action::Bedroll,
-        Action::Sleep,
         Action::Fly,
         Action::ThirdPerson,
     ];
@@ -68,8 +64,6 @@ impl Action {
             Action::Journal => "journal",
             Action::Kick => "kick",
             Action::DrawWeapon => "draw_weapon",
-            Action::Bedroll => "bedroll",
-            Action::Sleep => "sleep",
             Action::Fly => "fly",
             Action::ThirdPerson => "third_person",
         }
@@ -91,8 +85,6 @@ impl Action {
             Action::Journal => "Journal",
             Action::Kick => "Kick",
             Action::DrawWeapon => "Draw weapon",
-            Action::Bedroll => "Bedroll",
-            Action::Sleep => "Sleep",
             Action::Fly => "Fly (dev)",
             Action::ThirdPerson => "Third person",
         }
@@ -114,8 +106,6 @@ impl Action {
             Action::Journal => KeyCode::KeyJ,
             Action::Kick => KeyCode::KeyQ,
             Action::DrawWeapon => KeyCode::KeyR,
-            Action::Bedroll => KeyCode::KeyB,
-            Action::Sleep => KeyCode::KeyZ,
             Action::Fly => KeyCode::KeyF,
             Action::ThirdPerson => KeyCode::KeyP,
         }

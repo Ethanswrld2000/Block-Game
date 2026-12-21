@@ -1,6 +1,6 @@
 // What a new character starts with: the clothes they stand in. Everything
 // else is gathered: twigs and small rocks to begin with, put into the urn by
-// the bedroll (B), then made by hand at the benches it places.
+// the bedroll (hold it and right click the ground), then made by hand at the benches it places.
 //   wear:  items put on (one per slot; a Bag goes on your back)
 //   carry: (item, count) put into pockets and bag
 (

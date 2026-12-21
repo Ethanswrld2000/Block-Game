@@ -26,8 +26,8 @@ Tools in Software Update, or put
 - Tab opens the inventory: click to pick up and put down, R turns what you hold, right click moves
   things to and from a chest or puts clothes on, hover and press 1-9 to put something on the hotbar,
   Q throws it away; click a recipe to craft it
-- B unrolls your bedroll on a clear, flat 2x2 patch (your camp), or packs it up when you're beside it
-- Z sleeps at camp, at night or when worn out
+- Hold your bedroll and right click a clear, flat 2x2 patch to lay it out (your camp); crouch and right click it with an empty hand to pack it up
+- Right click the bedroll to sleep, at night with a campfire close by
 - K opens the skill tree; G, X and V cast Levitation, Light and Warmth once you've learned them
   (while levitating, Space rises and Ctrl/C sinks)
 - Test keys: F7 is a stab, F8 a club blow, F9 gives you one of everything

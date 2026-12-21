@@ -6,7 +6,7 @@
 //   id, title, text: the journal entry
 //   goal:
 //     Have([("stick", 5), ("small_rock", 2)])  in your pockets; "a|b" counts any of them
-//     Camp                                     your bedroll is laid out (B)
+//     Camp                                     your bedroll is laid out
 //     Step("camp_mat")                          an urn step is done
 //     Made("rough_axe")                         made at a bench
 //     Home                                      you stand in a proper home: a closed room with a door
@@ -25,8 +25,8 @@
 // Day one: Bram finds you as you wake (C01), hands you the Ancestral Urn, stays with you and walks you through
 // making camp: a bedroll you weave, the camp mat, an axe, a campfire, raw wood and the block
 // crafter, then the first night by the fire. Once the axe is made, Bram asks for wood from a felled
-// tree and then plant fiber, and offers to stay at camp for good if you build him a map table. Until the camp mat ("bed" step) is done, Z won't
-// sleep (`survival::camp`), and sleeping always needs a campfire close by. Bram shows you the Rotting
+// tree and then plant fiber, and offers to stay at camp for good if you build him a map table. Sleeping (right click
+// the bedroll, `survival::camp`) always needs a campfire close by. Bram shows you the Rotting
 // Gate at the map table (G_maptable); the morning after the first night he sends you there. Bram walks with
 // you until that step (`rules::WALK_UNTIL`) is done, then settles by the ancestral urn.
 //
@@ -59,7 +59,7 @@
         (
             id: "camp",
             title: "Set up camp",
-            text: "Open your pockets (Tab) and weave a bedroll from 6 plant fiber and 2 sticks. Then find a flat, open spot and press B to lay it out.",
+            text: "Open your pockets (Tab) and weave a bedroll from 6 plant fiber and 2 sticks. Then hold it and right click a flat, open spot to lay it out.",
             goal: Camp,
             cutscene: "G_camp",
         ),
@@ -130,7 +130,7 @@
         (
             id: "sleep",
             title: "A night by the fire",
-            text: "When night falls, stand by your bedroll with the campfire close by and press Z to sleep through it.",
+            text: "When night falls, right click your bedroll with the campfire close by to sleep through it.",
             goal: Slept,
             cutscene: "G_sleep",
         ),

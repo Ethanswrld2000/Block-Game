@@ -105,6 +105,11 @@ pub struct Rig {
 }
 
 impl Rig {
+    /// Lie down asleep (or get up), eased like a sleeping NPC (your body in the sleep cinematic).
+    pub fn lie(&mut self, asleep: bool, dt: f32) {
+        self.sleep.step(if asleep { 1.0 } else { 0.0 }, 0.5, dt);
+    }
+
     /// Where its eyes are in the world, from the head joint as last drawn
     /// (so size, species, sitting and nodding all count).
     pub fn eyes(&self, globals: &Query<&GlobalTransform>) -> Option<Vec3> {
