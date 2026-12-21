@@ -18,4 +18,8 @@
     // chance per look, and puddles water has flowed into or rain has filled with
     // this chance per second.
     dry: 0.1,
+    // Bare dirt (and dug dirt layers) next to grass grows its grass top back with
+    // this chance per look, keeping its height: about 20 looks a 20-minute day,
+    // so about a day on average.
+    grass: 0.05,
 )

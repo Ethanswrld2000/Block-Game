@@ -520,9 +520,23 @@ fn push_layer(def: &voxel::BlockDef, cell: [f32; 3], hidden: impl Fn(i32, i32, i
     if def.translucent {
         h -= 0.06;
     }
-    let tex = def.textures[voxel::Face::PosY as usize] as f32;
     let mut one = Buffers::default();
-    push_box(&mut one, cell, [0.0; 3], [1.0, h, 1.0], tex, 0.0);
+    push_box_with(&mut one, cell, [0.0; 3], [1.0, h, 1.0], 0.0, |f| def.textures[f as usize] as f32);
+    // Grass-topped layers: the season tints the top like a grass block's, and
+    // the sides show the top of their tile, so the grass edge sits at the layer's top.
+    if def.foliage {
+        let top = voxel::Face::ALL.iter().position(|f| *f == voxel::Face::PosY).unwrap_or(0);
+        for l in &mut one.layer[top * 4..top * 4 + 4] {
+            l[1] = pack_tint_sway(0.5, 0.0);
+        }
+    }
+    for (i, face) in voxel::Face::ALL.into_iter().enumerate() {
+        if face.axis() != 1 {
+            for uv in &mut one.uv[i * 4..i * 4 + 4] {
+                uv[1] = (uv[1] - (1.0 - h)).max(0.0);
+            }
+        }
+    }
     // push_box writes the faces in `Face::ALL` order, four corners and six indices each.
     for (i, face) in voxel::Face::ALL.into_iter().enumerate() {
         let n = face.normal();
