@@ -5,7 +5,7 @@
 //   at:     where you have to be: Hand (anywhere, the default) or Camp (by your bedroll)
 [
     // Everything else is made at a station (benches.ron). The crafting mat (set it down with
-    // right click) and the bedroll (B lays it out) come first.
+    // right click) and the bedroll (hold it and right click the ground) come first.
     (makes: ("crafting_mat", 1), needs: [("plant_fiber", 6), ("stick", 2)]),
     (makes: ("bedroll", 1), needs: [("plant_fiber", 6), ("stick", 2)]),
 ]
