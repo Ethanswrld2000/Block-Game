@@ -375,19 +375,20 @@ pub fn update_sky(
     // Out on the astral plane (`astral`): a realm of its own. No hour, no
     // overworld weather, sun or moon: a deep violet sky full of stars and a
     // glowing magenta horizon, soft violet light from high above, and a violet
-    // haze, all as the plane's own weather has them (`astral::weather`).
+    // haze (blue above, purple through the middle, a green or blue glow at the
+    // horizon), all as the plane's own weather has them (`astral::weather`).
     let on_plane = eye.single().is_ok_and(|e| crate::astral::in_astral(e.translation));
     let (zenith, horizon, mid, sun, moon) = match eye.single() {
         Ok(e) if crate::astral::in_astral(e.translation) => {
-            let (z, h, fog, light) = match &astral_weather {
-                Some(w) => (w.look.zenith, w.look.horizon, w.look.fog, w.look.light),
-                None => (ASTRAL_ZENITH, ASTRAL_HORIZON, ASTRAL_FOG, 1.0),
+            let (z, mid, h, fog, light) = match &astral_weather {
+                Some(w) => (w.look.zenith, w.look.mid, w.look.horizon, w.look.fog, w.look.light),
+                None => (ASTRAL_ZENITH, ASTRAL_HORIZON.lerp(ASTRAL_ZENITH, 0.6), ASTRAL_HORIZON, ASTRAL_FOG, 1.0),
             };
             // A rift's flash warms the haze a little violet. Only a little: a
             // full overworld flash on this dark sky lit the whole screen up and
             // strobed with each flicker. The bolt itself carries the light.
             let h = h + Vec3::new(0.05, 0.02, 0.08) * flash;
-            let m = h.lerp(z, 0.6);
+            let m = mid;
             if let Ok((mut light_c, mut tf)) = sun_q.single_mut() {
                 light_c.illuminance = 2_800.0 * light;
                 light_c.color = Color::linear_rgb(0.8, 0.68, 1.0);

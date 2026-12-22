@@ -37,6 +37,8 @@ pub enum BurstKind {
     Pop,
     /// A ghost's pale blue wisp, drifting up and fading.
     Wisp,
+    /// A mote of the astral plane: a little star, blue, purple or green.
+    AstralMote,
 }
 
 /// Throw some particles at a point in the world.
@@ -168,6 +170,14 @@ fn burst_particle(kind: BurstKind, seed: &mut u32) -> (Sprite, LinearRgba, Vec3,
         BurstKind::Splash => (Sprite::Dot, LinearRgba::new(0.75, 0.52, 0.22, 0.85), up(seed, 0.8), 0.5, (0.01, 0.008), free(4.5, 0.5)),
         BurstKind::BrewSplash => (Sprite::Dot, LinearRgba::new(0.5, 2.0, 0.7, 0.9), up(seed, 0.8), 0.5, (0.01, 0.008), free(4.5, 0.5)),
         BurstKind::Sparkle => (Sprite::Star, LinearRgba::rgb(1.6, 1.5, 2.4), spread(seed, 0.25) + Vec3::Y * 0.1, 0.8, (0.025, 0.0), free(-0.2, 2.0)),
+        BurstKind::AstralMote => {
+            let c = match (rnd(seed) * 3.0) as u32 {
+                0 => LinearRgba::rgb(0.6, 1.2, 3.0),
+                1 => LinearRgba::rgb(1.8, 0.8, 2.8),
+                _ => LinearRgba::rgb(0.6, 2.6, 1.3),
+            };
+            (Sprite::Star, c, spread(seed, 0.25) + Vec3::Y * 0.1, 0.9, (0.025, 0.0), free(-0.2, 2.0))
+        }
         BurstKind::Wisp => {
             let c = LinearRgba::new(0.35 + rnd(seed) * 0.2, 0.75, 2.2, 0.45);
             (Sprite::Puff, c, Vec3::Y * (0.35 + rnd(seed) * 0.3) + spread(seed, 0.12), 1.2, (0.025, 0.07), free(-0.15, 1.2))

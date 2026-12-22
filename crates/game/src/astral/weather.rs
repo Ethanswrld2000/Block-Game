@@ -33,6 +33,7 @@ pub struct Kind {
     pub weight: f32,
     pub seconds: (f32, f32),
     pub zenith: (f32, f32, f32),
+    pub mid: (f32, f32, f32),
     pub horizon: (f32, f32, f32),
     pub fog: (f32, f32),
     pub light: f32,
@@ -65,6 +66,7 @@ pub fn load(text: &str) -> Result<Kinds, String> {
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct Look {
     pub zenith: Vec3,
+    pub mid: Vec3,
     pub horizon: Vec3,
     pub fog: (f32, f32),
     pub light: f32,
@@ -78,6 +80,7 @@ impl Look {
     pub fn of(k: &Kind) -> Self {
         Self {
             zenith: Vec3::from(k.zenith),
+            mid: Vec3::from(k.mid),
             horizon: Vec3::from(k.horizon),
             fog: k.fog,
             light: k.light,
@@ -92,6 +95,7 @@ impl Look {
         let m = |a: f32, b: f32| a + (b - a) * t;
         Self {
             zenith: self.zenith.lerp(o.zenith, t),
+            mid: self.mid.lerp(o.mid, t),
             horizon: self.horizon.lerp(o.horizon, t),
             fog: (m(self.fog.0, o.fog.0), m(self.fog.1, o.fog.1)),
             light: m(self.light, o.light),
@@ -382,9 +386,13 @@ mod tests {
         assert!(k.iter().any(|k| k.rifts));
         assert!(k.iter().any(|k| k.stars >= 20.0));
         assert!(k.iter().any(|k| k.wind >= 12.0));
+        // Blue overhead, purple through the middle; the horizon glows green or blue.
         for kind in &k {
-            assert!(kind.horizon.2 > kind.horizon.1 && kind.zenith.2 > kind.zenith.1, "{} stays violet", kind.name);
+            let (z, m) = (kind.zenith, kind.mid);
+            assert!(z.2 > z.0 && z.2 > z.1, "{}: blue zenith", kind.name);
+            assert!(m.0 > m.1 && m.2 > m.1, "{}: purple middle", kind.name);
         }
+        assert!(k.iter().any(|k| k.horizon.1 > k.horizon.0 && k.horizon.1 > k.horizon.2), "some horizon glows green");
     }
 
     #[test]

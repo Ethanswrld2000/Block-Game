@@ -2,7 +2,8 @@
 // while you're there these take its place (no clouds, rain, snow, rainbows or the overworld's sun and moon).
 // Each visit starts on a random one; each lasts `seconds` (min, max) of real time, then the next is picked by
 // `weight` (never the same one twice in a row), blending over about 12 s.
-//   zenith, horizon: sky colours (linear rgb), kept violet
+//   zenith, mid, horizon: sky colours (linear rgb): the plane's colours are blue, purple and green, so a deep
+//            blue overhead, purple through the middle, and a green or blue glow at the horizon (also the haze's colour)
 //   fog:     where the haze starts and where nothing shows through (blocks)
 //   light:   scale of the plane's violet light and ambient (1 = normal)
 //   motes:   how thick the drifting motes are (1 = normal)
@@ -18,8 +19,9 @@
             about: "The plane holds its breath",
             weight: 3.0,
             seconds: (100.0, 200.0),
-            zenith: (0.012, 0.004, 0.05),
-            horizon: (0.2, 0.05, 0.3),
+            zenith: (0.004, 0.012, 0.09),
+            mid: (0.17, 0.03, 0.3),
+            horizon: (0.04, 0.15, 0.11),
             fog: (60.0, 340.0),
             light: 1.0,
             motes: 1.0,
@@ -34,8 +36,9 @@
             about: "Stars stream across the sky",
             weight: 2.0,
             seconds: (80.0, 150.0),
-            zenith: (0.008, 0.003, 0.04),
-            horizon: (0.16, 0.05, 0.32),
+            zenith: (0.003, 0.008, 0.08),
+            mid: (0.14, 0.03, 0.28),
+            horizon: (0.04, 0.09, 0.26),
             fog: (90.0, 440.0),
             light: 1.1,
             motes: 1.6,
@@ -50,8 +53,9 @@
             about: "A glowing haze rolls over the islands",
             weight: 2.0,
             seconds: (70.0, 130.0),
-            zenith: (0.03, 0.008, 0.07),
-            horizon: (0.34, 0.09, 0.38),
+            zenith: (0.008, 0.02, 0.09),
+            mid: (0.18, 0.04, 0.3),
+            horizon: (0.06, 0.24, 0.14),
             fog: (20.0, 140.0),
             light: 0.85,
             motes: 7.0,
@@ -66,8 +70,9 @@
             about: "A cold wind blows towards the edge. Mind your footing",
             weight: 1.5,
             seconds: (60.0, 110.0),
-            zenith: (0.01, 0.004, 0.045),
-            horizon: (0.17, 0.05, 0.27),
+            zenith: (0.004, 0.01, 0.07),
+            mid: (0.13, 0.03, 0.26),
+            horizon: (0.04, 0.1, 0.24),
             fog: (50.0, 300.0),
             light: 0.9,
             motes: 2.5,
@@ -82,8 +87,9 @@
             about: "The sky tears open in violet light",
             weight: 1.2,
             seconds: (60.0, 120.0),
-            zenith: (0.005, 0.002, 0.03),
-            horizon: (0.11, 0.03, 0.2),
+            zenith: (0.003, 0.005, 0.05),
+            mid: (0.12, 0.02, 0.22),
+            horizon: (0.04, 0.12, 0.09),
             fog: (40.0, 260.0),
             light: 0.6,
             motes: 1.5,

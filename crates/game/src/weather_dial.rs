@@ -141,19 +141,19 @@ pub fn look(k: &WeatherKind, snowing: bool) -> ([f32; 3], Pattern, Icon) {
 }
 
 /// How one of the astral plane's weathers looks on its dial (`astral::weather`),
-/// worked out from its numbers like `look`: all violet.
+/// worked out from its numbers like `look`: in the plane's blues, purples and greens.
 pub fn astral_look(k: &crate::astral::weather::Kind) -> ([f32; 3], Pattern, Icon) {
     if k.rifts {
-        return ([0.26, 0.12, 0.40], Pattern::Storm, Icon::Bolt);
+        return ([0.24, 0.10, 0.38], Pattern::Storm, Icon::Bolt);
     }
     if k.wind >= 12.0 {
-        return ([0.30, 0.30, 0.55], Pattern::Wind, Icon::Wind);
+        return ([0.22, 0.34, 0.66], Pattern::Wind, Icon::Wind);
     }
     if k.stars >= 10.0 {
-        return ([0.22, 0.14, 0.48], Pattern::Starfall, Icon::ShootingStar);
+        return ([0.14, 0.18, 0.52], Pattern::Starfall, Icon::ShootingStar);
     }
     if k.motes >= 4.0 {
-        return ([0.66, 0.34, 0.66], Pattern::Motes, Icon::Mist);
+        return ([0.26, 0.58, 0.42], Pattern::Motes, Icon::Mist);
     }
     ([0.44, 0.26, 0.68], Pattern::Still, Icon::Sparkle)
 }

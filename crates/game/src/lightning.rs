@@ -26,8 +26,8 @@ const FAR: f32 = 750.0;
 const AHEAD: f32 = 0.65;
 /// Colour of the bolt (linear, bright enough for bloom).
 const CORE: [f32; 3] = [6.0, 6.5, 9.0];
-/// A rift on the astral plane (`astral::weather`'s Rift Storm): violet.
-const RIFT: [f32; 3] = [6.5, 2.4, 10.0];
+/// A rift on the astral plane (`astral::weather`'s Rift Storm): spirit green.
+const RIFT: [f32; 3] = [2.0, 9.0, 5.0];
 
 pub struct LightningPlugin;
 

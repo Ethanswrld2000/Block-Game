@@ -147,7 +147,7 @@ fn ring(p: vec2<f32>, f: f32, band: f32) -> vec3<f32> {
             // Storm: rain, and the ring flashes with the lightning.
             let d = (cell.x + cell.y + floor(t * 8.0)) % 3.0;
             if (abs(d) < 0.5 && hash(vec2<f32>(cell.x - cell.y, 2.0)) > 0.4) { c = vec3<f32>(0.55, 0.55, 0.75); }
-            c = mix(c, select(vec3<f32>(1.0, 0.95, 0.7), vec3<f32>(0.85, 0.55, 1.0), dial.state.z > 0.5), dial.state.y * 0.6);
+            c = mix(c, select(vec3<f32>(1.0, 0.95, 0.7), vec3<f32>(0.5, 1.0, 0.7), dial.state.z > 0.5), dial.state.y * 0.6);
         }
         case 5: {
             // Mist: pale bands drifting round.
@@ -177,7 +177,7 @@ fn ring(p: vec2<f32>, f: f32, band: f32) -> vec3<f32> {
             // Mote tide: glowing dots drifting in a pink haze.
             let drift = cell + vec2<f32>(floor(t * 1.5), floor(t));
             c = c * (0.9 + band * 0.2);
-            if (hash(drift) > 0.84) { c = vec3<f32>(1.0, 0.8, 0.95); }
+            if (hash(drift) > 0.84) { c = vec3<f32>(0.75, 1.0, 0.85); }
         }
         default: {
             // Frost: icy glints.
@@ -249,7 +249,9 @@ fn fragment(in: UiVertexOutput) -> @location(0) vec4<f32> {
     if (dial.state.z > 0.5) {
         let q = turn(p, tod * TAU) * 32.0;
         let n = noise(q * 0.12 + vec2<f32>(t * 0.05, 0.0));
-        var c = mix(vec3<f32>(0.18, 0.08, 0.34), vec3<f32>(0.52, 0.22, 0.62), smoothstep(0.35, 0.75, n));
+        // Deep blue, purple clouds through it, and green wisps.
+        var c = mix(vec3<f32>(0.08, 0.12, 0.36), vec3<f32>(0.46, 0.18, 0.58), smoothstep(0.35, 0.65, n));
+        c = mix(c, vec3<f32>(0.20, 0.62, 0.44), smoothstep(0.72, 0.85, noise(q * 0.2 + vec2<f32>(7.0, -t * 0.08))) * 0.8);
         let s = floor(q);
         if (hash(s) > 0.88) {
             c = mix(c, vec3<f32>(0.98, 0.92, 1.0), 0.5 + 0.5 * sin(t * 2.5 + hash(s + 1.0) * TAU));

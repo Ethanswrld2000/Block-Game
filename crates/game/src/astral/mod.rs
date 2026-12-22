@@ -471,7 +471,7 @@ fn motes(
     let d = wind.dir();
     let upwind = -Vec3::new(d.x, 0.0, d.y) * (wind.speed.min(20.0) * 0.6);
     let at = tf.translation + upwind + Vec3::new(a.cos() * r, rand() * 10.0 - 4.0, a.sin() * r);
-    bursts.write(Burst::new(at, if rand() < 0.65 { BurstKind::Sparkle } else { BurstKind::Wisp }, 1));
+    bursts.write(Burst::new(at, if rand() < 0.65 { BurstKind::AstralMote } else { BurstKind::Wisp }, 1));
     // The circle of lights shimmers.
     let exit = Vec3::from_array(v.area.exit());
     if exit.distance(tf.translation) < 40.0 {
