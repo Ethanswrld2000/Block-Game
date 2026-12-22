@@ -100,6 +100,13 @@ pub struct Rig {
     act_t: f32,
     queued: bool,
     act_w: Spring,
+    /// Seconds added to the idle clock, so bodies don't sway in step.
+    idle_off: f32,
+    /// Little steps while turning on the spot (`motion::turn_steps`), eased.
+    shuffle: Spring,
+    /// Last velocity and the eased lean into speeding up and stopping (NPCs; your body's comes from `avatar`).
+    went: Vec2,
+    weight: [Spring; 2],
     /// Lying asleep, 0..1 (eased): laid on its back, eyes shut (`npc::routine`).
     sleep: Spring,
 }
@@ -413,6 +420,10 @@ pub fn build(c: &mut Commands, meshes: &mut Assets<Mesh>, materials: &mut Assets
         act_t: 0.0,
         queued: false,
         act_w: Spring::new(1.0),
+        idle_off: (seed % 4096) as f32 * 0.61,
+        shuffle: Spring::default(),
+        went: Vec2::ZERO,
+        weight: [Spring::default(); 2],
         sleep: Spring::new(0.0),
     };
     (root, rig)
@@ -679,6 +690,15 @@ fn animate(real: Res<Time<Real>>, game: Res<Time>, book: Res<NpcBook>, cam: Sing
             })
         };
         let blank = book.kinds.get(npc.kind).is_some_and(|k| k.looks.blank);
+        // Weight: lean into setting off, rock back on stopping, tip into turns.
+        let vel = Vec2::new(npc.vel.x, npc.vel.z);
+        let accel = if gdt > 0.0 { (vel - rig.went) / gdt } else { Vec2::ZERO };
+        rig.went = vel;
+        let ahead = Vec2::new(-yaw.sin(), -yaw.cos());
+        let left = Vec2::new(-yaw.cos(), yaw.sin());
+        let lean = (accel.dot(ahead) * LEAN_PER_ACCEL).clamp(-MAX_LEAN, MAX_LEAN);
+        let tip = (accel.dot(left) * LEAN_PER_ACCEL * 0.6).clamp(-MAX_LEAN, MAX_LEAN);
+        let sway = [rig.weight[0].step(lean, 0.25, dt), rig.weight[1].step(tip, 0.25, dt)];
         let drive_with = Drive {
             yaw: npc.yaw,
             turn: 0.28,
@@ -691,13 +711,17 @@ fn animate(real: Res<Time<Real>>, game: Res<Time>, book: Res<NpcBook>, cam: Sing
             mouth: npc.mouth,
             speaking: npc.speaking,
             arms: None,
-            sway: [0.0; 2],
+            sway,
             act: npc.act,
             kick: None,
         };
         drive(&mut tf, &mut rig, &mut parts, dt, &drive_with);
     }
 }
+
+/// Lean per block/s² of speeding up or slowing down, and the most (radians); as `avatar`.
+const LEAN_PER_ACCEL: f32 = 0.007;
+const MAX_LEAN: f32 = 0.14;
 
 /// How far a sleeping body is lifted (body depth plus the bedroll), blocks.
 const LIE_LIFT: f32 = 0.26;
@@ -719,7 +743,12 @@ pub fn drive(tf: &mut Transform, rig: &mut Rig, parts: &mut Parts, dt: f32, d: &
     // Walking: pace eases in and out; the stride advances with the distance
     // covered, one stride per `motion::stride`, so the feet don't slide.
     let pace = rig.pace.step((d.speed / d.walk.max(0.1)).min(2.0), 0.12, dt);
-    rig.phase = (rig.phase + d.speed * d.game_dt / (motion::stride(pace) * rig.stride) * std::f32::consts::TAU) % std::f32::consts::TAU;
+    rig.phase += d.speed * d.game_dt / (motion::stride(pace) * rig.stride) * std::f32::consts::TAU;
+    // Turning on the spot: small steps round instead of sliding feet.
+    let (step_pace, step_rate) = motion::turn_steps(rig.yaw.v);
+    let still = (1.0 - pace).max(0.0) * (1.0 - lie);
+    let shuffle = rig.shuffle.step(step_pace * still, 0.1, dt);
+    rig.phase = (rig.phase + step_rate * still * dt) % std::f32::consts::TAU;
 
     let look = rig.gaze.step(dt, d.focus);
     let act = step_act(rig, d.act, dt);
@@ -730,12 +759,12 @@ pub fn drive(tf: &mut Transform, rig: &mut Rig, parts: &mut Parts, dt: f32, d: &
     // hands quieten while an animation has the arms.
     let busy = if rig.shown.is_some() { rig.act_w.x } else { 0.0 };
     let energy = rig.gesture.step(d.gesture, 0.35, dt) * (1.0 - 0.7 * busy);
-    let stance = motion::idle(t).lerp(Pose::default(), pace.min(1.0)).add(motion::gesture(t, energy)).add(act);
+    let stance = motion::idle(t + rig.idle_off).lerp(Pose::default(), pace.min(1.0)).add(motion::gesture(t, energy)).add(act);
     let mut arr = stance.to_array();
     for (i, s) in rig.joints.iter_mut().enumerate() {
-        arr[i] = s.step(arr[i], 0.07, dt);
+        arr[i] = s.step(arr[i], motion::EASE[i], dt);
     }
-    let mut pose = Pose::from_array(arr).add(motion::walk(rig.phase, pace));
+    let mut pose = Pose::from_array(arr).add(motion::walk(rig.phase, pace.max(shuffle)));
     // Follow-through: the chest's turn lags the hips a touch, and it rocks
     // against them, so the upper body flows rather than moving locked to the legs.
     pose.twist = rig.chest[0].step(pose.twist, 0.06, dt);
@@ -774,7 +803,7 @@ pub fn drive(tf: &mut Transform, rig: &mut Rig, parts: &mut Parts, dt: f32, d: &
     }
     let f = rig.frame;
     if f.quad {
-        small_body(rig, parts, &act, &look, t, pace, energy);
+        small_body(rig, parts, &act, &look, t, pace.max(shuffle), energy);
     } else {
         set!(rig.hips, |t| {
             t.translation.y = f.hip_y + pose.bob;
