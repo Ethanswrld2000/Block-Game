@@ -262,6 +262,13 @@ fn joint(commands: &mut Commands, parent: Entity, at: Vec3) -> Entity {
     commands.spawn((Transform::from_translation(at), Visibility::default(), ChildOf(parent))).id()
 }
 
+impl Rig {
+    /// The two moving eye nodes (iris and pupil hang under each).
+    pub fn eye_nodes(&self) -> [Entity; 2] {
+        self.pupils
+    }
+}
+
 impl Kit<'_> {
     fn part(&mut self, commands: &mut Commands, parent: Entity, size: Vec3, center: Vec3, mat: usize) -> Entity {
         commands

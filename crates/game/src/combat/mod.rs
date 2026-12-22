@@ -178,6 +178,11 @@ impl SpawnFoe {
     }
 }
 
+/// A foe held still and out of the fight until whoever spawned it takes this
+/// off (the astral cultists wait unseen for you to step onto their island).
+#[derive(Component)]
+pub struct Lurking;
+
 /// Seconds between a mender's mending, how far it reaches and how much it gives.
 pub const MEND_EVERY: f32 = 4.0;
 pub const MEND_REACH: f32 = 8.0;
@@ -746,7 +751,7 @@ fn think(
     (cam, anim, mut guard, items): (Single<&Transform, With<FlyCamera>>, Res<HandAnim>, ResMut<Guard>, Res<Items>),
     mut slow: MessageWriter<feel::SlowMo>,
     mut dice: ResMut<FoeDice>,
-    mut foes: Query<(Entity, &Transform, &mut Foe)>,
+    mut foes: Query<(Entity, &Transform, &mut Foe), Without<Lurking>>,
     mut hits: MessageWriter<Damage>,
     mut sound: MessageWriter<PlaySound>,
     mut bursts: MessageWriter<Burst>,

@@ -37,6 +37,62 @@ fn one() -> f32 {
 #[derive(Deserialize, Debug, Clone)]
 pub struct AstralData {
     pub areas: Vec<Place>,
+    #[serde(default)]
+    pub cult: Cult,
+}
+
+/// Cultist groups (`astral.ron` `cult`): unseen but for their glowing eyes, they
+/// wait on some plain islands and seal the island in a sphere once you step on.
+#[derive(Deserialize, Debug, Clone)]
+#[serde(default)]
+pub struct Cult {
+    /// The foe kind (foes.ron).
+    pub foe: String,
+    /// Chance a plain island from `min_ring` out holds a group.
+    pub chance: f32,
+    pub min_ring: i32,
+    /// Fewest and most in a group.
+    pub group: (u32, u32),
+    /// They're set out on their island once you come this near (blocks, flat).
+    pub near: f32,
+    /// The sphere's radius past the island's edge (blocks).
+    pub margin: f32,
+}
+
+impl Default for Cult {
+    fn default() -> Self {
+        Cult { foe: "astral_cultist".into(), chance: 0.12, min_ring: 2, group: (4, 6), near: 70.0, margin: 8.0 }
+    }
+}
+
+impl Cult {
+    /// Does a plain island at this ring with this roll (0..1) hold a group?
+    pub fn holds(&self, ring: i32, roll: f32) -> bool {
+        ring >= self.min_ring && roll < self.chance
+    }
+
+    /// How many in the group, from a second roll (0..1).
+    pub fn size(&self, roll: f32) -> u32 {
+        let (lo, hi) = (self.group.0.min(self.group.1), self.group.0.max(self.group.1));
+        (lo + (roll.clamp(0.0, 0.999) * (hi - lo + 1) as f32) as u32).min(hi)
+    }
+
+    /// Sphere radius round an island of this radius.
+    pub fn sphere(&self, radius: i32) -> f32 {
+        radius as f32 + self.margin
+    }
+}
+
+/// Keep a point (body middle) inside a sphere, `pad` short of its shell: the
+/// point to use instead, if it was outside.
+pub fn keep_inside(p: [f32; 3], centre: [f32; 3], radius: f32, pad: f32) -> Option<[f32; 3]> {
+    let d = [p[0] - centre[0], p[1] - centre[1], p[2] - centre[2]];
+    let len = (d[0] * d[0] + d[1] * d[1] + d[2] * d[2]).sqrt();
+    let r = (radius - pad).max(0.0);
+    (len > r && len > 0.0).then(|| {
+        let k = r / len;
+        [centre[0] + d[0] * k, centre[1] + d[1] * k, centre[2] + d[2] * k]
+    })
 }
 
 impl AstralData {
@@ -109,6 +165,21 @@ pub fn boss_boost(seconds: f32) -> f32 {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn cult_groups_and_their_sphere() {
+        let c = Cult::default();
+        assert!(!c.holds(1, 0.0) && c.holds(2, 0.05) && !c.holds(5, 0.5));
+        for i in 0..100 {
+            let n = c.size(i as f32 / 100.0);
+            assert!((4..=6).contains(&n));
+        }
+        assert_eq!(c.size(0.0), 4);
+        assert_eq!(c.size(1.0), 6);
+        assert_eq!(keep_inside([1.0, 0.0, 0.0], [0.0; 3], 10.0, 1.0), None);
+        let p = keep_inside([20.0, 0.0, 0.0], [0.0; 3], 10.0, 1.0).unwrap();
+        assert!((p[0] - 9.0).abs() < 1e-5 && p[1] == 0.0);
+    }
 
     #[test]
     fn the_longer_you_stay_the_harder_it_gets() {
