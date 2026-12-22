@@ -7,7 +7,8 @@
 //! it. It never splits: every vertebra shares one health pool, shown on a bar
 //! at the top while it's near.
 //!
-//! It turns up in the astral plane now and then, rarely at first and more
+//! It comes up skull first through a big flat portal (`portal`), eyes shut
+//! until its tail is through. It turns up in the astral plane now and then, rarely at first and more
 //! often as the threat level rises, and goes when the visit ends. The dev menu's Creatures tab spawns one ahead.
 
 pub mod rules;
@@ -41,6 +42,10 @@ const BAR_RANGE: f32 = 80.0;
 /// How far off (flat) and above you it turns up.
 const ARRIVE_OUT: f32 = 45.0;
 const ARRIVE_UP: f32 = 18.0;
+/// Its portal is this many skull sizes across (the hole is about 62% of that).
+const PORTAL_SCALE: f32 = 4.5;
+/// Seconds the portal stays open after the tail is through.
+const PORTAL_LINGER: f32 = 0.4;
 
 pub struct SerpentPlugin;
 
@@ -53,7 +58,7 @@ impl Plugin for SerpentPlugin {
             .add_message::<SpawnSerpent>()
             .add_systems(crate::menu::GameStartup, (setup, spawn_bar))
             .add_systems(crate::menu::GameUpdate, aim.after(crate::creatures::aim).after(crate::player::PlayerSet).before(InteractSet))
-            .add_systems(crate::menu::GameUpdate, (astral_arrival, spawn, take_hits, fly, touch, draw, bar).chain().after(InteractSet));
+            .add_systems(crate::menu::GameUpdate, (astral_arrival, spawn, take_hits, fly, touch, draw, eyes, bar).chain().after(InteractSet));
     }
 }
 
@@ -110,6 +115,10 @@ struct Look {
     flash: f32,
     rot: Option<Quat>,
 }
+
+/// A skull's eye (shown once it has risen).
+#[derive(Component)]
+struct Eye;
 
 /// A flame on a vertebra (flickers).
 #[derive(Component)]
@@ -195,14 +204,21 @@ fn despawn(commands: &mut Commands, e: Entity, body: &rules::Serpent<Entity>) {
     commands.entity(e).despawn();
 }
 
-fn spawn(mut commands: Commands, mut msgs: MessageReader<SpawnSerpent>, book: Res<SerpentBook>, kit: Option<Res<Kit>>, mut dice: ResMut<SerpentDice>, mut materials: ResMut<Assets<StandardMaterial>>) {
+/// Each serpent comes up skull first through a big flat portal at `at`, held
+/// open until its tail is through.
+fn spawn(mut commands: Commands, mut msgs: MessageReader<SpawnSerpent>, book: Res<SerpentBook>, kit: Option<Res<Kit>>, mut open: MessageWriter<crate::portal::OpenPortal>, mut materials: ResMut<Assets<StandardMaterial>>) {
     let Some(kit) = kit else { return };
     let k = &book.kind;
     for m in msgs.read() {
-        let a = dice.0.unit() * std::f32::consts::TAU;
-        let back = Vec3::new(a.cos(), 0.0, a.sin());
+        let wait = crate::portal::rules::OPEN;
+        open.write(crate::portal::OpenPortal {
+            centre: m.at,
+            lie: crate::portal::Lie::Flat,
+            size: Vec2::splat(k.size * PORTAL_SCALE),
+            hold: rules::rise_seconds(k) + PORTAL_LINGER,
+        });
         let serpent = commands.spawn_empty().id();
-        let mut body = rules::Serpent::new(k, m.at, back, |_| Entity::PLACEHOLDER);
+        let mut body = rules::Serpent::rising(k, m.at, wait, |_| Entity::PLACEHOLDER);
         for (i, s) in body.segs.iter_mut().enumerate() {
             s.part = spawn_vertebra(&mut commands, &kit, &mut materials, k, serpent, s, i == 0);
         }
@@ -232,8 +248,14 @@ fn spawn_vertebra(commands: &mut Commands, kit: &Kit, materials: &mut Assets<Sta
                 part(c, &kit.bone, Vec3::new(0.0, -0.4, -0.35), Vec3::new(0.6, 0.12, 0.85));
                 for x in [-1.0, 1.0] {
                     part(c, &kit.socket, Vec3::new(x * 0.24, 0.1, -0.41), Vec3::new(0.22, 0.18, 0.04));
-                    // Eyes: spirit flame points in the sockets.
-                    part(c, &kit.flame, Vec3::new(x * 0.24, 0.1, -0.43), Vec3::new(0.1, 0.1, 0.04));
+                    // Eyes: spirit flame points in the sockets, dark until it's out of its portal.
+                    c.spawn((
+                        Eye,
+                        Visibility::Hidden,
+                        Mesh3d(kit.cube.clone()),
+                        MeshMaterial3d(kit.flame.clone()),
+                        Transform::from_translation(Vec3::new(x * 0.24, 0.1, -0.43) * z).with_scale(Vec3::new(0.1, 0.1, 0.04) * z),
+                    ));
                     // Fangs down from the snout.
                     part(c, &kit.bone, Vec3::new(x * 0.18, -0.3, -0.75), Vec3::new(0.08, 0.2, 0.08));
                     // Horns swept back.
@@ -463,6 +485,19 @@ fn draw(
     }
 }
 
+/// Eyes open once a serpent is out of its portal.
+fn eyes(serpents: Query<&SerpentBody>, kids: Query<&Children>, mut eyes: Query<&mut Visibility, With<Eye>>) {
+    for s in &serpents {
+        let Some(head) = s.body.segs.first() else { continue };
+        let want = if s.body.awake() { Visibility::Inherited } else { Visibility::Hidden };
+        for c in kids.get(head.part).into_iter().flatten() {
+            if let Ok(mut v) = eyes.get_mut(*c) {
+                v.set_if_neq(want);
+            }
+        }
+    }
+}
+
 /// The serpent's health bar.
 #[derive(Component)]
 struct Bar;
@@ -495,7 +530,7 @@ fn spawn_bar(mut commands: Commands, book: Res<SerpentBook>) {
 fn bar(player: Res<Player>, serpents: Query<&SerpentBody>, mut ui: Query<&mut Visibility, With<Bar>>, mut fill: Query<&mut Node, With<BarFill>>) {
     let near = serpents
         .iter()
-        .filter(|s| s.body.alive() && s.body.mode != Mode::Wander && s.body.head().distance(player.pos) < BAR_RANGE)
+        .filter(|s| s.body.alive() && !matches!(s.body.mode, Mode::Wander | Mode::Rise) && s.body.head().distance(player.pos) < BAR_RANGE)
         .min_by(|a, b| a.body.head().distance(player.pos).total_cmp(&b.body.head().distance(player.pos)));
     for mut v in &mut ui {
         v.set_if_neq(if near.is_some() { Visibility::Inherited } else { Visibility::Hidden });

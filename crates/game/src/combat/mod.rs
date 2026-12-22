@@ -70,7 +70,7 @@ impl Plugin for CombatPlugin {
             )
             .add_systems(
                 crate::menu::GameUpdate,
-                (spawn_key, spawn, take_swings, guns::fire, take_strikes, kick::kick, shield::bash, think, boss::attacks, mend, ail, shoot, fly_bolts, walk, animate, hold_shields, telegraph, haunt, fall, corpses)
+                (spawn_key, spawn, take_swings, guns::fire, take_strikes, kick::kick, shield::bash, think, boss::attacks, mend, ail, shoot, fly_bolts, walk, animate, hold_shields, telegraph, haunt, fall)
                     .chain()
                     .in_set(FallSet)
                     .after(InteractSet)
@@ -170,11 +170,13 @@ pub struct SpawnFoe {
     pub health: Option<f32>,
     /// An elite: stronger, bigger, glowing gold, with one `Elite` trait.
     pub elite: bool,
+    /// Comes in through a blue flame portal (`portal`); not for foes back from a save.
+    pub portal: bool,
 }
 
 impl SpawnFoe {
     pub fn new(kind: usize, at: Vec3) -> Self {
-        Self { kind, at, boost: 1.0, tag: 0, home: None, health: None, elite: false }
+        Self { kind, at, boost: 1.0, tag: 0, home: None, health: None, elite: false, portal: true }
     }
 }
 
@@ -184,9 +186,6 @@ pub const MEND_REACH: f32 = 8.0;
 pub const MEND: f32 = 10.0;
 /// A heavy (unblockable) cut of anything but a brute lands this much harder.
 const HEAVY_HIT: f32 = 1.3;
-/// Seconds a fallen foe takes to go over, and to sink away after.
-const FALL_OVER: f32 = 0.55;
-const CORPSE_FOR: f32 = 2.6;
 
 /// A foe fell (just before it is despawned).
 #[derive(Message, Debug, Clone, Copy)]
@@ -268,14 +267,6 @@ impl Foe {
     pub fn damage(&self, k: &FoeKind) -> f32 {
         k.damage * self.boost * self.elite.map_or(1.0, |e| e.damage())
     }
-}
-
-/// A foe that fell: it goes over backwards, lies a moment and sinks away.
-#[derive(Component)]
-pub struct Corpse {
-    t: f32,
-    yaw: f32,
-    at: Vec3,
 }
 
 /// A spirit's look: its own materials (made see-through and blue once its
@@ -418,11 +409,21 @@ fn spawn(
     mut dice: ResMut<FoeDice>,
     mut meshes: ResMut<Assets<Mesh>>,
     mut materials: ResMut<Assets<StandardMaterial>>,
+    (world, blocks, mut portals): (Res<World>, Res<Blocks>, MessageWriter<crate::portal::OpenPortal>),
 ) {
     for m in msgs.read() {
         let Some(k) = book.kinds.get(m.kind) else { continue };
         let yaw = yaw_of(player.pos - m.at);
-        let (root, rig) = body::build(&mut commands, &mut meshes, &mut materials, &k.looks, m.at, yaw);
+        // Fresh foes rise out of a portal, eyes shut till they're out.
+        let scale = k.looks.scale * if m.elite { data::ELITE_SCALE } else { 1.0 };
+        let arrival = m.portal.then(|| crate::portal::arrive(&world, &blocks, m.at, HEIGHT * scale, 0.7 * scale, yaw, &mut portals));
+        let at = arrival.as_ref().map_or(m.at, |a| a.0);
+        let m = &SpawnFoe { at, ..*m };
+        let (root, mut rig) = body::build(&mut commands, &mut meshes, &mut materials, &k.looks, m.at, yaw);
+        if let Some((_, em)) = arrival {
+            rig.shut = true;
+            commands.entity(root).insert(em);
+        }
         if let Some(weapon) = items.id(&k.weapon) {
             commands.spawn((Held::holding(weapon), Transform::from_scale(Vec3::splat(HELD_SCALE)), Visibility::default(), ChildOf(rig.hands[1])));
         }
@@ -746,7 +747,7 @@ fn think(
     (cam, anim, mut guard, items): (Single<&Transform, With<FlyCamera>>, Res<HandAnim>, ResMut<Guard>, Res<Items>),
     mut slow: MessageWriter<feel::SlowMo>,
     mut dice: ResMut<FoeDice>,
-    mut foes: Query<(Entity, &Transform, &mut Foe)>,
+    mut foes: Query<(Entity, &Transform, &mut Foe), Without<crate::portal::Emerging>>,
     mut hits: MessageWriter<Damage>,
     mut sound: MessageWriter<PlaySound>,
     mut bursts: MessageWriter<Burst>,
@@ -936,7 +937,7 @@ fn follow(foe: &mut Foe, world: &World, blocks: &Blocks, pos: Vec3, goal: Vec3, 
 }
 
 /// Walking: eases to the wanted velocity, gravity, hops up one-block steps.
-fn walk(time: Res<Time>, world: Res<World>, blocks: Res<Blocks>, mut q: Query<(&mut Transform, &mut Foe)>) {
+fn walk(time: Res<Time>, world: Res<World>, blocks: Res<Blocks>, mut q: Query<(&mut Transform, &mut Foe), Without<crate::portal::Emerging>>) {
     let dt = time.delta_secs().min(0.05);
     if dt <= 0.0 {
         return;
@@ -1134,6 +1135,7 @@ fn fall(
     (mut gain, prog): (MessageWriter<crate::progress::GainXp>, Res<crate::progress::xp::Progression>),
     mut bursts: MessageWriter<Burst>,
     mut slain: MessageWriter<FoeSlain>,
+    player: Res<Player>,
 ) {
     for (e, tf, foe) in &q {
         if foe.health > 0.0 {
@@ -1160,36 +1162,21 @@ fn fall(
         bursts.write(Burst::new(at, if k.ghost { BurstKind::Wisp } else { BurstKind::Smoke }, if k.ghost { 40 } else { 8 }));
         toast.write(crate::notice::Notice::info(format!("{} slain", k.title)));
         gain.write(crate::progress::GainXp { xp: foe.max_health * prog.xp.kill, why: String::new() });
-        // Ghosts burst away; bodies go over and lie a moment.
+        // Ghosts burst away; bodies go limp and fall (a ragdoll), then a
+        // portal takes them (`portal`).
         if k.ghost {
             commands.entity(e).despawn();
         } else {
             if let Some(f) = foe.flash {
                 commands.entity(f).despawn();
             }
-            commands.entity(e).remove::<Foe>().insert(Corpse { t: 0.0, yaw: foe.yaw, at: tf.translation });
-        }
-    }
-}
-
-/// Fallen foes: over backwards (a crumple at the knees as it goes), a moment
-/// lying there, then sunk into the ground and gone.
-fn corpses(mut commands: Commands, time: Res<Time>, mut q: Query<(Entity, &mut Transform, &mut Corpse)>, mut bursts: MessageWriter<Burst>) {
-    let dt = time.delta_secs();
-    for (e, mut tf, mut c) in &mut q {
-        let before = c.t;
-        c.t += dt;
-        let k = (c.t / FALL_OVER).min(1.0);
-        let over = k * k * std::f32::consts::FRAC_PI_2 * 0.96;
-        let sink = ((c.t - CORPSE_FOR * 0.6) / (CORPSE_FOR * 0.4)).clamp(0.0, 1.0) * 0.6;
-        tf.rotation = Quat::from_rotation_y(c.yaw) * Quat::from_rotation_x(over);
-        tf.translation = c.at - Vec3::Y * sink;
-        // A puff as it hits the ground.
-        if before < FALL_OVER && c.t >= FALL_OVER {
-            bursts.write(Burst::new(c.at + Vec3::Y * 0.2, BurstKind::Smoke, 8));
-        }
-        if c.t >= CORPSE_FOR {
-            commands.entity(e).despawn();
+            let push = flat(foe.vel);
+            let away = flat(tf.translation - player.pos);
+            let dir = if push.length() > 0.5 { push } else { away };
+            let size = tf.scale.y;
+            let seed = e.to_bits() ^ tf.translation.x.to_bits() as u64;
+            let fall = crate::portal::ragdoll::Fall::new(tf.translation, foe.vel, dir, foe.yaw, HEIGHT * size, 0.14 * size, seed);
+            commands.entity(e).remove::<(Foe, crate::portal::Emerging)>().insert(crate::portal::Ragdoll::new(fall, tf.scale, Vec::new()));
         }
     }
 }

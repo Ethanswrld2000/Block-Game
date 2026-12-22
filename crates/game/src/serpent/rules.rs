@@ -64,6 +64,8 @@ pub fn load(text: &str) -> Result<SerpentKind, String> {
 /// What the serpent is up to.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Mode {
+    /// Coming up out of its portal, skull first, straight up; eyes shut.
+    Rise,
     /// Drifting round where it started, nobody about.
     Wander,
     /// Circling above you, flames flying.
@@ -124,6 +126,14 @@ pub struct Serpent<T> {
     /// Slither wave phase, radians.
     pub phase: f32,
     pub age: f32,
+    /// While rising: seconds to wait for the portal to open, then seconds to rise.
+    pub wait: f32,
+    pub rise_for: f32,
+}
+
+/// Head to tail, blocks.
+pub fn length(kind: &SerpentKind) -> f32 {
+    (1..kind.segments).map(|i| size_at(kind, i - 1).max(size_at(kind, i)) * kind.spacing).sum()
 }
 
 /// The astral threat level after this many seconds on the plane: one more every
@@ -143,6 +153,11 @@ pub fn size_at(kind: &SerpentKind, i: usize) -> f32 {
     let n = kind.segments.max(2) - 1;
     let t = i as f32 / n as f32;
     kind.size * (1.0 - t * (1.0 - kind.taper))
+}
+
+/// Seconds from the skull coming up to the tail clearing the portal.
+pub fn rise_seconds(kind: &SerpentKind) -> f32 {
+    (length(kind) + kind.size * 2.0) / kind.speed.max(0.1)
 }
 
 /// Does vertebra `i` carry a flame?
@@ -167,7 +182,23 @@ impl<T> Serpent<T> {
             let cooldown = if flame { kind.flame_cooldown * (0.5 + 0.5 * (i as f32 * 0.37).fract()) } else { 0.0 };
             segs.push(Seg { pos: at, size, flame, cooldown, part: part(i) });
         }
-        Self { segs, health: kind.health, max: kind.health, core: head, dir: -back, mode: Mode::Wander, home: head, goal: head, spin: 1.0, timer: 0.0, swoop_cd: kind.swoop_every, hit_cd: 0.0, phase: 0.0, age: 0.0 }
+        Self { segs, health: kind.health, max: kind.health, core: head, dir: -back, mode: Mode::Wander, home: head, goal: head, spin: 1.0, timer: 0.0, swoop_cd: kind.swoop_every, hit_cd: 0.0, phase: 0.0, age: 0.0, wait: 0.0, rise_for: 0.0 }
+    }
+
+    /// A serpent coming up through a flat portal at `mouth`: the skull just under it,
+    /// the body hanging straight down. It waits `wait` seconds (the portal opening),
+    /// then rises until its tail is out.
+    pub fn rising(kind: &SerpentKind, mouth: Vec3, wait: f32, part: impl FnMut(usize) -> T) -> Self {
+        let mut s = Self::new(kind, mouth - Vec3::Y * kind.size, Vec3::NEG_Y, part);
+        s.mode = Mode::Rise;
+        s.wait = wait;
+        s.rise_for = rise_seconds(kind);
+        s
+    }
+
+    /// Its eyes are open (shut while it rises).
+    pub fn awake(&self) -> bool {
+        self.mode != Mode::Rise
     }
 
     pub fn head(&self) -> Vec3 {
@@ -187,7 +218,7 @@ impl<T> Serpent<T> {
     pub fn hit(&mut self, damage: f32) -> bool {
         let was = self.alive();
         self.health -= damage;
-        if self.mode == Mode::Wander {
+        if matches!(self.mode, Mode::Wander) {
             self.set(Mode::Circle);
         }
         was && !self.alive()
@@ -220,6 +251,21 @@ impl<T> Serpent<T> {
         self.age += dt;
         self.timer += dt;
         self.hit_cd = (self.hit_cd - dt).max(0.0);
+        if self.mode == Mode::Rise {
+            if self.timer >= self.wait {
+                self.dir = Vec3::Y;
+                self.core += Vec3::Y * kind.speed * dt;
+                if let Some(h) = self.segs.first_mut() {
+                    h.pos = self.core;
+                }
+                self.follow(kind);
+            }
+            if self.timer >= self.wait + self.rise_for {
+                self.home = self.core;
+                self.set(Mode::Wander);
+            }
+            return false;
+        }
         let mut swooped = false;
         let near = target.filter(|t| self.core.distance(*t) <= kind.sense * if self.mode == Mode::Wander { 1.0 } else { 2.0 });
         match (self.mode, near) {
@@ -367,6 +413,32 @@ mod tests {
         assert!(chances.windows(2).all(|w| w[1] > w[0]));
         assert!(chances[0] < 0.1, "rare at first: {}", chances[0]);
         assert!(chances[9] > chances[0] * 5.0);
+    }
+
+    #[test]
+    fn rises_out_of_its_portal_skull_first() {
+        let k = kind();
+        let mouth = Vec3::new(0.0, 30.0, 0.0);
+        let mut s = Serpent::rising(&k, mouth, 0.5, |i| i);
+        let mut d = dice();
+        assert!(!s.awake());
+        assert!(s.segs.iter().all(|g| g.pos.y < mouth.y && g.pos.x == 0.0));
+        let start = s.head();
+        // Still while the portal opens.
+        for _ in 0..20 {
+            s.step(&k, 1.0 / 60.0, Some(Vec3::ZERO), air, &mut d);
+        }
+        assert_eq!(s.head(), start);
+        let mut flames = 0;
+        while s.mode == Mode::Rise {
+            s.step(&k, 1.0 / 60.0, Some(Vec3::ZERO), air, &mut d);
+            flames += s.fire(&k, 1.0 / 60.0, Some(Vec3::ZERO), |_, _| true, &mut d).len();
+            assert!(s.timer < 20.0);
+        }
+        assert_eq!(flames, 0, "no flames while rising");
+        assert!(s.awake());
+        // The whole body came up through the hole, straight.
+        assert!(s.segs.iter().all(|g| g.pos.y > mouth.y && g.pos.x.abs() < 1e-3 && g.pos.z.abs() < 1e-3));
     }
 
     #[test]

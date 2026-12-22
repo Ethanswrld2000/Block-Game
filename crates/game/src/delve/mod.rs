@@ -412,6 +412,7 @@ pub(crate) fn spawn_wave(below: &mut Below, book: &FoeBook, generator: &Generato
             home: None,
             health: None,
             elite: s.elite,
+            portal: true,
         });
     }
 }

@@ -53,7 +53,7 @@ impl Plugin for CreaturesPlugin {
             .add_systems(crate::menu::GameUpdate, aim.before(InteractSet).after(crate::player::PlayerSet))
             .add_systems(
                 crate::menu::GameUpdate,
-                (take_strikes, spawn_asked, spawn_around, spawn_wights, think, spirits, walk, animate, tint, despawn_far)
+                (take_strikes, spawn_asked, spawn_around, spawn_wights, think, spirits, walk, animate, tint, shut_eyes, despawn_far)
                     .chain()
                     .in_set(CreatureSet)
                     .after(InteractSet),
@@ -327,7 +327,13 @@ pub struct SpawnCreature {
     pub yaw: f32,
 }
 
-fn spawn_asked(mut commands: Commands, mut asked: MessageReader<SpawnCreature>, (kinds, assets): (Option<Res<Kinds>>, Option<Res<CreatureAssets>>), mut dice: ResMut<Dice>) {
+fn spawn_asked(
+    mut commands: Commands,
+    mut asked: MessageReader<SpawnCreature>,
+    (kinds, assets): (Option<Res<Kinds>>, Option<Res<CreatureAssets>>),
+    mut dice: ResMut<Dice>,
+    (world, blocks, mut portals): (Res<World>, Res<Blocks>, MessageWriter<crate::portal::OpenPortal>),
+) {
     let (Some(kinds), Some(assets)) = (kinds, assets) else { return };
     for m in asked.read() {
         if m.kind >= kinds.list.len() {
@@ -336,13 +342,25 @@ fn spawn_asked(mut commands: Commands, mut asked: MessageReader<SpawnCreature>, 
         let k = kinds.get(m.kind);
         let lift = if k.temper == Temper::Spirit { 0.6 } else { 0.0 };
         let Some(spec) = &k.critter else {
-            spawn_creature(&mut commands, &kinds, &assets, m.kind, m.at + Vec3::Y * lift, m.yaw);
+            let e = spawn_creature(&mut commands, &kinds, &assets, m.kind, m.at + Vec3::Y * lift, m.yaw);
+            come_in(&mut commands, k, e, &world, &blocks, m.at, m.yaw, &mut portals);
             continue;
         };
         let (pos, critter) = critters::critter_at(spec, m.at, &mut dice.0);
         let e = spawn_creature(&mut commands, &kinds, &assets, m.kind, pos, m.yaw);
         commands.entity(e).insert(critter);
     }
+}
+
+/// A fresh creature (not a critter or spirit) comes in through a blue flame
+/// portal (`portal::arrive`) and rises out of it.
+#[allow(clippy::too_many_arguments)]
+fn come_in(commands: &mut Commands, k: &data::Kind, e: Entity, world: &World, blocks: &Blocks, at: Vec3, yaw: f32, portals: &mut MessageWriter<crate::portal::OpenPortal>) {
+    if matches!(k.temper, Temper::Critter | Temper::Spirit) {
+        return;
+    }
+    let (_, em) = crate::portal::arrive(world, blocks, at, k.height, k.half * 2.0, yaw, portals);
+    commands.entity(e).insert(em);
 }
 
 /// Spawn a creature standing at `pos` (feet), facing `yaw`.
@@ -429,6 +447,7 @@ fn take_strikes(
     mut dice: ResMut<Dice>,
     (mut gain, prog, mut slain): (MessageWriter<crate::progress::GainXp>, Res<crate::progress::xp::Progression>, MessageWriter<crate::journey::CreatureSlain>),
     mut impact: MessageWriter<crate::combat::feel::Impact>,
+    (children, parts): (Query<&Children>, Query<&Part>),
 ) {
     let Some(kinds) = kinds else { return };
     for s in strikes.read() {
@@ -458,7 +477,31 @@ fn take_strikes(
             toast.write(crate::notice::Notice::info(format!("{} slain", k.title)));
             slain.write(crate::journey::CreatureSlain(k.name.clone()));
             gain.write(crate::progress::GainXp { xp: k.health * prog.xp.kill, why: String::new() });
-            commands.entity(s.entity).despawn();
+            if matches!(k.temper, Temper::Critter | Temper::Spirit) {
+                commands.entity(s.entity).despawn();
+                continue;
+            }
+            // A ragdoll: it rolls over onto its side, legs flopping, then a
+            // portal takes it (`portal`). Hurt red comes off.
+            let mut boxes = Vec::new();
+            let v = |b: &skin::CreatureBox| Vec3::new(b.offset.0, b.offset.1, b.offset.2);
+            for part in children.get(s.entity).into_iter().flatten() {
+                let Ok(p) = parts.get(*part) else { continue };
+                commands.entity(*part).insert(MeshMaterial3d(p.normal.clone()));
+                let b = &k.model[p.index];
+                if !b.name.starts_with("leg") {
+                    continue;
+                }
+                let main = k.model.iter().find(|m| m.name == leg_of(&b.name)).unwrap_or(b);
+                let n = boxes.len();
+                let limb = [0, 4, 1, 5][(main.name.len() + n) % 4];
+                let sign = if main.offset.2 < 0.0 { 1.0 } else { -1.0 };
+                boxes.push(crate::portal::LooseBox { part: *part, offset: v(b), rot: tilt_of(b), pivot: v(main) + Vec3::Y * (main.size.1 * 0.5), limb, sign });
+            }
+            let side = Quat::from_rotation_y(c.yaw) * Vec3::X * if s.dir.dot(Quat::from_rotation_y(c.yaw) * Vec3::X) < 0.0 { -1.0 } else { 1.0 };
+            let seed = s.entity.to_bits() ^ tf.translation.z.to_bits() as u64;
+            let fall = crate::portal::ragdoll::Fall::new(tf.translation, c.vel, side, c.yaw, k.height, k.half, seed);
+            commands.entity(s.entity).remove::<(Creature, crate::portal::Emerging)>().insert(crate::portal::Ragdoll::new(fall, tf.scale, boxes));
         }
     }
 }
@@ -501,6 +544,7 @@ fn spawn_around(
     q: Query<&Creature>,
     mut dice: ResMut<Dice>,
     mut timer: Local<f32>,
+    mut portals: MessageWriter<crate::portal::OpenPortal>,
 ) {
     let (Some(kinds), Some(assets), Some(generator)) = (kinds, assets, generator) else { return };
     *timer -= time.delta_secs();
@@ -555,7 +599,9 @@ fn spawn_around(
             let (gx, gz) = ((at.x + dx).floor() as i32, (at.z + dz).floor() as i32);
             let Some(gy) = ground_near(&world, &blocks, gx, gz, y + 3, y - 3, true) else { continue };
             let pos = Vec3::new(gx as f32 + 0.5, gy as f32 + if k.temper == Temper::Spirit { 0.6 } else { 0.0 }, gz as f32 + 0.5);
-            spawn_creature(&mut commands, &kinds, &assets, kind, pos, rng.range(0.0, std::f32::consts::TAU));
+            let yaw = rng.range(0.0, std::f32::consts::TAU);
+            let e = spawn_creature(&mut commands, &kinds, &assets, kind, pos, yaw);
+            come_in(&mut commands, k, e, &world, &blocks, pos, yaw, &mut portals);
         }
         match k.temper {
             Temper::Skittish | Temper::Neutral => counts[0] += n as usize,
@@ -579,6 +625,7 @@ fn spawn_wights(
     player: Res<Player>,
     mut barrows: ResMut<Barrows>,
     mut dice: ResMut<Dice>,
+    mut portals: MessageWriter<crate::portal::OpenPortal>,
 ) {
     let (Some(kinds), Some(assets), Some(generator)) = (kinds, assets, generator) else { return };
     let Some(wight) = kinds.id("barrow_wight") else { return };
@@ -593,8 +640,10 @@ fn spawn_wights(
         for _ in 0..hi.max(lo) {
             let (x, z) = (b.hall[0] + dice.0.range(-4.0, 4.0) as i32, b.hall[2] + dice.0.range(-4.0, 4.0) as i32);
             if let Some(y) = ground_near(&world, &blocks, x, z, b.hall[1] + 3, b.hall[1] - 3, true) {
-                let e = spawn_creature(&mut commands, &kinds, &assets, wight, Vec3::new(x as f32 + 0.5, y as f32, z as f32 + 0.5), dice.0.range(0.0, std::f32::consts::TAU));
-                let mut c = Creature::new(wight, kinds.get(wight).health, 0.0);
+                let (at, yaw) = (Vec3::new(x as f32 + 0.5, y as f32, z as f32 + 0.5), dice.0.range(0.0, std::f32::consts::TAU));
+                let e = spawn_creature(&mut commands, &kinds, &assets, wight, at, yaw);
+                come_in(&mut commands, kinds.get(wight), e, &world, &blocks, at, yaw, &mut portals);
+                let mut c = Creature::new(wight, kinds.get(wight).health, yaw);
                 c.fade = 1.0;
                 c.leash = Some((hall, 10.0));
                 commands.entity(e).insert(c);
@@ -622,7 +671,7 @@ fn think(
     mode: Res<MoveMode>,
     s: Res<Survival>,
     mut hits: MessageWriter<Damage>,
-    mut q: Query<(&Transform, &mut Creature)>,
+    mut q: Query<(&Transform, &mut Creature), Without<crate::portal::Emerging>>,
     mut dice: ResMut<Dice>,
     (world, blocks): (Res<World>, Res<Blocks>),
 ) {
@@ -1014,7 +1063,7 @@ pub(crate) fn blocked(world: &World, blocks: &Blocks, pos: Vec3, half: f32, heig
 
 /// Walking physics for everything but spirits and flying critters: gravity, hops up steps,
 /// floating in water.
-fn walk(time: Res<Time>, kinds: Option<Res<Kinds>>, world: Res<World>, blocks: Res<Blocks>, mut q: Query<(&mut Transform, &mut Creature, &Visibility)>) {
+fn walk(time: Res<Time>, kinds: Option<Res<Kinds>>, world: Res<World>, blocks: Res<Blocks>, mut q: Query<(&mut Transform, &mut Creature, &Visibility), Without<crate::portal::Emerging>>) {
     let Some(kinds) = kinds else { return };
     let dt = time.delta_secs().min(0.05);
     let water = blocks.registry.id("water");
@@ -1158,6 +1207,38 @@ fn lineup(
     }
     info!("lineup of {} creature skins ({} kinds)", assets.looks.iter().map(Vec::len).sum::<usize>(), kinds.list.len());
     *done = true;
+}
+
+/// Hostile creatures keep their eyes shut while they rise out of their portal.
+fn shut_eyes(
+    kinds: Option<Res<Kinds>>,
+    rising: Query<(&Creature, &Children), Added<crate::portal::Emerging>>,
+    mut risen: RemovedComponents<crate::portal::Emerging>,
+    creatures: Query<(&Creature, &Children)>,
+    mut parts: Query<(&Part, &mut Visibility)>,
+) {
+    let Some(kinds) = kinds else { return };
+    let mut set = |c: &Creature, kids: &Children, show: Visibility| {
+        let k = kinds.get(c.kind);
+        if k.temper != Temper::Hostile {
+            return;
+        }
+        for kid in kids {
+            if let Ok((p, mut vis)) = parts.get_mut(*kid)
+                && k.model[p.index].name.starts_with("eye")
+            {
+                *vis = show;
+            }
+        }
+    };
+    for (c, kids) in &rising {
+        set(c, kids, Visibility::Hidden);
+    }
+    for e in risen.read() {
+        if let Ok((c, kids)) = creatures.get(e) {
+            set(c, kids, Visibility::Inherited);
+        }
+    }
 }
 
 fn despawn_far(mut commands: Commands, player: Res<Player>, q: Query<(Entity, &Transform), Wild>) {

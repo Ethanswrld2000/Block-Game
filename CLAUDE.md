@@ -891,7 +891,8 @@ This is not a Minecraft clone: original names, art, creatures and systems only.
   `slither`/`slither_rate`, and the chain traces it). Once it sees you it circles `radius` (15) out, `low..high` (5-8) above
   you; every `flame_every`th vertebra carries a blue spirit flame and shoots it at you (`combat::Shoot` bolts, Chill, a raised
   guard blocks them) while circling; every `swoop_every` s it dives to bite and climbs back (the melee window). It never
-  splits: one health pool (`Serpent::hit`), a blue bar under the boss bar. In the astral plane it's rolled for every `spawn_roll` s while none
+  splits: one health pool (`Serpent::hit`), a blue bar under the boss bar. It arrives skull first up through a big flat
+  `portal::OpenPortal` (`PORTAL_SCALE` skull sizes, held for `rules::rise_seconds`; `Mode::Rise`, eyes shut until it's out). In the astral plane it's rolled for every `spawn_roll` s while none
   is about (`serpent::rules::spawn_chance`: rare at threat 1, likelier each level) and goes when the visit ends; dev menu Creatures tab "Bone serpent". Not saved.
 - Notices: `game::notice` is the one way to tell the player something on screen (the old `survival::Toast` and the
   big place title cards are gone). Write a `notice::Notice` message: `Notice::info(..)`, `good`, `warn`, `xp(why, xp)`,
@@ -933,6 +934,15 @@ This is not a Minecraft clone: original names, art, creatures and systems only.
   which `ItemArt::image` hands out instead of the sprite (`set_icon`). First person carries one in both hands
   (`hands::Carried`, fists on its sides, `CARRY_*`); a body's fist (third person, inventory picture) holds a small copy;
   dropped, it lies as a small copy (`world_items`).
+- Portals and ragdolls: `game::portal`. Fresh spawns (`SpawnFoe.portal`, true unless loaded from a save or dropped from an
+  encounter airship; wild creatures from `spawn_around`/`spawn_asked`/wights, not critters or spirits) come in through a blue flame
+  portal (`portal::arrive`/`arrive_scaled`, `OpenPortal`, shader `assets/shaders/portal.wesl`): ground within 4 blocks below = an
+  upright ring and they rise out of the ground through it, else a flat ring in the air they rise through (`Emerging`: no thinking,
+  moving or boss attacks; foes' eyes shut via `Rig.shut`, hostile creatures' `eye*` boxes hidden, until `rules::awake`). Deaths:
+  foes (not ghosts) and creatures become a `Ragdoll` (`portal::ragdoll::Fall`, pure: topples about the feet the way it was hit,
+  stops against walls, joints on underdamped springs jolted on landing; `npc::body::go_limp`; creature legs via `LooseBox`); once
+  still an upright portal opens over it and draws it in. Bodies falling into the void are removed. Timings in `portal::rules`.
+  Screenshots: `BLOCKGAME_PORTAL=rise:0.9` / `=fall:0.6`.
 - Next: see `docs/GAMEPLAY_LOOP.md`.
 
 ## Testing without a screen

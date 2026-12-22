@@ -165,7 +165,8 @@ fn run(
                         From::Airship(_) => 2.5,
                     };
                     let p = at + Vec3::new(a.cos(), 0.0, a.sin()) * ring + Vec3::Y * 2.0;
-                    spawn.write(SpawnFoe { tag: TAG, ..SpawnFoe::new(k, p) });
+                    // Dropped from a ship: no portal.
+                    spawn.write(SpawnFoe { tag: TAG, portal: !matches!(def.from, From::Airship(_)), ..SpawnFoe::new(k, p) });
                 }
             }
         }
