@@ -9,6 +9,8 @@
 //! press you at once while the rest circle. It gives up when you get far
 //! enough away, or when you'd drag it too far from home.
 
+use bevy::math::Vec3;
+
 use super::data::{Role, Style};
 use crate::creatures::brain::Rng;
 
@@ -34,6 +36,46 @@ pub const HEAVY_EVERY: u32 = 4;
 pub const HEAVY_SLOW: f32 = 1.45;
 /// Shooters and menders back off when you get closer than this.
 pub const KITE: f32 = 5.0;
+/// Blocks every foe can take before its guard breaks and it is knocked
+/// back, however low its `poise` (a hidden meter: each blocked blow wears it).
+pub const MIN_POISE: f32 = 3.0;
+/// Poise a foe gets back per second once it hasn't blocked for `POISE_REST`.
+pub const POISE_REGEN: f32 = 0.5;
+/// Seconds after a block before its poise starts coming back.
+pub const POISE_REST: f32 = 1.5;
+
+/// Foes in a fight keep about this far apart (flat blocks).
+pub const SPREAD: f32 = 2.8;
+
+/// Which way (and how hard, up to about 1 per close neighbour) a foe at
+/// `pos` steps to keep `SPREAD` from the others in the fight. Round you, not
+/// away: `toward` is the flat way to you, and the push is turned to go
+/// sideways round you (`strafe` picks the side when they stand in a line).
+pub fn spread(pos: Vec3, toward: Vec3, others: &[Vec3], strafe: f32) -> Vec3 {
+    let mut push = Vec3::ZERO;
+    for o in others {
+        let d = Vec3::new(pos.x - o.x, 0.0, pos.z - o.z);
+        let l = d.length();
+        if l > 1e-3 && l < SPREAD {
+            push += d / l * (SPREAD - l) / SPREAD;
+        }
+    }
+    let strength = push.length();
+    if strength < 1e-4 || toward == Vec3::ZERO {
+        return push;
+    }
+    let round = push - toward * push.dot(toward);
+    if round.length() < strength * 0.3 {
+        Vec3::new(-toward.z, 0.0, toward.x) * strafe * strength
+    } else {
+        round.normalize() * strength
+    }
+}
+
+/// The most poise a foe of this style has.
+pub fn full_poise(style: &Style) -> f32 {
+    style.poise.max(MIN_POISE)
+}
 
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub enum Tactic {
@@ -73,8 +115,11 @@ pub struct Brain {
     pub timer: f32,
     /// Knows you are there (seen you and not given up).
     pub aware: bool,
-    /// Blocks left before its guard breaks.
+    /// Blocks left before its guard breaks (a hidden meter, `full_poise`
+    /// when rested).
     pub poise: f32,
+    /// Seconds since it last blocked (poise comes back after `POISE_REST`).
+    since_block: f32,
     /// Which way it circles: +1 or -1.
     pub strafe: f32,
     /// How far through a swing (0..1) while attacking.
@@ -145,7 +190,8 @@ impl Brain {
             tactic: Tactic::Idle,
             timer: 0.0,
             aware: false,
-            poise: style.poise,
+            poise: full_poise(style),
+            since_block: POISE_REST,
             strafe: if seed & 1 == 0 { 1.0 } else { -1.0 },
             swing: 0.0,
             fury: 0.0,
@@ -185,6 +231,10 @@ impl Brain {
     pub fn step(&mut self, s: &Senses, t: &Traits, rng: &mut Rng, dt: f32) -> bool {
         self.timer -= dt;
         self.fury = (self.fury - dt * 0.08).max(0.0);
+        self.since_block += dt;
+        if self.since_block >= POISE_REST {
+            self.poise = (self.poise + POISE_REGEN * dt).min(full_poise(&t.style));
+        }
         if !s.threatened {
             self.reacted = false;
         }
@@ -325,14 +375,15 @@ impl Brain {
             self.timer = self.timer.max(0.4);
         }
         if self.tactic == Tactic::Guard && facing && heavy {
-            self.poise = t.style.poise;
+            self.poise = full_poise(&t.style);
             self.set(Tactic::Stagger, 1.3);
             return Took::GuardBroken;
         }
         if self.tactic == Tactic::Guard && facing {
             self.poise -= 1.0;
+            self.since_block = 0.0;
             if self.poise <= 0.0 {
-                self.poise = t.style.poise;
+                self.poise = full_poise(&t.style);
                 self.set(Tactic::Stagger, 1.1);
                 return Took::GuardBroken;
             }
@@ -352,7 +403,7 @@ impl Brain {
     /// Kicked: knocked back reeling, guard broken, whatever it was doing.
     pub fn kicked(&mut self, t: &Traits) {
         self.aware = true;
-        self.poise = t.style.poise;
+        self.poise = full_poise(&t.style);
         self.set(Tactic::Stagger, KICK_STAGGER);
     }
 
@@ -530,11 +581,43 @@ mod tests {
     }
 
     #[test]
+    fn foes_spread_round_you_not_away() {
+        let toward = Vec3::X;
+        // Side by side, 1 apart, both 3 from you: pushed apart sideways.
+        let a = spread(Vec3::new(-3.0, 0.0, 0.5), toward, &[Vec3::new(-3.0, 0.0, -0.5)], 1.0);
+        assert!(a.z > 0.3 && a.x.abs() < 1e-4, "{a}");
+        // One behind the other: the back one steps round to its strafe side.
+        let b = spread(Vec3::new(-4.0, 0.0, 0.0), toward, &[Vec3::new(-3.0, 0.0, 0.0)], -1.0);
+        assert!(b.z < -0.2, "{b}");
+        // Far apart: no push.
+        assert_eq!(spread(Vec3::ZERO, toward, &[Vec3::new(0.0, 0.0, 5.0)], 1.0), Vec3::ZERO);
+    }
+
+    #[test]
+    fn poise_comes_back_after_a_rest() {
+        let t = traits(0.0, 0.5, 1.0);
+        let mut rng = Rng(5);
+        let mut b = Brain::new(&t.style, 1);
+        b.set(Tactic::Guard, 30.0);
+        b.struck(true, false, &t, &mut rng);
+        b.struck(true, false, &t, &mut rng);
+        assert_eq!(b.poise, MIN_POISE - 2.0);
+        // Not straight away...
+        run(&mut b, &near(2.0), &t, &mut rng, POISE_REST * 0.8);
+        assert_eq!(b.poise, MIN_POISE - 2.0);
+        // ...but after a rest it is back to full, and holds three blows again.
+        run(&mut b, &near(2.0), &t, &mut rng, POISE_REST + 2.0 / POISE_REGEN + 0.2);
+        assert_eq!(b.poise, MIN_POISE);
+    }
+
+    #[test]
     fn guarding_blocks_until_its_poise_runs_out() {
         let t = traits(0.0, 0.5, 1.0);
         let mut rng = Rng(5);
         let mut b = Brain::new(&t.style, 1);
         b.set(Tactic::Guard, 5.0);
+        // Poise 2 in the data, but every guard holds at least `MIN_POISE` blows.
+        assert_eq!(b.struck(true, false, &t, &mut rng), Took::Blocked);
         assert_eq!(b.struck(true, false, &t, &mut rng), Took::Blocked);
         assert_eq!(b.struck(true, false, &t, &mut rng), Took::GuardBroken);
         assert_eq!(b.tactic, Tactic::Stagger);
