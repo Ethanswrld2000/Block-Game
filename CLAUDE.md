@@ -452,7 +452,11 @@ This is not a Minecraft clone: original names, art, creatures and systems only.
   budgeted; goes as near as it can when there's no way). Ghosts (`ghost: true`): own materials made blue and see-through,
   shimmering per part, a faint light, `BurstKind::Wisp` particles trailing (and a burst on death). Sound `clash`.
   Dev keys: Ctrl+Shift+J (Cmd on a Mac) spawns a Hollow Warden, Ctrl+Shift+H a Fen Shade, 6 blocks ahead; either gives
-  you an iron sword on the hotbar if you have no sword. Foes don't despawn.
+  you an iron sword on the hotbar if you have no sword. Foes don't despawn. Poise is a hidden meter: a blocked blow barely moves a foe and wears one
+  point; only when it runs out (at least `ai::MIN_POISE` 3 blocks, more if foes.ron `poise` is higher) is the guard broken and
+  the foe knocked back; it refills after `POISE_REST` at `POISE_REGEN`. Walking foes never step off a drop of more than
+  `path::MAX_DROP` (3) blocks (`path::sheer`; knockbacks still can push them off). Foes in a fight keep `ai::SPREAD` apart,
+  stepping round you rather than away (`ai::spread`), and each circles on its own ring.
 - Combat core (plan step 1, Claude Doc "Block Game: Combat and Dungeon Plan"): fighting wears the existing Fatigue bar
   (`combat::stamina`, pure rules on `Health`; no separate stamina bar): light cut 2, heavy 4, kick 3, a blocked cut 3, never
   below `stamina::FLOOR` (55, where sprinting stops too); at the floor you're winded: no cuts, kicks or guard, and a block
@@ -936,6 +940,11 @@ This is not a Minecraft clone: original names, art, creatures and systems only.
   which `ItemArt::image` hands out instead of the sprite (`set_icon`). First person carries one in both hands
   (`hands::Carried`, fists on its sides, `CARRY_*`); a body's fist (third person, inventory picture) holds a small copy;
   dropped, it lies as a small copy (`world_items`).
+- Lost below: `game::lost`. Foes, creatures, critters, bodies and dropped items under `lost::lost_below` are despawned:
+  16 under `WORLD_FLOOR` on the island world, 60 under the astral start island over the astral field (`lost::cull::<T>`,
+  added by each plugin; foes by `combat::lose_fallen`, which writes `FoeLost`, no drops). An astral boss lost that way can be
+  woken again on its island (`astral::rewake`). NPCs are never removed: one that falls out is set down beside you
+  (`lost::catch_people`).
 - Next: see `docs/GAMEPLAY_LOOP.md`.
 
 ## Testing without a screen

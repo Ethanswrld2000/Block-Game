@@ -48,6 +48,7 @@ impl Plugin for NpcPlugin {
         let kinds = data::load(include_str!("../../../../assets/data/npcs.ron")).unwrap_or_else(|e| panic!("npcs.ron: {e}"));
         let trees = dialogue::load(include_str!("../../../../assets/data/dialogue.ron")).unwrap_or_else(|e| panic!("dialogue.ron: {e}"));
         app.add_message::<SpawnKind>()
+            .add_systems(crate::menu::GameUpdate, crate::lost::catch_people)
             .insert_resource(NpcBook { kinds, trees, lines: crate::lines::load() })
             .insert_resource(NpcDice(Rng(0x0DD_BA11_5EED)))
             .add_systems(

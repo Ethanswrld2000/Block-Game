@@ -40,6 +40,12 @@ fn step_into(solid: &impl Fn(i32, i32, i32) -> bool, from: IVec3, x: i32, z: i32
     (1..=MAX_DROP).map(|d| level - IVec3::Y * d).find(|c| solid(c.x, c.y - 1, c.z) && !solid(c.x, c.y, c.z)).filter(|c| standable(solid, *c))
 }
 
+/// Would a body with its feet in `feet` fall further than `MAX_DROP` blocks
+/// (nothing solid under it that close)? Foes won't walk over such an edge.
+pub fn sheer(solid: &impl Fn(i32, i32, i32) -> bool, feet: IVec3) -> bool {
+    (0..=MAX_DROP).all(|d| !solid(feet.x, feet.y - 1 - d, feet.z))
+}
+
 fn open_column(solid: &impl Fn(i32, i32, i32) -> bool, x: i32, y: i32, z: i32) -> bool {
     !solid(x, y, z) && !solid(x, y + 1, z)
 }
@@ -157,6 +163,18 @@ mod tests {
         let way = find(world(&step), IVec3::ZERO, IVec3::new(7, 0, 0), 24);
         assert_eq!(*way.last().unwrap(), IVec3::new(7, 0, 0));
         assert!(way.iter().any(|c| c.y == 1), "goes over the step");
+    }
+
+    #[test]
+    fn a_drop_of_three_is_fine_but_four_is_an_edge() {
+        // Ground at y = -1; a shelf at y = 3 (feet at 4).
+        let shelf: Vec<_> = (0..=2).map(|x| (x, 3, 0)).collect();
+        let solid = world(&shelf);
+        assert!(!sheer(&solid, IVec3::new(0, 4, 0)), "on the shelf");
+        assert!(sheer(&solid, IVec3::new(3, 4, 0)), "four down off the shelf");
+        assert!(!sheer(&solid, IVec3::new(3, 3, 0)), "three down is a hop");
+        // The void: nothing below at all.
+        assert!(sheer(&|_, _, _| false, IVec3::ZERO));
     }
 
     #[test]

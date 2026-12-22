@@ -48,7 +48,7 @@ impl Plugin for CreaturesPlugin {
             .init_resource::<Barrows>()
             .add_message::<SpawnCreature>()
             .add_systems(crate::menu::GamePostStartup, (setup, saved::load).chain())
-            .add_systems(crate::menu::GameUpdate, saved::save_now_and_then)
+            .add_systems(crate::menu::GameUpdate, (saved::save_now_and_then, crate::lost::cull::<Creature>))
             .add_systems(Last, saved::save_on_exit.run_if(crate::menu::in_game))
             .add_systems(crate::menu::GameUpdate, aim.before(InteractSet).after(crate::player::PlayerSet))
             .add_systems(

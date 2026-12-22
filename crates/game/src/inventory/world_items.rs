@@ -29,6 +29,7 @@ impl Plugin for WorldItemsPlugin {
             .add_message::<PickedUp>()
             .add_systems(crate::menu::GamePostStartup, load)
             .add_systems(crate::menu::GameUpdate, (spawn_spills, fall_and_spin, pick_up, save_now_and_then).chain())
+            .add_systems(crate::menu::GameUpdate, crate::lost::cull::<WorldItem>)
             .add_systems(Last, save_on_exit.run_if(crate::menu::in_game));
     }
 }

@@ -57,7 +57,9 @@ impl Plugin for CombatPlugin {
             .init_resource::<Guard>()
             .add_message::<SpawnFoe>()
             .add_message::<Shoot>()
+            .add_systems(crate::menu::GameUpdate, (lose_fallen, crate::lost::cull::<Corpse>))
             .add_message::<FoeSlain>()
+            .add_message::<FoeLost>()
             .add_plugins((feel::FeelPlugin, kick::KickPlugin))
             .add_systems(crate::menu::GameStartup, boss::spawn_bar)
             .add_systems(crate::menu::GameUpdate, boss::bar.after(FallSet))
@@ -187,6 +189,12 @@ const HEAVY_HIT: f32 = 1.3;
 /// Seconds a fallen foe takes to go over, and to sink away after.
 const FALL_OVER: f32 = 0.55;
 const CORPSE_FOR: f32 = 2.6;
+
+/// A foe fell out of the world and was taken away (no drops, no kill).
+#[derive(Message, Debug, Clone, Copy)]
+pub struct FoeLost {
+    pub tag: u32,
+}
 
 /// A foe fell (just before it is despawned).
 #[derive(Message, Debug, Clone, Copy)]
@@ -532,7 +540,9 @@ fn hit_foe(tf: &Transform, foe: &mut Foe, k: &FoeKind, from: Vec3, blow: &Blow, 
         Took::Blocked => {
             sound.write(PlaySound::new("clash").gain(0.9).at(chest));
             bursts.write(Burst::new(chest, BurstKind::Sparks, 10));
-            foe.vel += push * 2.5;
+            // It holds its ground: only a guard worn through (`GuardBroken`)
+            // knocks it back.
+            foe.vel += push * 0.4;
             let through = damage * blow.cleave;
             foe.health -= through;
             (0.25, through)
@@ -767,6 +777,7 @@ fn think(
     let guard_item = guard.with().map(|i| items.get(i));
     let pressing = foes.iter().filter(|(_, _, f)| f.brain.tactic.pressing()).count();
     let spots: Vec<(Entity, Vec3)> = foes.iter().map(|(e, tf, _)| (e, tf.translation)).collect();
+    let fighting: Vec<(Entity, Vec3)> = foes.iter().filter(|(_, _, f)| f.brain.aware).map(|(e, tf, _)| (e, tf.translation)).collect();
 
     // Shooters and menders (for shield bearers to stand before).
     let shooters: Vec<Vec3> = foes.iter().filter(|(_, _, f)| matches!(book.kinds[f.kind].role, Role::Archer | Role::Support) && f.brain.aware).map(|(_, tf, _)| tf.translation).collect();
@@ -881,7 +892,9 @@ fn think(
                     foe.brain.strafe = -foe.brain.strafe;
                 }
                 let side = Vec3::new(-toward.z, 0.0, toward.x) * foe.brain.strafe;
-                let close = toward * ((dist - ai::CIRCLE_AT) * 0.8).clamp(-1.0, 1.0);
+                // Each keeps its own ring, so a group doesn't bunch on one.
+                let ring = ai::CIRCLE_AT + (e.to_bits() % 3) as f32 * 0.9;
+                let close = toward * ((dist - ring) * 0.8).clamp(-1.0, 1.0);
                 (side + close).normalize_or_zero() * k.walk
             }
             Tactic::Guard => toward * ((dist - 2.0) * 0.6).clamp(-0.6, 0.6),
@@ -890,6 +903,12 @@ fn think(
             Tactic::Attack if !t.ranged && (0.2..t.contact).contains(&foe.brain.swing) => toward * k.run * 0.55,
             Tactic::Attack => Vec3::ZERO,
         };
+        // In a fight, spread out round you (not while a cut is under way).
+        if foe.brain.aware && tactic != Tactic::Attack {
+            let others: Vec<Vec3> = fighting.iter().filter(|(o, _)| *o != e).map(|(_, at)| *at).collect();
+            let step = ai::spread(pos, toward, &others, foe.brain.strafe) * k.walk * 0.8;
+            foe.want += step;
+        }
         // Don't crowd into each other.
         for (other, at) in &spots {
             let d = flat(pos - *at);
@@ -954,10 +973,19 @@ fn walk(time: Res<Time>, world: Res<World>, blocks: Res<Blocks>, mut q: Query<(&
         foe.vel.y = (foe.vel.y - GRAVITY * dt).max(-40.0);
         let mut pos = tf.translation;
         let mut bumped = false;
+        let mut edge = false;
+        // Walking (not knocked about) it won't step off a drop of more than
+        // `path::MAX_DROP` blocks.
+        let careful = foe.on_ground && !staggered && foe.kicked <= 0.0;
+        let solid_at = |x: i32, y: i32, z: i32| solid(&world, &blocks, BlockPos::new(x, y, z));
+        let feet = |p: Vec3| IVec3::new(p.x.floor() as i32, (p.y + 0.01).floor() as i32, p.z.floor() as i32);
         for axis in [0usize, 2] {
             let mut next = pos;
             next[axis] += foe.vel[axis] * dt;
-            if crate::creatures::blocked(&world, &blocks, next, HALF, HEIGHT) {
+            if careful && feet(next) != feet(pos) && path::sheer(&solid_at, feet(next)) && !path::sheer(&solid_at, feet(pos)) {
+                edge = true;
+                foe.vel[axis] = 0.0;
+            } else if crate::creatures::blocked(&world, &blocks, next, HALF, HEIGHT) {
                 bumped = true;
                 // Kicked into a wall: `kick` deals the slam.
                 if foe.kicked > 0.0 && foe.vel[axis].abs() > 4.0 {
@@ -986,7 +1014,8 @@ fn walk(time: Res<Time>, world: Res<World>, blocks: Res<Blocks>, mut q: Query<(&
         if bumped && foe.on_ground && want.length_squared() > 0.01 {
             foe.vel.y = HOP;
         }
-        foe.bumped = bumped;
+        // An edge turns a circler round like a wall, but it doesn't hop.
+        foe.bumped = bumped || edge;
         tf.translation = pos;
     }
 }
@@ -1168,6 +1197,21 @@ fn fall(
                 commands.entity(f).despawn();
             }
             commands.entity(e).remove::<Foe>().insert(Corpse { t: 0.0, yaw: foe.yaw, at: tf.translation });
+        }
+    }
+}
+
+/// Foes that fall out of the world are gone (no drops: they'd only fall
+/// after them). A boss of the astral plane can be woken again
+/// (`astral::rewake`, from `FoeLost`).
+fn lose_fallen(mut commands: Commands, q: Query<(Entity, &Transform, &Foe)>, mut lost: MessageWriter<FoeLost>) {
+    for (e, tf, foe) in &q {
+        if crate::lost::is_lost(tf.translation) {
+            if let Some(f) = foe.flash {
+                commands.entity(f).despawn();
+            }
+            commands.entity(e).despawn();
+            lost.write(FoeLost { tag: foe.tag });
         }
     }
 }

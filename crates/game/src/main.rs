@@ -19,6 +19,7 @@ mod farming;
 mod lightning;
 mod swing_trail;
 mod lod;
+mod lost;
 mod map;
 mod menu;
 mod notice;
