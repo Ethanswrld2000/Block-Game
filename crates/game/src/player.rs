@@ -45,6 +45,7 @@ impl Plugin for PlayerPlugin {
         app.insert_resource(MoveMode::Walk)
             .init_resource::<Player>()
             .init_resource::<Body>()
+            .init_resource::<Lift>()
             .add_message::<Damage>()
             .add_systems(
                 crate::menu::GameUpdate,
@@ -116,6 +117,11 @@ pub struct Body {
     /// Falling gently (focus ran out while levitating).
     pub feather: bool,
 }
+
+/// Something lifting you gently (blocks a second up; 0 = nothing): an astral
+/// plane's blue flame (`astral::flames`). Its owner sets it every frame.
+#[derive(Resource, Default, Debug, Clone, Copy)]
+pub struct Lift(pub f32);
 
 impl Default for Body {
     fn default() -> Self {
@@ -347,7 +353,7 @@ fn walk(
     blocks: Res<Blocks>,
     cam: Query<&FlyCamera>,
     body: Res<Body>,
-    (wind, menus, anim): (Res<crate::wind::Wind>, Res<crate::camera::Menus>, Res<crate::interact::HandAnim>),
+    (wind, menus, anim, lift): (Res<crate::wind::Wind>, Res<crate::camera::Menus>, Res<crate::interact::HandAnim>, Res<Lift>),
     mut player: ResMut<Player>,
     mut damage: MessageWriter<Damage>,
 ) {
@@ -443,6 +449,9 @@ fn walk(
         if jump {
             p.vel.y = p.vel.y.max(3.8);
         }
+    } else if lift.0 > 0.0 {
+        // Borne up slowly, whatever the keys say.
+        p.vel.y += (lift.0 - p.vel.y) * (dt * 2.5).min(1.0);
     } else if body.levitate {
         let up = if jump {
             crate::progress::LEVITATE_UP

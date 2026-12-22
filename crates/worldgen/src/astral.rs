@@ -12,7 +12,10 @@
 //! - Boss islands are rare (`BOSS_CHANCE`, from `BOSS_MIN_RING` rings out; one
 //!   is always at `SURE_RING`): bigger, ringed with pillars, with a prisoner
 //!   chained at the far side.
-//! - The start island holds the return circle: stand in it to wake at the stones.
+//! - Blue flames are the ways out: one in the start island's circle of posts,
+//!   and on some islands further out (`FLAME_CHANCE`, one always on
+//!   `SURE_FLAME_RING`). Standing within `FLAME_RADIUS` of one lifts you and
+//!   takes you back to Brindlespheimer (`game::astral::flames`).
 
 use voxel::chunk::CHUNK_VOLUME;
 use voxel::{BlockId, Chunk, ChunkPos, CHUNK_SIZE_I32};
@@ -42,6 +45,13 @@ pub const BOSS_RADIUS: i32 = 24;
 pub const START_RADIUS: i32 = 15;
 /// How far the return circle's posts stand from its middle.
 pub const CIRCLE: i32 = 4;
+/// Chance a plain island from `FLAME_MIN_RING` out holds a blue flame (a way out).
+pub const FLAME_CHANCE: f32 = 0.06;
+pub const FLAME_MIN_RING: i32 = 2;
+/// One flame island is always this many rings out.
+pub const SURE_FLAME_RING: i32 = 2;
+/// How far round a flame its pull reaches (blocks, flat); marked by a ring in the ground.
+pub const FLAME_RADIUS: f32 = 3.5;
 
 /// Is this column in the astral region?
 pub fn in_astral(x: i32, z: i32) -> bool {
@@ -51,9 +61,11 @@ pub fn in_astral(x: i32, z: i32) -> bool {
 /// What an island is for.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum IsleKind {
-    /// Where you arrive; the return circle is in its middle.
+    /// Where you arrive; the return circle with a blue flame is in its middle.
     Start,
     Plain,
+    /// A plain island with a blue flame in its middle: a way out.
+    Flame,
     /// A boss and a prisoner.
     Boss,
 }
@@ -97,25 +109,31 @@ pub struct Area {
     pub theme: usize,
     /// The cell that is always a boss island.
     pub sure_boss: (i32, i32),
+    /// The cell that always holds a flame island.
+    pub sure_flame: (i32, i32),
+}
+
+/// A cell on ring `r`, picked by `k` (any number; wraps round the ring).
+fn on_ring(k: i32, r: i32) -> (i32, i32) {
+    let k = k.rem_euclid(8 * r);
+    let side = k / (2 * r);
+    let o = k % (2 * r) - r;
+    match side {
+        0 => (o, -r),
+        1 => (r, o),
+        2 => (-o, r),
+        _ => (-r, -o),
+    }
 }
 
 impl Area {
     /// A fresh area for a visit (a new layout every visit).
     pub fn new(world_seed: u64, chain: u8, visit: u32, theme: usize) -> Self {
         let seed = hash2(world_seed ^ 0xA57A_1000, chain as i32, visit as i32);
-        // Somewhere on the sure ring.
-        let n = 8 * SURE_RING;
-        let k = (hash2(seed, 77, 11) % n as u64) as i32;
-        let r = SURE_RING;
-        let side = k / (2 * r);
-        let o = k % (2 * r) - r;
-        let sure_boss = match side {
-            0 => (o, -r),
-            1 => (r, o),
-            2 => (-o, r),
-            _ => (-r, -o),
-        };
-        Area { seed, theme, sure_boss }
+        // Somewhere on the sure rings.
+        let sure_boss = on_ring((hash2(seed, 77, 11) % (8 * SURE_RING) as u64) as i32, SURE_RING);
+        let sure_flame = on_ring((hash2(seed, 91, 23) % (8 * SURE_FLAME_RING) as u64) as i32, SURE_FLAME_RING);
+        Area { seed, theme, sure_boss, sure_flame }
     }
 
     /// The island in a cell (none past `MAX_RING`).
@@ -129,6 +147,8 @@ impl Area {
             IsleKind::Start
         } else if (cx, cz) == self.sure_boss || (ring >= BOSS_MIN_RING && unit(hash2(self.seed ^ 0xB055, cx, cz)) < BOSS_CHANCE) {
             IsleKind::Boss
+        } else if (cx, cz) == self.sure_flame || (ring >= FLAME_MIN_RING && unit(hash2(self.seed ^ 0xF1A3, cx, cz)) < FLAME_CHANCE) {
+            IsleKind::Flame
         } else {
             IsleKind::Plain
         };
@@ -136,6 +156,8 @@ impl Area {
             IsleKind::Start => (START_RADIUS, 0),
             IsleKind::Boss => (BOSS_RADIUS, 4),
             IsleKind::Plain => (11 + (h >> 20) as i32 % 10, 10),
+            // Room for the flame's ring and a walk round it.
+            IsleKind::Flame => (13 + ((h >> 20) % 6) as i32, 10),
         };
         let j = |s: u32| if jitter == 0 { 0 } else { ((h >> s) % (2 * jitter as u64 + 1)) as i32 - jitter };
         let top = if ring == 0 { ASTRAL[1] } else { ASTRAL[1] + ((h >> 44) % 11) as i32 - 5 };
@@ -157,6 +179,29 @@ impl Area {
     pub fn exit(&self) -> [f32; 3] {
         let s = self.start();
         [s.x as f32 + 0.5, (s.top + 1) as f32, s.z as f32 + 0.5]
+    }
+
+    /// Where an island's blue flame burns (its foot, on top of the pedestal), if it has one.
+    pub fn flame(isle: &Isle) -> Option<[f32; 3]> {
+        matches!(isle.kind, IsleKind::Start | IsleKind::Flame).then(|| [isle.x as f32 + 0.5, (isle.top + 2) as f32, isle.z as f32 + 0.5])
+    }
+
+    /// Every blue flame within `cells` cells of a point.
+    pub fn flames_near(&self, x: f32, z: f32, cells: i32) -> Vec<[f32; 3]> {
+        let (cx, cz) = Self::cell_at(x, z);
+        (-cells..=cells)
+            .flat_map(|dz| (-cells..=cells).map(move |dx| (cx + dx, cz + dz)))
+            .filter_map(|(a, b)| self.isle(a, b))
+            .filter_map(|i| Self::flame(&i))
+            .collect()
+    }
+
+    /// Is a point (feet) within a flame's pull? Gives the flame.
+    pub fn in_flame(&self, p: [f32; 3]) -> Option<[f32; 3]> {
+        self.flames_near(p[0], p[2], 1).into_iter().find(|f| {
+            let flat = ((p[0] - f[0]).powi(2) + (p[2] - f[2]).powi(2)).sqrt();
+            flat < FLAME_RADIUS && p[1] > f[1] - 1.5 && p[1] < f[1] + 6.0
+        })
     }
 
     /// The cell one step nearer the start (along the longer axis).
@@ -323,6 +368,19 @@ impl WorldGen {
             }
         }
         let parts = &self.delves.parts;
+        if Area::flame(isle).is_some() {
+            // The flame's pedestal, and its reach marked by a ring of skystone in the ground.
+            c.put(isle.x, isle.top + 1, isle.z, self.ids.skystone);
+            let r = FLAME_RADIUS.ceil() as i32 + 1;
+            for dz in -r..=r {
+                for dx in -r..=r {
+                    let d = ((dx * dx + dz * dz) as f32).sqrt();
+                    if (d - FLAME_RADIUS).abs() < 0.5 {
+                        c.put(isle.x + dx, isle.top, isle.z + dz, self.ids.skystone);
+                    }
+                }
+            }
+        }
         match isle.kind {
             IsleKind::Start => {
                 // The return circle: a skystone disc ringed with lit posts.
@@ -367,6 +425,7 @@ impl WorldGen {
                 }
                 c.put(px, isle.top + 4, pz, parts.chain);
             }
+            IsleKind::Flame => {}
             IsleKind::Plain => {
                 // A broken pillar or two: ruins of whatever stood here.
                 let h = hash2(area.seed ^ 0x9111, isle.cell.0, isle.cell.1);
@@ -494,6 +553,32 @@ mod tests {
         let x = a.exit();
         assert!(((e[0] - x[0]).powi(2) + (e[2] - x[2]).powi(2)).sqrt() > CIRCLE as f32 + 2.0);
         assert_eq!(a.isle_at(e[0], e[2]).map(|i| i.kind), Some(IsleKind::Start));
+    }
+
+    #[test]
+    fn flames_burn_on_the_start_island_and_a_few_others() {
+        for visit in 0..20 {
+            let a = area(visit);
+            assert_eq!(a.isle(a.sure_flame.0, a.sure_flame.1).unwrap().kind, IsleKind::Flame);
+            let s = a.start();
+            let f = Area::flame(&s).expect("a flame in the start circle");
+            // You arrive outside its pull, and standing by it you're in.
+            assert!(a.in_flame(a.entry()).is_none());
+            assert_eq!(a.in_flame([f[0] + 2.0, (s.top + 1) as f32, f[2]]), Some(f));
+            assert!(a.in_flame([f[0] + FLAME_RADIUS + 0.5, (s.top + 1) as f32, f[2]]).is_none());
+            let mut flames = 0;
+            for cz in -MAX_RING..=MAX_RING {
+                for cx in -MAX_RING..=MAX_RING {
+                    let i = a.isle(cx, cz).unwrap();
+                    if i.kind == IsleKind::Flame {
+                        flames += 1;
+                        assert!(i.ring() >= FLAME_MIN_RING);
+                        assert!(i.radius as f32 > FLAME_RADIUS + 4.0, "room round the flame");
+                    }
+                }
+            }
+            assert!((1..100).contains(&flames), "{flames}");
+        }
     }
 
     #[test]

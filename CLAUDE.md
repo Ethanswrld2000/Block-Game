@@ -855,8 +855,12 @@ This is not a Minecraft clone: original names, art, creatures and systems only.
   visit. `astral` runs a visit: waves of the theme's foes from the islands round you, faster, bigger, tougher and more elite
   the longer you stay (`astral::rules::pressure`); rare boss islands (`BOSS_CHANCE`, one sure at ring `SURE_RING`) wake the
   theme's boss when you step on; the first one down clears the place (`Delve::clear`, story `Dungeon(n)`), drops its urn and
-  frees the prisoner chained at the far side (Messler, C09, at the Rotting Gate; Liora, C08, at the Flooded Crypt). The circle of lights on the start island, falling off, or the
-  spirit falling takes you back. Look: violet starry sunless sky and haze (`sky::ASTRAL_*`), drifting motes, no rain.
+  frees the prisoner chained at the far side (Messler, C09, at the Rotting Gate; Liora, C08, at the Flooded Crypt). You fall in
+  with the old dungeon drop (`astral::arrive` starts cutscene `D_enter` after the warp). Ways out are blue flames
+  (`astral::flames`; `IsleKind::Flame` islands, `FLAME_CHANCE` from ring 2, one sure on ring 2, plus one in the start
+  island's circle; `Area::flame`/`in_flame`): a skystone ring marks `FLAME_RADIUS` (3.5); inside it `player::Lift` floats
+  you up and after `flames::HOLD` (3 s) you're back by Brindlespheimer, facing him. Falling off or the spirit falling
+  also wakes you at the stones. Look: violet starry sunless sky and haze (`sky::ASTRAL_*`), drifting motes, no rain.
   Screenshots: `BLOCKGAME_VISION=1`, `BLOCKGAME_ASTRAL=2` (`=2:boss`).
   The plane is a realm of its own: no overworld clouds, rain, snow, rainbows, sun, moon, seasons, high-altitude wind,
   weather dial or storm warnings reach it. Its own weather (`astral::weather`, `assets/data/astral_weather.ron`; pure
