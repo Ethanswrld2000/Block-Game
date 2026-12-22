@@ -100,6 +100,8 @@ pub struct Visit {
     armed: bool,
     /// The prisoner has been chained on a boss island this visit.
     chained: bool,
+    /// The threat level last told (`rules::threat`).
+    threat: u8,
 }
 
 #[derive(Resource, Default)]
@@ -165,7 +167,7 @@ impl Trip<'_, '_> {
         self.area.0 = Some(area.clone());
         let exit = Vec3::from_array(area.exit());
         put_at(&mut self.player, &mut self.cam, Vec3::from_array(area.entry()), Some(exit + (Vec3::from_array(area.entry()) - exit) * 3.0));
-        self.astral.visit = Some(Visit { chain, dungeon: d, area, seconds: 0.0, next_wave: rules::FIRST_WAVE, woke: HashSet::new(), down: HashSet::new(), armed: false, chained: false });
+        self.astral.visit = Some(Visit { chain, dungeon: d, area, seconds: 0.0, next_wave: rules::FIRST_WAVE, woke: HashSet::new(), down: HashSet::new(), armed: false, chained: false, threat: 1 });
         self.data.0.areas.iter().find(|a| a.chain == chain).map(|a| a.title.clone())
     }
 
@@ -287,6 +289,11 @@ fn run_visit(
         return;
     }
     v.seconds += time.delta_secs();
+    let (level, _) = rules::threat(v.seconds);
+    if level > v.threat {
+        v.threat = level;
+        toast.write(Notice::warn(format!("Threat level {level}: {}", rules::threat_name(level))).detail("More come, and they hit harder"));
+    }
     // The circle of lights on the start island.
     let exit = Vec3::from_array(area.exit());
     let flat = Vec2::new(pos.x - exit.x, pos.z - exit.z).length();

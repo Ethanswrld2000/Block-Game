@@ -101,6 +101,23 @@ pub fn pressure(seconds: f32) -> Pressure {
     }
 }
 
+/// Threat levels shown on screen, 1..=`THREAT_NAMES.len()`: one more every
+/// `THREAT_STEP` seconds, following `pressure` (which it only describes).
+pub const THREAT_STEP: f32 = 120.0;
+pub const THREAT_NAMES: [&str; 10] = ["Quiet", "Stirring", "Uneasy", "Restless", "Hostile", "Fierce", "Dire", "Savage", "Relentless", "Overwhelming"];
+
+/// The threat level after this many seconds on the plane, and how far it is (0..1) to the next.
+pub fn threat(seconds: f32) -> (u8, f32) {
+    let steps = (seconds.max(0.0) / THREAT_STEP).min((THREAT_NAMES.len() - 1) as f32);
+    let level = steps.floor() as u8 + 1;
+    let to_next = if level as usize == THREAT_NAMES.len() { 1.0 } else { steps.fract() };
+    (level, to_next)
+}
+
+pub fn threat_name(level: u8) -> &'static str {
+    THREAT_NAMES[(level.max(1) as usize - 1).min(THREAT_NAMES.len() - 1)]
+}
+
 /// A boss island's boss, scaled by the time spent.
 pub fn boss_boost(seconds: f32) -> f32 {
     (1.0 + 0.04 * seconds / 60.0).min(1.8)
@@ -109,6 +126,23 @@ pub fn boss_boost(seconds: f32) -> f32 {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn threat_rises_a_level_every_two_minutes_up_to_ten() {
+        assert_eq!(threat(0.0), (1, 0.0));
+        assert_eq!(threat(60.0).0, 1);
+        assert_eq!(threat(125.0).0, 2);
+        assert_eq!(threat(20.0 * 60.0), (10, 1.0));
+        assert_eq!(threat(99_999.0).0, 10);
+        assert_eq!(threat_name(1), "Quiet");
+        assert_eq!(threat_name(10), "Overwhelming");
+        let mut last = 0;
+        for s in 0..2000 {
+            let (l, _) = threat(s as f32);
+            assert!(l >= last);
+            last = l;
+        }
+    }
 
     #[test]
     fn the_longer_you_stay_the_harder_it_gets() {

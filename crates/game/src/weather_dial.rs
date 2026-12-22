@@ -25,7 +25,7 @@ impl Plugin for WeatherDialPlugin {
     fn build(&self, app: &mut App) {
         app.add_plugins(bevy::ui_render::UiMaterialPlugin::<DialMaterial>::default())
             .add_systems(crate::menu::GameStartup, spawn)
-            .add_systems(crate::menu::GameUpdate, (update_dial, warn, hide_on_plane).after(crate::weather::WeatherSet));
+            .add_systems(crate::menu::GameUpdate, (update_dial, warn, threat_line).after(crate::weather::WeatherSet));
     }
 }
 
@@ -85,6 +85,9 @@ pub enum Icon {
     Bolt = 4,
     Mist = 5,
     Wind = 6,
+    /// The astral plane's stillness.
+    Sparkle = 7,
+    ShootingStar = 8,
 }
 
 /// Pattern over the ring (matches the shader).
@@ -98,6 +101,10 @@ pub enum Pattern {
     Mist = 5,
     Wind = 6,
     Frost = 7,
+    /// The astral plane's weathers.
+    Still = 8,
+    Starfall = 9,
+    Motes = 10,
 }
 
 /// How a weather looks on the ring: colour (sRGB), pattern and picture. Worked
@@ -133,6 +140,27 @@ pub fn look(k: &WeatherKind, snowing: bool) -> ([f32; 3], Pattern, Icon) {
     ([0.98, 0.80, 0.38], Pattern::Clear, Icon::Sun)
 }
 
+/// How one of the astral plane's weathers looks on its dial (`astral::weather`),
+/// worked out from its numbers like `look`: all violet.
+pub fn astral_look(k: &crate::astral::weather::Kind) -> ([f32; 3], Pattern, Icon) {
+    if k.rifts {
+        return ([0.26, 0.12, 0.40], Pattern::Storm, Icon::Bolt);
+    }
+    if k.wind >= 12.0 {
+        return ([0.30, 0.30, 0.55], Pattern::Wind, Icon::Wind);
+    }
+    if k.stars >= 10.0 {
+        return ([0.22, 0.14, 0.48], Pattern::Starfall, Icon::ShootingStar);
+    }
+    if k.motes >= 4.0 {
+        return ([0.66, 0.34, 0.66], Pattern::Motes, Icon::Mist);
+    }
+    ([0.44, 0.26, 0.68], Pattern::Still, Icon::Sparkle)
+}
+
+/// The astral dial's ring covers this many seconds (one turn).
+const ASTRAL_AHEAD: f32 = 480.0;
+
 #[derive(Asset, TypePath, AsBindGroup, Clone)]
 pub struct DialMaterial {
     #[uniform(0)]
@@ -143,7 +171,7 @@ pub struct DialMaterial {
 struct DialParams {
     /// Time of day (0..1), a clock in seconds, share of the day the sun is up, moon phase.
     look: Vec4,
-    /// Warning pulse (0..1), lightning flash, -, -.
+    /// Warning pulse (0..1), lightning flash, 1 on the astral plane, -.
     state: Vec4,
     /// Per weather on the ring: where it ends (turns ahead, 0..1), pattern, picture, where its picture sits (-1: none).
     seg: [Vec4; SEGMENTS],
@@ -163,18 +191,54 @@ struct Dial;
 #[derive(Component)]
 struct WarnLine;
 
-/// The dial and its warning line, as one.
+/// On the astral plane, under the dial where the storm warning goes: the threat
+/// level (`astral::rules::threat`) and a bar filling towards the next one.
 #[derive(Component)]
-struct DialRoot;
+struct ThreatLine;
 
-/// The dial forecasts the overworld's weather; on the astral plane (a realm of
-/// its own, `astral::weather`) it's put away.
-fn hide_on_plane(cam: Query<&Transform, With<crate::camera::FlyCamera>>, mut root: Query<&mut Visibility, With<DialRoot>>) {
-    let away = cam.single().is_ok_and(|t| crate::astral::in_astral(t.translation));
-    let want = if away { Visibility::Hidden } else { Visibility::Inherited };
-    for mut v in &mut root {
+#[derive(Component)]
+struct ThreatText;
+
+#[derive(Component)]
+struct ThreatFill;
+
+/// Width of the threat bar, points.
+const THREAT_BAR: f32 = 120.0;
+
+fn threat_line(
+    astral: Res<crate::astral::Astral>,
+    cam: Query<&Transform, With<crate::camera::FlyCamera>>,
+    mut line: Query<&mut Visibility, With<ThreatLine>>,
+    mut text: Query<(&mut Text, &mut TextColor), With<ThreatText>>,
+    mut fill: Query<(&mut Node, &mut BackgroundColor), With<ThreatFill>>,
+) {
+    let seconds = astral.visit.as_ref().map(|v| v.seconds).filter(|_| cam.single().is_ok_and(|t| crate::astral::in_astral(t.translation)));
+    let want = if seconds.is_some() { Visibility::Inherited } else { Visibility::Hidden };
+    for mut v in &mut line {
         if *v != want {
             *v = want;
+        }
+    }
+    let Some(s) = seconds else { return };
+    let (level, next) = crate::astral::rules::threat(s);
+    let heat = (level as f32 - 1.0) / (crate::astral::rules::THREAT_NAMES.len() as f32 - 1.0);
+    let color = colors::GOLD.mix(&colors::BAD, heat);
+    let words = format!("Threat {level}: {}", crate::astral::rules::threat_name(level));
+    for (mut t, mut c) in &mut text {
+        if t.0 != words {
+            t.0 = words.clone();
+        }
+        if c.0 != color {
+            c.0 = color;
+        }
+    }
+    for (mut n, mut bg) in &mut fill {
+        let w = Val::Px(THREAT_BAR * next);
+        if n.width != w {
+            n.width = w;
+        }
+        if bg.0 != color {
+            bg.0 = color;
         }
     }
 }
@@ -183,8 +247,6 @@ fn spawn(mut commands: Commands, mut mats: ResMut<Assets<DialMaterial>>) {
     commands
         .spawn((
             Name::new("weather dial"),
-            DialRoot,
-            Visibility::Inherited,
             Node {
                 position_type: PositionType::Absolute,
                 // Half the dial is above the screen's top edge.
@@ -204,6 +266,18 @@ fn spawn(mut commands: Commands, mut mats: ResMut<Assets<DialMaterial>>) {
                 MaterialNode(mats.add(DialMaterial { params: DialParams::default() })),
             ));
             c.spawn((WarnLine, theme::text("", sizes::SMALL, colors::BAD), Node { margin: UiRect::top(Val::Px(WARN_GAP)), ..default() }, Visibility::Hidden));
+            c.spawn((
+                ThreatLine,
+                Node { position_type: PositionType::Absolute, top: Val::Px(DIAL + WARN_GAP), left: Val::Px(0.0), width: Val::Percent(100.0), flex_direction: FlexDirection::Column, align_items: AlignItems::Center, row_gap: Val::Px(3.0), ..default() },
+                Visibility::Hidden,
+            ))
+            .with_children(|t| {
+                t.spawn((ThreatText, theme::text("", sizes::SMALL, colors::GOLD)));
+                t.spawn((Node { width: Val::Px(THREAT_BAR), height: Val::Px(4.0), ..default() }, BackgroundColor(Color::srgba(0.0, 0.0, 0.0, 0.45))))
+                    .with_children(|b| {
+                        b.spawn((ThreatFill, Node { width: Val::Px(0.0), height: Val::Percent(100.0), ..default() }, BackgroundColor(colors::GOLD)));
+                    });
+            });
         });
 }
 
@@ -218,9 +292,31 @@ fn update_dial(
     generator: Option<Res<crate::world::Generator>>,
     dial: Query<&MaterialNode<DialMaterial>, With<Dial>>,
     mut mats: ResMut<Assets<DialMaterial>>,
+    (astral, cam): (Res<crate::astral::weather::AstralWeather>, Query<&Transform, With<crate::camera::FlyCamera>>),
 ) {
     let Ok(node) = dial.single() else { return };
     let Some(mut mat) = mats.get_mut(&node.0) else { return };
+    // The astral plane has its own dial: its weathers on the ring, a violet sky disc.
+    if cam.single().is_ok_and(|t| crate::astral::in_astral(t.translation)) {
+        let t = time.elapsed_secs();
+        let p = &mut mat.params;
+        p.look = Vec4::new((t / 600.0).fract(), t, 0.0, 0.0);
+        p.state = Vec4::new(0.0, c.flash, 1.0, 0.0);
+        p.seg = [Vec4::new(2.0, 0.0, 0.0, -1.0); SEGMENTS];
+        let mut start = 0.0;
+        for (i, (end, kind)) in astral.forecast(ASTRAL_AHEAD).into_iter().take(SEGMENTS).enumerate() {
+            let end = (end / ASTRAL_AHEAD).clamp(0.0, 1.0);
+            let (rgb, pattern, icon) = astral_look(&astral.kinds[kind]);
+            let mid = if end - start >= 0.07 { (start + end) * 0.5 } else { -1.0 };
+            p.seg[i] = Vec4::new(if i + 1 == SEGMENTS || end >= 1.0 { 2.0 } else { end }, pattern as u32 as f32, icon as u32 as f32, mid);
+            p.col[i] = Color::srgb(rgb[0], rgb[1], rgb[2]).to_linear().to_vec4();
+            start = end;
+            if end >= 1.0 {
+                break;
+            }
+        }
+        return;
+    }
     let now = clock.total_days();
     let seed = generator.map(|g| g.0.seed()).unwrap_or(1);
     let season = seasons.at(&clock);

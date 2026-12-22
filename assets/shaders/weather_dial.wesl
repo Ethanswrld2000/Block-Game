@@ -11,7 +11,8 @@
 // (weather icons, moon, hub) are drawn the right way up.
 //
 // look:  x = time of day (0..1), y = clock (seconds), z = share of the day the sun is up, w = moon phase.
-// state: x = storm warning pulse (0..1), y = lightning flash.
+// state: x = storm warning pulse (0..1), y = lightning flash, z = 1 on the astral plane (its own dial:
+//        a violet starry disc with no sun or moon, and the plane's weathers on the ring).
 // seg[i]: x = where weather i ends (turns ahead), y = pattern, z = picture, w = where its picture sits (-1: none).
 // col[i]: weather i's colour (linear).
 
@@ -70,7 +71,9 @@ fn icon_bits(icon: i32) -> vec2<u32> {
         case 3: { return vec2<u32>(3488027912u, 8529u); }   // snowflake
         case 4: { return vec2<u32>(2277706800u, 2145u); }   // lightning
         case 5: { return vec2<u32>(264249216u, 248u); }     // mist
-        default: { return vec2<u32>(132132784u, 16760u); }  // wind
+        case 6: { return vec2<u32>(132132784u, 16760u); }   // wind
+        case 7: { return vec2<u32>(3488023560u, 8257u); }   // sparkle (the plane's stillness)
+        default: { return vec2<u32>(1900286016u, 16u); }    // shooting star
     }
 }
 
@@ -144,7 +147,7 @@ fn ring(p: vec2<f32>, f: f32, band: f32) -> vec3<f32> {
             // Storm: rain, and the ring flashes with the lightning.
             let d = (cell.x + cell.y + floor(t * 8.0)) % 3.0;
             if (abs(d) < 0.5 && hash(vec2<f32>(cell.x - cell.y, 2.0)) > 0.4) { c = vec3<f32>(0.55, 0.55, 0.75); }
-            c = mix(c, vec3<f32>(1.0, 0.95, 0.7), dial.state.y * 0.6);
+            c = mix(c, select(vec3<f32>(1.0, 0.95, 0.7), vec3<f32>(0.85, 0.55, 1.0), dial.state.z > 0.5), dial.state.y * 0.6);
         }
         case 5: {
             // Mist: pale bands drifting round.
@@ -156,6 +159,25 @@ fn ring(p: vec2<f32>, f: f32, band: f32) -> vec3<f32> {
             let along = f * 90.0 + t * 3.0;
             let lane = floor(band * 4.0);
             if (fract(along * 0.25 + hash(vec2<f32>(lane, 5.0))) < 0.35 && fract(band * 4.0) > 0.4) { c = vec3<f32>(0.85, 0.95, 0.95); }
+        }
+        case 8: {
+            // The plane's stillness: a slow violet shimmer.
+            let n = noise(q * 0.18 + vec2<f32>(t * 0.15, t * 0.1));
+            c = c * (0.85 + 0.3 * n);
+            if (hash(cell) > 0.97 && fract(t * 0.4 + hash(cell + 2.0)) < 0.25) { c = vec3<f32>(0.95, 0.85, 1.0); }
+        }
+        case 9: {
+            // Starfall: bright streaks running along the ring.
+            let along = f * 120.0 - t * 5.0;
+            let lane = floor(band * 3.0);
+            let k = fract(along * 0.2 + hash(vec2<f32>(lane, 9.0)));
+            if (k < 0.12 && fract(band * 3.0) > 0.35) { c = mix(c, vec3<f32>(1.0, 0.95, 1.0), 1.0 - k / 0.12); }
+        }
+        case 10: {
+            // Mote tide: glowing dots drifting in a pink haze.
+            let drift = cell + vec2<f32>(floor(t * 1.5), floor(t));
+            c = c * (0.9 + band * 0.2);
+            if (hash(drift) > 0.84) { c = vec3<f32>(1.0, 0.8, 0.95); }
         }
         default: {
             // Frost: icy glints.
@@ -220,6 +242,24 @@ fn fragment(in: UiVertexOutput) -> @location(0) vec4<f32> {
     }
     if (r > DISC) {
         return vec4<f32>(lin(outline), 1.0);
+    }
+
+    // On the astral plane: no day or night, a violet nebula full of stars,
+    // turning slowly, and no sun or moon.
+    if (dial.state.z > 0.5) {
+        let q = turn(p, tod * TAU) * 32.0;
+        let n = noise(q * 0.12 + vec2<f32>(t * 0.05, 0.0));
+        var c = mix(vec3<f32>(0.18, 0.08, 0.34), vec3<f32>(0.52, 0.22, 0.62), smoothstep(0.35, 0.75, n));
+        let s = floor(q);
+        if (hash(s) > 0.88) {
+            c = mix(c, vec3<f32>(0.98, 0.92, 1.0), 0.5 + 0.5 * sin(t * 2.5 + hash(s + 1.0) * TAU));
+        }
+        c = c * mix(1.1, 0.8, r / DISC);
+        if (r < 0.11) {
+            c = select(vec3<f32>(0.62, 0.42, 0.85), outline, r > 0.08);
+            if (up.x < -0.02 && up.y < -0.02 && r < 0.07) { c = vec3<f32>(0.85, 0.72, 1.0); }
+        }
+        return vec4<f32>(lin(c), 1.0);
     }
 
     // The sky disc: time of day at this angle, turning with the day.

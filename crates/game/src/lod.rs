@@ -69,7 +69,7 @@ impl Plugin for LodPlugin {
     fn build(&self, app: &mut App) {
         app.add_plugins(MaterialPlugin::<LodMaterial>::default())
             .init_resource::<LodTiles>()
-            .add_systems(crate::menu::GameUpdate, (update_mask.after(crate::world::unload_far), schedule_tiles, collect_tiles).chain());
+            .add_systems(crate::menu::GameUpdate, (update_mask.after(crate::world::unload_far), schedule_tiles, collect_tiles, hide_on_plane).chain());
     }
 }
 
@@ -85,6 +85,20 @@ pub struct LodTiles {
 impl LodTiles {
     pub fn material(&self) -> Option<&Handle<LodMaterial>> {
         self.material.as_ref()
+    }
+}
+
+/// The distant land is the overworld's (its sky islands and outer islands
+/// included): none of it shows from the astral plane, a realm of its own.
+fn hide_on_plane(lod: Res<LodTiles>, cam: Query<&Transform, With<FlyCamera>>, mut vis: Query<&mut Visibility>) {
+    let Ok(cam) = cam.single() else { return };
+    let want = if crate::astral::in_astral(cam.translation) { Visibility::Hidden } else { Visibility::Inherited };
+    for &e in lod.tiles.values() {
+        if let Ok(mut v) = vis.get_mut(e)
+            && *v != want
+        {
+            *v = want;
+        }
     }
 }
 

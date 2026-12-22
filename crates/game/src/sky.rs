@@ -229,6 +229,8 @@ pub const DUNGEON_AMBIENT: f32 = 22.0;
 pub const ASTRAL_ZENITH: Vec3 = Vec3::new(0.012, 0.004, 0.05);
 pub const ASTRAL_HORIZON: Vec3 = Vec3::new(0.2, 0.05, 0.3);
 pub const ASTRAL_FOG: (f32, f32) = (60.0, 340.0);
+/// How much a rift's flash lights the astral sky dome (the overworld's lightning uses 0.6).
+const RIFT_DOME_FLASH: f32 = 0.1;
 /// Fog down a dungeon: where it starts and where nothing shows through (blocks), and its colour.
 pub const DUNGEON_FOG: (f32, f32) = (5.0, 30.0);
 pub const DUNGEON_FOG_COLOR: Vec3 = Vec3::new(0.012, 0.013, 0.016);
@@ -374,14 +376,17 @@ pub fn update_sky(
     // overworld weather, sun or moon: a deep violet sky full of stars and a
     // glowing magenta horizon, soft violet light from high above, and a violet
     // haze, all as the plane's own weather has them (`astral::weather`).
+    let on_plane = eye.single().is_ok_and(|e| crate::astral::in_astral(e.translation));
     let (zenith, horizon, mid, sun, moon) = match eye.single() {
         Ok(e) if crate::astral::in_astral(e.translation) => {
             let (z, h, fog, light) = match &astral_weather {
                 Some(w) => (w.look.zenith, w.look.horizon, w.look.fog, w.look.light),
                 None => (ASTRAL_ZENITH, ASTRAL_HORIZON, ASTRAL_FOG, 1.0),
             };
-            // A rift's flash lights the haze violet.
-            let h = h + Vec3::new(0.5, 0.25, 0.8) * (flash * 0.5);
+            // A rift's flash warms the haze a little violet. Only a little: a
+            // full overworld flash on this dark sky lit the whole screen up and
+            // strobed with each flicker. The bolt itself carries the light.
+            let h = h + Vec3::new(0.05, 0.02, 0.08) * flash;
             let m = h.lerp(z, 0.6);
             if let Ok((mut light_c, mut tf)) = sun_q.single_mut() {
                 light_c.illuminance = 2_800.0 * light;
@@ -424,7 +429,7 @@ pub fn update_sky(
             sun_dir: sun.extend(glow_amount),
             sun_color: sc.extend(1.0),
             moon_dir: moon.extend(0.35 + 0.65 * (1.0 - day)),
-            extra: Vec4::new((1.0 - smoothstep(-0.32, -0.08, sun.y)) * 1.4, lit, flash * 0.6, cloudy),
+            extra: Vec4::new((1.0 - smoothstep(-0.32, -0.08, sun.y)) * 1.4, lit, flash * if on_plane { RIFT_DOME_FLASH } else { 0.6 }, cloudy),
             star_x: inv.x_axis.extend(0.0),
             star_y: inv.y_axis.extend(0.0),
             star_z: inv.z_axis.extend(0.0),

@@ -22,6 +22,8 @@ use crate::weather::Conditions;
 
 /// Seconds a change takes to blend in.
 pub const BLEND: f32 = 12.0;
+/// Weathers picked ahead of the current one (enough to fill the dial's ring).
+const AHEAD: usize = 6;
 
 #[derive(Deserialize, Debug, Clone)]
 pub struct Kind {
@@ -133,6 +135,8 @@ pub struct AstralWeather {
     pub look: Look,
     /// Held by `BLOCKGAME_ASTRAL_WEATHER` (never changes).
     pub held: bool,
+    /// The weathers to come, in order, with how long each lasts (picked ahead, so the dial can show them).
+    pub ahead: Vec<(usize, f32)>,
     /// The visit this weather belongs to (`Astral::visits`).
     visit: u32,
     rng: u32,
@@ -141,7 +145,7 @@ pub struct AstralWeather {
 impl AstralWeather {
     pub fn new(kinds: Vec<Kind>, seed: u32) -> Self {
         let look = Look::of(&kinds[0]);
-        Self { kinds, current: 0, previous: 0, blend: 1.0, left: 0.0, total: 0.0, look, held: false, visit: 0, rng: seed | 1 }
+        Self { kinds, current: 0, previous: 0, blend: 1.0, left: 0.0, total: 0.0, look, held: false, ahead: Vec::new(), visit: 0, rng: seed | 1 }
     }
 
     fn roll(&mut self) -> f32 {
@@ -154,6 +158,17 @@ impl AstralWeather {
         lo + (hi - lo) * self.roll()
     }
 
+    /// Keep `AHEAD` weathers picked ahead of the current one.
+    fn fill(&mut self) {
+        while self.ahead.len() < AHEAD {
+            let before = self.ahead.last().map_or(self.current, |a| a.0);
+            let r = self.roll();
+            let k = pick(&self.kinds, Some(before), r);
+            let s = self.last(k);
+            self.ahead.push((k, s));
+        }
+    }
+
     /// Start afresh on `kind` (or a random one), fully in.
     pub fn begin(&mut self, kind: Option<usize>) {
         let r = self.roll();
@@ -164,6 +179,26 @@ impl AstralWeather {
         self.total = self.last(k);
         self.left = self.total;
         self.look = Look::of(&self.kinds[k]);
+        self.ahead.clear();
+        self.fill();
+    }
+
+    /// What's coming within `span` seconds: (seconds from now it ends, kind), the current one first.
+    /// A held weather holds for the whole span.
+    pub fn forecast(&self, span: f32) -> Vec<(f32, usize)> {
+        if self.held {
+            return vec![(span, self.current)];
+        }
+        let mut out = vec![(self.left.max(0.0), self.current)];
+        let mut end = self.left.max(0.0);
+        for &(k, s) in &self.ahead {
+            if end >= span {
+                break;
+            }
+            end += s;
+            out.push((end, k));
+        }
+        out
     }
 
     /// Run the weather on by `dt` seconds; the kind it changed to, if it did.
@@ -172,12 +207,14 @@ impl AstralWeather {
         if !self.held {
             self.left -= dt;
             if self.left <= 0.0 {
-                let r = self.roll();
+                self.fill();
+                let (k, s) = self.ahead.remove(0);
                 self.previous = self.current;
-                self.current = pick(&self.kinds, Some(self.current), r);
+                self.current = k;
                 self.blend = 0.0;
-                self.total = self.last(self.current);
-                self.left = self.total;
+                self.total = s;
+                self.left = s;
+                self.fill();
                 changed = Some(self.current);
             }
         }
@@ -377,6 +414,19 @@ mod tests {
         assert!(w.blend < 0.5 && w.look != Look::of(&w.kinds[to]));
         w.advance(BLEND);
         assert_eq!(w.look, Look::of(&w.kinds[to]));
+    }
+
+    #[test]
+    fn forecast_lists_what_comes_next_in_order() {
+        let mut w = AstralWeather::new(data(), 11);
+        w.begin(Some(0));
+        let f = w.forecast(600.0);
+        assert_eq!(f[0], (w.left, 0));
+        assert!(f.len() >= 2 && f.windows(2).all(|p| p[1].0 > p[0].0 && p[1].1 != p[0].1), "{f:?}");
+        assert!(f.last().unwrap().0 >= 600.0 || f.len() == AHEAD + 1);
+        // What the forecast said comes next is what comes.
+        let next = f[1].1;
+        assert_eq!(w.advance(w.left + 0.01), Some(next));
     }
 
     #[test]
