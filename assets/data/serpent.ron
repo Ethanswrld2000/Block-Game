@@ -1,0 +1,54 @@
+// The floating bone serpent (`game::serpent`): a skeleton snake of the astral plane.
+// Sizes and distances in blocks, speeds in blocks per second, turns in degrees per second.
+(
+    name: "Bone Serpent",
+    segments: 26,
+    // Skull size; vertebrae shrink towards the tail to `taper` of it.
+    size: 1.8,
+    taper: 0.4,
+    // Gap between vertebra centres, as a share of the bigger one's size.
+    spacing: 1.0,
+    // One health pool for the whole body.
+    health: 900.0,
+    speed: 9.0,
+    turn: 110.0,
+    // Most each joint bends, degrees.
+    bend: 30.0,
+    // Circles you this far out (flat), this high above you; the height drifts
+    // between `low` and `high` over `rise_every` seconds.
+    radius: 15.0,
+    low: 5.0,
+    high: 8.0,
+    rise_every: 9.0,
+    // Vertical slither: how far the head rises and falls, and waves per second.
+    slither: 1.4,
+    slither_rate: 0.45,
+    // Notices you within this, loses you past twice it.
+    sense: 60.0,
+    // Wandering: round where it started, a new goal every so often.
+    roam: 40.0,
+    wander_every: 10.0,
+    // Every few seconds it drops out of the circle and bites at you, then climbs back.
+    swoop_every: 9.0,
+    swoop_speed: 18.0,
+    swoop_turn: 160.0,
+    swoop_max: 3.0,
+    // Every `flame_every`th vertebra carries a spirit flame it shoots at you.
+    flame_every: 4,
+    flame_range: 40.0,
+    flame_cooldown: 3.5,
+    flame_speed: 16.0,
+    flame_damage: 6.0,
+    bite: 12.0,
+    body_damage: 5.0,
+    // Seconds between hurting you by touch.
+    hit_every: 0.8,
+    xp: 150.0,
+    // In the astral plane: may come once a visit has lasted this long, rolled every `spawn_roll` seconds.
+    spawn_after: 120.0,
+    spawn_roll: 20.0,
+    spawn_chance: 0.25,
+    bone_color: (0.86, 0.84, 0.76),
+    skull_color: (0.92, 0.90, 0.82),
+    flame_color: (0.35, 0.65, 1.0),
+)

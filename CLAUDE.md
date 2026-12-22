@@ -886,6 +886,13 @@ This is not a Minecraft clone: original names, art, creatures and systems only.
   dev menu's Creatures tab ("Giant worm") or Ctrl+Shift+U spawns one.
   Screenshots: `BLOCKGAME_WORM=19[:1.2]` runs a worm's hunt for a spot that far ahead of the camera until it's that many
   seconds into a leap, then holds it still.
+- Bone serpent: `game::serpent` (numbers in `assets/data/serpent.ron`, pure rules in `serpent::rules`). A floating skeleton
+  snake: a skull and 26 vertebrae (ribs, spine) that slither up and down (the skull rides a vertical wave over its path,
+  `slither`/`slither_rate`, and the chain traces it). Once it sees you it circles `radius` (15) out, `low..high` (5-8) above
+  you; every `flame_every`th vertebra carries a blue spirit flame and shoots it at you (`combat::Shoot` bolts, Chill, a raised
+  guard blocks them) while circling; every `swoop_every` s it dives to bite and climbs back (the melee window). It never
+  splits: one health pool (`Serpent::hit`), a blue bar under the boss bar. Comes once per astral visit after `spawn_after`
+  (rolled every `spawn_roll` s) and goes when the visit ends; dev menu Creatures tab "Bone serpent". Not saved.
 - Notices: `game::notice` is the one way to tell the player something on screen (the old `survival::Toast` and the
   big place title cards are gone). Write a `notice::Notice` message: `Notice::info(..)`, `good`, `warn`, `xp(why, xp)`,
   `place(name, about)`, plus `.detail(..)` (smaller words after), `.keyed(..)` (replaces the showing one with that key,
