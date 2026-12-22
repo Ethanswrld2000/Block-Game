@@ -57,7 +57,9 @@ impl Plugin for CombatPlugin {
             .init_resource::<Guard>()
             .add_message::<SpawnFoe>()
             .add_message::<Shoot>()
+            .add_systems(crate::menu::GameUpdate, (lose_fallen, crate::lost::cull::<Corpse>))
             .add_message::<FoeSlain>()
+            .add_message::<FoeLost>()
             .add_plugins((feel::FeelPlugin, kick::KickPlugin))
             .add_systems(crate::menu::GameStartup, boss::spawn_bar)
             .add_systems(crate::menu::GameUpdate, boss::bar.after(FallSet))
@@ -187,6 +189,12 @@ const HEAVY_HIT: f32 = 1.3;
 /// Seconds a fallen foe takes to go over, and to sink away after.
 const FALL_OVER: f32 = 0.55;
 const CORPSE_FOR: f32 = 2.6;
+
+/// A foe fell out of the world and was taken away (no drops, no kill).
+#[derive(Message, Debug, Clone, Copy)]
+pub struct FoeLost {
+    pub tag: u32,
+}
 
 /// A foe fell (just before it is despawned).
 #[derive(Message, Debug, Clone, Copy)]
@@ -1189,6 +1197,21 @@ fn fall(
                 commands.entity(f).despawn();
             }
             commands.entity(e).remove::<Foe>().insert(Corpse { t: 0.0, yaw: foe.yaw, at: tf.translation });
+        }
+    }
+}
+
+/// Foes that fall out of the world are gone (no drops: they'd only fall
+/// after them). A boss of the astral plane can be woken again
+/// (`astral::rewake`, from `FoeLost`).
+fn lose_fallen(mut commands: Commands, q: Query<(Entity, &Transform, &Foe)>, mut lost: MessageWriter<FoeLost>) {
+    for (e, tf, foe) in &q {
+        if crate::lost::is_lost(tf.translation) {
+            if let Some(f) = foe.flash {
+                commands.entity(f).despawn();
+            }
+            commands.entity(e).despawn();
+            lost.write(FoeLost { tag: foe.tag });
         }
     }
 }

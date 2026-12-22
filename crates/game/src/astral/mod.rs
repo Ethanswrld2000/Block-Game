@@ -56,7 +56,7 @@ impl Plugin for AstralPlugin {
             .init_resource::<Arrive>()
             .add_plugins((vision::VisionPlugin, weather::plugin))
             .add_systems(crate::menu::GamePostStartup, start_here.after(crate::world::setup_generator).after(crate::delve::DelveStartup))
-            .add_systems(crate::menu::GameUpdate, (arrive, run_visit, slain).chain().after(crate::delve::DelveSet))
+            .add_systems(crate::menu::GameUpdate, (arrive, run_visit, slain, rewake).chain().after(crate::delve::DelveSet))
             .add_systems(crate::menu::GameUpdate, motes);
     }
 }
@@ -356,6 +356,18 @@ fn run_visit(
     }
     if n > 0 && v.seconds > 240.0 && rand() < 0.3 {
         toast.write(Notice::info("The plane grows restless. More are coming"));
+    }
+}
+
+/// A boss that fell off into the void (not slain) sleeps again: setting foot
+/// on its island wakes it once more.
+fn rewake(mut lost: MessageReader<crate::combat::FoeLost>, mut astral: ResMut<Astral>) {
+    for l in lost.read() {
+        if let (Some(cell), Some(v)) = (tag_cell(l.tag), astral.visit.as_mut())
+            && !v.down.contains(&cell)
+        {
+            v.woke.remove(&cell);
+        }
     }
 }
 

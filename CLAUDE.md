@@ -930,6 +930,11 @@ This is not a Minecraft clone: original names, art, creatures and systems only.
   which `ItemArt::image` hands out instead of the sprite (`set_icon`). First person carries one in both hands
   (`hands::Carried`, fists on its sides, `CARRY_*`); a body's fist (third person, inventory picture) holds a small copy;
   dropped, it lies as a small copy (`world_items`).
+- Lost below: `game::lost`. Foes, creatures, critters, bodies and dropped items under `lost::lost_below` are despawned:
+  16 under `WORLD_FLOOR` on the island world, 60 under the astral start island over the astral field (`lost::cull::<T>`,
+  added by each plugin; foes by `combat::lose_fallen`, which writes `FoeLost`, no drops). An astral boss lost that way can be
+  woken again on its island (`astral::rewake`). NPCs are never removed: one that falls out is set down beside you
+  (`lost::catch_people`).
 - Next: see `docs/GAMEPLAY_LOOP.md`.
 
 ## Testing without a screen
