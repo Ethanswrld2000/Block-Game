@@ -21,8 +21,9 @@ pub struct TileVariants {
     /// Tile names; they must sit at consecutive indices in the sheet.
     #[serde(default)]
     pub tiles: Vec<String>,
-    /// Also turn the tile by a random quarter turn per block (only for tiles
-    /// without a light direction painted in, like grass tops).
+    /// Also turn the tile by a random quarter turn per block on top and bottom
+    /// faces (side faces stay upright; only for tiles without a light direction
+    /// painted in, like grass tops).
     #[serde(default)]
     pub turn: bool,
 }
