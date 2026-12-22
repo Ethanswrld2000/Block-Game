@@ -13,6 +13,8 @@
 //!   is always at `SURE_RING`): bigger, ringed with pillars, with a prisoner
 //!   chained at the far side.
 //! - The start island holds the return circle: stand in it to wake at the stones.
+//! - Some plain islands (`HOUSE_CHANCE`) hold an abandoned house (`House`): broken
+//!   walls, a fallen-in roof, a cauldron to brew draughts in and a chest of loot.
 
 use voxel::chunk::CHUNK_VOLUME;
 use voxel::{BlockId, Chunk, ChunkPos, CHUNK_SIZE_I32};
@@ -42,6 +44,54 @@ pub const BOSS_RADIUS: i32 = 24;
 pub const START_RADIUS: i32 = 15;
 /// How far the return circle's posts stand from its middle.
 pub const CIRCLE: i32 = 4;
+
+/// Chance a plain island big enough (`HOUSE_MIN_RADIUS`) holds an abandoned house.
+pub const HOUSE_CHANCE: f32 = 0.18;
+pub const HOUSE_MIN_RADIUS: i32 = 13;
+/// Half the house's outer size (walls at +-`HOUSE_HALF`, so 5x5 inside).
+pub const HOUSE_HALF: i32 = 3;
+
+/// An abandoned house on a plain island, square with the grid, its door towards the start.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct House {
+    /// The island's middle block (the house stands centred on it).
+    pub x: i32,
+    pub z: i32,
+    /// The floor's height (blocks stand on `top + 1`).
+    pub top: i32,
+    /// Quarter turns of its frame; 0 = the door faces -z.
+    pub turns: u8,
+}
+
+impl House {
+    /// A spot in the house's frame (`u` across, `v` front to back, door at `v = -HOUSE_HALF`) in the world.
+    pub fn at(&self, u: i32, v: i32) -> (i32, i32) {
+        let (a, b) = turn(self.turns, u as f32, v as f32);
+        (self.x + a as i32, self.z + b as i32)
+    }
+
+    /// The chest's block: the back left corner inside.
+    pub fn chest(&self) -> [i32; 3] {
+        let (x, z) = self.at(-(HOUSE_HALF - 1), HOUSE_HALF - 1);
+        [x, self.top + 1, z]
+    }
+
+    /// The cauldron's foot (middle of its bottom), towards the back right.
+    pub fn cauldron(&self) -> [f32; 3] {
+        let (a, b) = turn(self.turns, 1.0, 1.0);
+        [self.x as f32 + 0.5 + a, (self.top + 1) as f32, self.z as f32 + 0.5 + b]
+    }
+}
+
+/// Turn a spot about the middle by quarter turns.
+fn turn(turns: u8, u: f32, v: f32) -> (f32, f32) {
+    match turns % 4 {
+        0 => (u, v),
+        1 => (-v, u),
+        2 => (-u, -v),
+        _ => (v, -u),
+    }
+}
 
 /// Is this column in the astral region?
 pub fn in_astral(x: i32, z: i32) -> bool {
@@ -212,6 +262,32 @@ impl Area {
             })
     }
 
+    /// The abandoned house on an island, if it has one.
+    pub fn house(&self, isle: &Isle) -> Option<House> {
+        if isle.kind != IsleKind::Plain || isle.radius < HOUSE_MIN_RADIUS || unit(hash2(self.seed ^ 0x40_05E, isle.cell.0, isle.cell.1)) >= HOUSE_CHANCE {
+            return None;
+        }
+        // The door faces the start island, the way you come from.
+        let (dx, dz) = (ASTRAL[0] - isle.x, ASTRAL[2] - isle.z);
+        let turns = if dx.abs() > dz.abs() { if dx > 0 { 1 } else { 3 } } else if dz < 0 { 0 } else { 2 };
+        Some(House { x: isle.x, z: isle.z, top: isle.top, turns })
+    }
+
+    /// Every abandoned house within `cells` cells of a point.
+    pub fn houses_near(&self, x: f32, z: f32, cells: i32) -> Vec<House> {
+        let (cx, cz) = Self::cell_at(x, z);
+        (-cells..=cells)
+            .flat_map(|dz| (-cells..=cells).map(move |dx| (cx + dx, cz + dz)))
+            .filter_map(|(a, b)| self.isle(a, b))
+            .filter_map(|i| self.house(&i))
+            .collect()
+    }
+
+    /// Is there an abandoned house's chest at this block?
+    pub fn house_chest(&self, x: i32, y: i32, z: i32) -> bool {
+        self.isle_at(x as f32 + 0.5, z as f32 + 0.5).and_then(|i| self.house(&i)).is_some_and(|h| h.chest() == [x, y, z])
+    }
+
     /// Where a boss island's prisoner is chained (feet): on the far side from the start.
     pub fn prison(&self, isle: &Isle) -> [f32; 3] {
         let away = ((isle.z - ASTRAL[2]) as f32).atan2((isle.x - ASTRAL[0]) as f32);
@@ -367,6 +443,11 @@ impl WorldGen {
                 }
                 c.put(px, isle.top + 4, pz, parts.chain);
             }
+            IsleKind::Plain if area.house(isle).is_some() => {
+                if let Some(house) = area.house(isle) {
+                    self.draw_house(c, area, theme, &house);
+                }
+            }
             IsleKind::Plain => {
                 // A broken pillar or two: ruins of whatever stood here.
                 let h = hash2(area.seed ^ 0x9111, isle.cell.0, isle.cell.1);
@@ -380,6 +461,55 @@ impl WorldGen {
                 }
             }
         }
+    }
+
+    /// An abandoned house: planked floor with gaps, walls broken at the top, windows,
+    /// a roof fallen in, and a chest in the back corner. The cauldron is a station, put
+    /// there by the game (`House::cauldron`); its corner is kept clear.
+    fn draw_house(&self, c: &mut Canvas, area: &Area, theme: &crate::delve::Theme, house: &House) {
+        let n = HOUSE_HALF;
+        let top = house.top;
+        let h = |u: i32, v: i32, y: i32| unit(hash2(area.seed ^ 0x40_05E ^ (y as u64).wrapping_mul(0x9E37), house.x * 64 + u, house.z * 64 + v));
+        // Which back corner of the roof fell in.
+        let fallen = if h(0, 0, 999) < 0.5 { 1 } else { -1 };
+        let clear = |u: i32, v: i32| (0..=2).contains(&u) && (0..=2).contains(&v);
+        for v in -n..=n {
+            for u in -n..=n {
+                let (x, z) = house.at(u, v);
+                let wall = u.abs() == n || v.abs() == n;
+                let corner = u.abs() == n && v.abs() == n;
+                // The floor: old planks, some gone to the island's own ground.
+                if !wall {
+                    c.put(x, top, z, if h(u, v, 0) < 0.75 { self.ids.planks } else { theme.floor });
+                }
+                if wall {
+                    for y in top + 1..=top + 4 {
+                        let door = v == -n && u == 0 && y <= top + 2;
+                        let window = y == top + 2 && ((u.abs() == n && v == 0) || (v == n && u.abs() == 1));
+                        // Broken at the top, more so at the corner that fell in.
+                        let broken = match y - top {
+                            4 => h(u, v, y) < if u.signum() == fallen && v > 0 { 0.8 } else { 0.4 },
+                            3 => h(u, v, y) < 0.12,
+                            _ => false,
+                        };
+                        if door || window || (broken && !corner) {
+                            continue;
+                        }
+                        c.put(x, y, z, if corner { theme.pillar } else { theme.wall });
+                    }
+                } else if !clear(u, v) && h(u, v, 7) < 0.12 && (u, v) != (-(n - 1), n - 1) && v > -n + 1 {
+                    // Fallen roof planks on the floor (never in the doorway, the chest or the cauldron's corner).
+                    c.put(x, top + 1, z, self.ids.planks);
+                }
+                // The roof, with holes, and one back corner fallen in.
+                let caved = u.signum() == fallen && v > 0 && u.abs() + v >= 3;
+                if !caved && h(u, v, 5) > 0.3 {
+                    c.put(x, top + 5, z, self.ids.planks);
+                }
+            }
+        }
+        let [cx, cy, cz] = house.chest();
+        c.put(cx, cy, cz, self.ids.chest);
     }
 
     fn draw_bridge(&self, c: &mut Canvas, theme: &crate::delve::Theme, a: &Isle, b: &Isle, (x0, z0, x1, z1): (i32, i32, i32, i32)) {
@@ -504,5 +634,34 @@ mod tests {
         assert!(b.covers(p[0], p[2], 0.0));
         let m = a.boss_spot(&b);
         assert!(((p[0] - m[0]).powi(2) + (p[2] - m[2]).powi(2)).sqrt() > 8.0, "the boss stands between you and the prisoner");
+    }
+
+    #[test]
+    fn some_islands_hold_a_house_facing_the_start() {
+        let a = area(3);
+        let houses = a.houses_near(ASTRAL[0] as f32, ASTRAL[2] as f32, MAX_RING);
+        assert!(houses.len() >= 5, "{} houses", houses.len());
+        let plain = (-MAX_RING..=MAX_RING).flat_map(|z| (-MAX_RING..=MAX_RING).map(move |x| (x, z))).filter_map(|(x, z)| a.isle(x, z)).filter(|i| i.kind == IsleKind::Plain).count();
+        assert!(houses.len() * 3 < plain, "only some islands: {} of {plain}", houses.len());
+        for h in houses {
+            let isle = a.isle_at(h.x as f32 + 0.5, h.z as f32 + 0.5).unwrap();
+            assert_eq!(isle.kind, IsleKind::Plain);
+            // The house fits on its island with room to walk round.
+            for (u, v) in [(-HOUSE_HALF, -HOUSE_HALF), (HOUSE_HALF, HOUSE_HALF), (-HOUSE_HALF, HOUSE_HALF), (HOUSE_HALF, -HOUSE_HALF)] {
+                let (x, z) = h.at(u, v);
+                assert!(isle.covers(x as f32 + 0.5, z as f32 + 0.5, -3.0), "{h:?} corner off the island");
+            }
+            // The door side looks towards the start.
+            let (fx, fz) = h.at(0, -HOUSE_HALF);
+            let d = |x: i32, z: i32| ((x - ASTRAL[0]) as f32).hypot((z - ASTRAL[2]) as f32);
+            assert!(d(fx, fz) < d(h.x, h.z), "{h:?} door faces away");
+            let c = h.chest();
+            assert!(a.house_chest(c[0], c[1], c[2]));
+            assert!(!a.house_chest(c[0], c[1] + 1, c[2]));
+            // The cauldron stands inside, clear of the chest.
+            let k = h.cauldron();
+            assert!((k[0] - h.x as f32 - 0.5).abs() < 2.0 && (k[2] - h.z as f32 - 0.5).abs() < 2.0);
+            assert!((k[0] - c[0] as f32 - 0.5).hypot(k[2] - c[2] as f32 - 0.5) > 2.0);
+        }
     }
 }

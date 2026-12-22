@@ -32,7 +32,7 @@ mod structures;
 mod trees;
 mod util;
 
-pub use astral::{in_astral, Area, Isle, IsleKind, ASTRAL};
+pub use astral::{in_astral, Area, House, Isle, IsleKind, ASTRAL};
 pub use biome::{Biome, Biomes, Guaranteed, Quadrant, Region, TreeKind};
 pub use delve::{in_old_pocket, in_pocket, Delves, Floor, FloorPlan, RoomType, POCKET};
 pub use dungeons::{Aabb, Dungeon, Look, SpawnKind, SpawnPoint};
@@ -948,6 +948,32 @@ mod tests {
         assert!(!at(mid, -1).is_air(), "bridge deck at {mid:?}");
         // Nothing when no area is open.
         assert_eq!(g.generate_astral(voxel::BlockPos::new(ASTRAL[0], ASTRAL[1], ASTRAL[2]).chunk(), None).is_uniform(), Some(BlockId::AIR));
+    }
+
+    #[test]
+    fn abandoned_houses_have_a_chest_a_door_and_room_for_the_cauldron() {
+        let g = wg();
+        let theme = g.delves.theme_named("flooded_crypt").unwrap();
+        let area = Area::new(g.seed(), 2, 1, theme);
+        let at = |x: i32, y: i32, z: i32| {
+            let b = voxel::BlockPos::new(x, y, z);
+            let o = b.chunk().origin();
+            g.generate_astral(b.chunk(), Some(&area)).get((b.x - o.x) as usize, (b.y - o.y) as usize, (b.z - o.z) as usize)
+        };
+        let houses = area.houses_near(ASTRAL[0] as f32, ASTRAL[2] as f32, 6);
+        assert!(!houses.is_empty());
+        for h in houses {
+            let [cx, cy, cz] = h.chest();
+            assert_eq!(at(cx, cy, cz), g.ids.chest, "{h:?}");
+            let (dx, dz) = h.at(0, -astral::HOUSE_HALF);
+            assert!(at(dx, h.top + 1, dz).is_air() && at(dx, h.top + 2, dz).is_air(), "doorway open");
+            let k = h.cauldron();
+            for (ox, oz) in [(-0.7, -0.7), (0.7, 0.7), (-0.7, 0.7), (0.7, -0.7)] {
+                let (x, z) = ((k[0] + ox).floor() as i32, (k[2] + oz).floor() as i32);
+                assert!(at(x, h.top + 1, z).is_air(), "cauldron's room at {x} {z}");
+                assert!(!at(x, h.top, z).is_air(), "floor under the cauldron");
+            }
+        }
     }
 
     #[test]

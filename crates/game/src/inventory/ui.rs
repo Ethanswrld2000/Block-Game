@@ -299,7 +299,7 @@ fn open_close(
     (mut spill, mut sound): (MessageWriter<Spill>, MessageWriter<PlaySound>),
     mut cursor: Single<&mut CursorOptions, With<PrimaryWindow>>,
     loot: Option<Res<super::loot::Loot>>,
-    (generator, below): (Option<Res<crate::world::Generator>>, Option<Res<crate::delve::Below>>),
+    (generator, below, astral): (Option<Res<crate::world::Generator>>, Option<Res<crate::delve::Below>>, Option<Res<crate::world::AstralArea>>),
     mut seed: Local<u64>,
 ) {
     motion.now = real.elapsed_secs();
@@ -341,6 +341,8 @@ fn open_close(
             let grid = chests.grid(p);
             let table = if let Some(t) = below.as_ref().and_then(|b| b.chest_table(p)) {
                 t
+            } else if astral.as_ref().and_then(|a| a.0.as_ref()).is_some_and(|a| a.house_chest(p.x, p.y, p.z)) {
+                "astral_house"
             } else if generator.0.island_chest(p.x, p.y, p.z) {
                 "sky_island"
             } else if in_barrow {

@@ -865,6 +865,12 @@ This is not a Minecraft clone: original names, art, creatures and systems only.
   thunder); written into `weather::Conditions` by `astral::weather::conditions` (in `WeatherSet`, after the blend) while
   the camera is there; the weather HUD shows it. The only way in is the vision: found in the region with no visit, or
   flown out past its edge, you wake at the stones. `BLOCKGAME_ASTRAL_WEATHER=starfall` holds one.
+- Abandoned houses (astral islands): `worldgen::astral::House`. Plain islands with radius >= `HOUSE_MIN_RADIUS` (13) hold
+  one at `HOUSE_CHANCE` (0.18): 7x7 walls in the theme (corner pillars, tops broken, windows), plank floor with gaps, a roof
+  with holes and one back corner fallen in, door towards the start island (`Area::house`, `houses_near`). Its chest
+  (`House::chest`, `Area::house_chest`) rolls loot.ron `astral_house` (brewing things, draughts, coin), afresh every visit
+  (`astral::Trip::forget` drops astral chests). Its cauldron is a station put there by `station::house_cauldrons` (within 3
+  cells of you, not saved) and brews the draughts with no unlock (benches.ron `station: "cauldron"`).
 - Vision crystals: places 3-5 in astral.ron (Root-choked Hall, Collapsed Mine, Castle Vault) also need a `crystal` given to
   Brindlespheimer (reply "I brought a crystal.", service `crystal` in `cast::services`; story flag `crystal:<chain>`,
   `astral::rules::{crystal_for, crystal_given}`); sealed ones say so in the vision. 3 and 4 take a `vision_crystal`: from
