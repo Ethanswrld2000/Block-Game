@@ -1,0 +1,96 @@
+// The astral plane's own weather (game::astral::weather). None of the overworld's weather reaches the plane:
+// while you're there these take its place (no clouds, rain, snow, rainbows or the overworld's sun and moon).
+// Each visit starts on a random one; each lasts `seconds` (min, max) of real time, then the next is picked by
+// `weight` (never the same one twice in a row), blending over about 12 s.
+//   zenith, horizon: sky colours (linear rgb), kept violet
+//   fog:     where the haze starts and where nothing shows through (blocks)
+//   light:   scale of the plane's violet light and ambient (1 = normal)
+//   motes:   how thick the drifting motes are (1 = normal)
+//   wind:    wind strength, blocks/s (pushes you like the overworld's wind; wind streaks and the wind sound follow it)
+//   chill:   added to the felt temperature, °C
+//   stars:   shooting stars per minute
+//   rifts:   violet lightning (rifts) between the plane's sky and the void below, with thunder
+(
+    kinds: [
+        (
+            name: "stillness",
+            title: "Stillness",
+            about: "The plane holds its breath",
+            weight: 3.0,
+            seconds: (100.0, 200.0),
+            zenith: (0.012, 0.004, 0.05),
+            horizon: (0.2, 0.05, 0.3),
+            fog: (60.0, 340.0),
+            light: 1.0,
+            motes: 1.0,
+            wind: 0.0,
+            chill: 0.0,
+            stars: 1.0,
+            rifts: false,
+        ),
+        (
+            name: "starfall",
+            title: "Starfall",
+            about: "Stars stream across the sky",
+            weight: 2.0,
+            seconds: (80.0, 150.0),
+            zenith: (0.008, 0.003, 0.04),
+            horizon: (0.16, 0.05, 0.32),
+            fog: (90.0, 440.0),
+            light: 1.1,
+            motes: 1.6,
+            wind: 2.0,
+            chill: 0.0,
+            stars: 40.0,
+            rifts: false,
+        ),
+        (
+            name: "mote_tide",
+            title: "Mote Tide",
+            about: "A glowing haze rolls over the islands",
+            weight: 2.0,
+            seconds: (70.0, 130.0),
+            zenith: (0.03, 0.008, 0.07),
+            horizon: (0.34, 0.09, 0.38),
+            fog: (20.0, 140.0),
+            light: 0.85,
+            motes: 7.0,
+            wind: 3.0,
+            chill: 0.0,
+            stars: 0.0,
+            rifts: false,
+        ),
+        (
+            name: "void_gale",
+            title: "Void Gale",
+            about: "A cold wind blows towards the edge. Mind your footing",
+            weight: 1.5,
+            seconds: (60.0, 110.0),
+            zenith: (0.01, 0.004, 0.045),
+            horizon: (0.17, 0.05, 0.27),
+            fog: (50.0, 300.0),
+            light: 0.9,
+            motes: 2.5,
+            wind: 18.0,
+            chill: -8.0,
+            stars: 0.0,
+            rifts: false,
+        ),
+        (
+            name: "rift_storm",
+            title: "Rift Storm",
+            about: "The sky tears open in violet light",
+            weight: 1.2,
+            seconds: (60.0, 120.0),
+            zenith: (0.005, 0.002, 0.03),
+            horizon: (0.11, 0.03, 0.2),
+            fog: (40.0, 260.0),
+            light: 0.6,
+            motes: 1.5,
+            wind: 8.0,
+            chill: -3.0,
+            stars: 0.0,
+            rifts: true,
+        ),
+    ],
+)

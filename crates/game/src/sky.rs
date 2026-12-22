@@ -248,6 +248,7 @@ pub fn update_sky(
     mut atmos: ResMut<Atmos>,
     sky_stars: Res<SkyStars>,
     eye: Query<&Transform, (With<FlyCamera>, Without<Sun>)>,
+    astral_weather: Option<Res<crate::astral::weather::AstralWeather>>,
 ) {
     let season = seasons.at(&clock);
     let daylight_share = seasons.blended(season, |s| s.daylight);
@@ -369,36 +370,43 @@ pub fn update_sky(
         atmos.dawn = 0.0;
     }
 
-    // Out on the astral plane (`astral`): a realm of its own. No hour or weather,
-    // a deep violet sky full of stars and a glowing magenta horizon, soft
-    // violet light from high above, and a far violet haze.
-    let (zenith, horizon, mid, sun) = match eye.single() {
+    // Out on the astral plane (`astral`): a realm of its own. No hour, no
+    // overworld weather, sun or moon: a deep violet sky full of stars and a
+    // glowing magenta horizon, soft violet light from high above, and a violet
+    // haze, all as the plane's own weather has them (`astral::weather`).
+    let (zenith, horizon, mid, sun, moon) = match eye.single() {
         Ok(e) if crate::astral::in_astral(e.translation) => {
-            let (z, h, m) = (ASTRAL_ZENITH, ASTRAL_HORIZON, ASTRAL_HORIZON.lerp(ASTRAL_ZENITH, 0.6));
-            if let Ok((mut light, mut tf)) = sun_q.single_mut() {
-                light.illuminance = 2_800.0;
-                light.color = Color::linear_rgb(0.8, 0.68, 1.0);
+            let (z, h, fog, light) = match &astral_weather {
+                Some(w) => (w.look.zenith, w.look.horizon, w.look.fog, w.look.light),
+                None => (ASTRAL_ZENITH, ASTRAL_HORIZON, ASTRAL_FOG, 1.0),
+            };
+            // A rift's flash lights the haze violet.
+            let h = h + Vec3::new(0.5, 0.25, 0.8) * (flash * 0.5);
+            let m = h.lerp(z, 0.6);
+            if let Ok((mut light_c, mut tf)) = sun_q.single_mut() {
+                light_c.illuminance = 2_800.0 * light;
+                light_c.color = Color::linear_rgb(0.8, 0.68, 1.0);
                 *tf = Transform::default().looking_to(-Vec3::new(0.25, 1.0, 0.35).normalize(), Vec3::Y);
             }
             ambient.color = Color::linear_rgb(0.72, 0.56, 1.0);
-            ambient.brightness = 480.0;
+            ambient.brightness = 480.0 * light;
             clear.0 = Color::linear_rgb(h.x, h.y, h.z);
-            for mut fog in &mut fog_q {
-                fog.color = Color::linear_rgb(h.x, h.y, h.z);
-                fog.directional_light_color = Color::NONE;
-                fog.falloff = FogFalloff::Linear { start: ASTRAL_FOG.0, end: ASTRAL_FOG.1 };
+            for mut f in &mut fog_q {
+                f.color = Color::linear_rgb(h.x, h.y, h.z);
+                f.directional_light_color = Color::NONE;
+                f.falloff = FogFalloff::Linear { start: fog.0, end: fog.1 };
             }
-            atmos.params.horizon = h.extend(ASTRAL_FOG.0);
-            atmos.params.glow = h.extend(ASTRAL_FOG.1);
-            // The sun is put out of sight, so the stars stay up.
+            atmos.params.horizon = h.extend(fog.0);
+            atmos.params.glow = h.extend(fog.1);
+            // The sun and moon are put out of sight, so the stars stay up.
             let gone = Vec3::new(0.2, -0.95, 0.1).normalize();
             atmos.params.sun = gone.extend(0.0);
             atmos.params.mist.w = 0.0;
             atmos.night = 0.0;
             atmos.dawn = 0.0;
-            (z, h, m, gone)
+            (z, h, m, gone, Vec3::new(-0.2, -0.95, -0.1).normalize())
         }
-        _ => (zenith, horizon, mid, sun),
+        _ => (zenith, horizon, mid, sun, moon),
     };
 
     if let Ok(handle) = dome.single()

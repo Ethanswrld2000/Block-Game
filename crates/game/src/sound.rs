@@ -634,7 +634,10 @@ fn loops(
         }
     }
     let dt = time.delta_secs();
-    let high = ((player.pos.y - 80.0) / 200.0).clamp(0.0, 1.0);
+    // High winds roar up in the overworld's sky; the astral plane and the
+    // dungeons are realms of their own, with only their own wind.
+    let away = crate::astral::in_astral(player.pos) || crate::delve::in_dungeon(player.pos);
+    let high = if away { 0.0 } else { ((player.pos.y - 80.0) / 200.0).clamp(0.0, 1.0) };
     let rain = if conditions.snowing { 0.0 } else { conditions.precipitation.clamp(0.0, 1.0) };
     for (l, mut sink) in &mut q {
         let level = match l {

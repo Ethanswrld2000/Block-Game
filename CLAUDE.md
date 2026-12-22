@@ -858,6 +858,13 @@ This is not a Minecraft clone: original names, art, creatures and systems only.
   frees the prisoner chained at the far side (Messler, C09, at the Rotting Gate; Liora, C08, at the Flooded Crypt). The circle of lights on the start island, falling off, or the
   spirit falling takes you back. Look: violet starry sunless sky and haze (`sky::ASTRAL_*`), drifting motes, no rain.
   Screenshots: `BLOCKGAME_VISION=1`, `BLOCKGAME_ASTRAL=2` (`=2:boss`).
+  The plane is a realm of its own: no overworld clouds, rain, snow, rainbows, sun, moon, seasons, high-altitude wind,
+  weather dial or storm warnings reach it. Its own weather (`astral::weather`, `assets/data/astral_weather.ron`; pure
+  rules in `AstralWeather::advance`): Stillness, Starfall (shooting stars, gizmo lines), Mote Tide (thick motes, close
+  haze), Void Gale (cold wind that pushes you), Rift Storm (violet lightning from above the islands into the void, with
+  thunder); written into `weather::Conditions` by `astral::weather::conditions` (in `WeatherSet`, after the blend) while
+  the camera is there; the weather HUD shows it. The only way in is the vision: found in the region with no visit, or
+  flown out past its edge, you wake at the stones. `BLOCKGAME_ASTRAL_WEATHER=starfall` holds one.
 - Vision crystals: places 3-5 in astral.ron (Root-choked Hall, Collapsed Mine, Castle Vault) also need a `crystal` given to
   Brindlespheimer (reply "I brought a crystal.", service `crystal` in `cast::services`; story flag `crystal:<chain>`,
   `astral::rules::{crystal_for, crystal_given}`); sealed ones say so in the vision. 3 and 4 take a `vision_crystal`: from

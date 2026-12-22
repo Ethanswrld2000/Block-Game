@@ -22,6 +22,7 @@
 
 pub mod rules;
 pub mod vision;
+pub mod weather;
 
 use std::collections::HashSet;
 use std::sync::Arc;
@@ -53,7 +54,7 @@ impl Plugin for AstralPlugin {
         app.insert_resource(Data(data))
             .init_resource::<Astral>()
             .init_resource::<Arrive>()
-            .add_plugins(vision::VisionPlugin)
+            .add_plugins((vision::VisionPlugin, weather::plugin))
             .add_systems(crate::menu::GamePostStartup, start_here.after(crate::world::setup_generator).after(crate::delve::DelveStartup))
             .add_systems(crate::menu::GameUpdate, (arrive, run_visit, slain).chain().after(crate::delve::DelveSet))
             .add_systems(crate::menu::GameUpdate, motes);
@@ -105,7 +106,7 @@ pub struct Visit {
 pub struct Astral {
     pub visit: Option<Visit>,
     /// Visits made this session (each lays the field out afresh).
-    visits: u32,
+    pub visits: u32,
 }
 
 /// Is this point on an astral island field?
@@ -247,16 +248,32 @@ fn run_visit(
     mut toast: MessageWriter<Notice>,
     mut dice: Local<u32>,
 ) {
-    if trip.astral.visit.is_none() || warp.busy() {
+    if warp.busy() {
         return;
     }
     let pos = trip.player.pos;
-    // Gone from the plane some other way (a respawn, a teleport): the visit ends where you are.
-    if !in_astral(pos) {
-        trip.end(None);
+    let to = home(&below, &trip.generator);
+    // The plane is a realm of its own: there's no way in but the vision. Found
+    // there with no visit (flown over to it), you wake by the stones.
+    if trip.astral.visit.is_none() {
+        if in_astral(pos) {
+            put_at(&mut trip.player, &mut trip.cam, to, None);
+            toast.write(Notice::info("The plane lets no one in uninvited").detail("You wake by the stones"));
+        }
         return;
     }
-    let to = home(&below, &trip.generator);
+    // Flown out past the plane's edge: the vision lets go and you wake by the
+    // stones, never out in the overworld's sky.
+    if !in_astral(pos) {
+        let edge = worldgen::astral::ASTRAL_HALF as f32 + 400.0;
+        let near = (pos.x - worldgen::ASTRAL[0] as f32).abs() < edge && (pos.z - worldgen::ASTRAL[2] as f32).abs() < edge && pos.y > worldgen::SKY_MAX as f32;
+        // Gone some other way (a respawn, a teleport): the visit ends where you are.
+        trip.end(near.then_some(to));
+        if near {
+            toast.write(Notice::warn("The vision breaks").detail("You left the plane"));
+        }
+        return;
+    }
     let strength = trip.astral.visit.as_ref().map_or(1.0, |v| trip.data.0.strength(v.chain));
     let Some(v) = trip.astral.visit.as_mut() else { return };
     let area = v.area.clone();
@@ -415,10 +432,13 @@ fn slain(
 }
 
 /// The plane's air: motes of light and wisps drift round you, thicker round the
-/// return circle (the sky itself is in `sky`: violet, starry, sunless).
+/// return circle and in a Mote Tide, and blown in from upwind in a gale (the sky
+/// itself is in `sky`: violet, starry, sunless).
 fn motes(
     time: Res<Time>,
     astral: Res<Astral>,
+    sky: Res<weather::AstralWeather>,
+    wind: Res<crate::wind::Wind>,
     cam: Query<&Transform, With<FlyCamera>>,
     mut bursts: MessageWriter<crate::station::particles::Burst>,
     (mut wait, mut dice): (Local<f32>, Local<u32>),
@@ -433,14 +453,17 @@ fn motes(
     if *wait > 0.0 {
         return;
     }
-    *wait = 0.07;
+    *wait = 0.07 / sky.look.motes.max(0.2);
     let mut rand = || {
         *dice = dice.wrapping_mul(1_664_525).wrapping_add(1_013_904_223);
         (*dice >> 8) as f32 / (1u32 << 24) as f32
     };
     let a = rand() * std::f32::consts::TAU;
     let r = 3.0 + rand() * 16.0;
-    let at = tf.translation + Vec3::new(a.cos() * r, rand() * 10.0 - 4.0, a.sin() * r);
+    // In a strong wind they come in from upwind of you.
+    let d = wind.dir();
+    let upwind = -Vec3::new(d.x, 0.0, d.y) * (wind.speed.min(20.0) * 0.6);
+    let at = tf.translation + upwind + Vec3::new(a.cos() * r, rand() * 10.0 - 4.0, a.sin() * r);
     bursts.write(Burst::new(at, if rand() < 0.65 { BurstKind::Sparkle } else { BurstKind::Wisp }, 1));
     // The circle of lights shimmers.
     let exit = Vec3::from_array(v.area.exit());
