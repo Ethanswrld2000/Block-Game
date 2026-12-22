@@ -14,8 +14,8 @@
 //!
 //! The ring is a quad drawn by `assets/shaders/portal.wesl` (`PortalMaterial`).
 //!
-//! Screenshots: `BLOCKGAME_PORTAL=rise:0.9` puts a Hollow Warden 5 blocks
-//! ahead rising out of its portal and holds it that many seconds in;
+//! Screenshots: `BLOCKGAME_PORTAL=rise:0.9` puts a Hollow Warden 7 blocks
+//! along your look rising out of its portal and holds it that many seconds in;
 //! `=fall:0.6` fells one and holds its portal that far into drawing it in.
 
 pub mod ragdoll;
@@ -198,6 +198,7 @@ fn hold() -> Option<(bool, f32)> {
 /// For screenshots (`BLOCKGAME_PORTAL`): a foe ahead, rising or felled.
 fn held_shot(
     player: Res<crate::player::Player>,
+    mode: Res<crate::player::MoveMode>,
     book: Res<crate::combat::FoeBook>,
     cam: Single<&Transform, (With<FlyCamera>, Without<Ragdoll>)>,
     mut spawn: MessageWriter<crate::combat::SpawnFoe>,
@@ -205,14 +206,15 @@ fn held_shot(
     mut done: Local<u8>,
 ) {
     let Some((fall, _)) = hold() else { return };
-    if !player.ready {
+    if !player.ready && *mode != crate::player::MoveMode::Fly {
         return;
     }
     match *done {
         0 => {
             let Some(kind) = book.kinds.iter().position(|k| k.name == "hollow") else { return };
-            let fwd = Vec3::new(cam.forward().x, 0.0, cam.forward().z).normalize_or(Vec3::NEG_Z);
-            spawn.write(crate::combat::SpawnFoe { portal: !fall, ..crate::combat::SpawnFoe::new(kind, player.pos + fwd * 5.0) });
+            // Where you look, 7 blocks out (it lands on the ground below if any).
+            let at = cam.translation + cam.forward().as_vec3() * 7.0;
+            spawn.write(crate::combat::SpawnFoe { portal: !fall, ..crate::combat::SpawnFoe::new(kind, at) });
             *done = 1;
         }
         1..=20 => *done += 1,
