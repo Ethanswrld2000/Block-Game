@@ -144,13 +144,13 @@ pub fn entry_layer(cause: DamageCause) -> Layer {
     }
 }
 
-fn take_hits(mut hits: MessageReader<Damage>, inv: Res<Inventory>, items: Res<Items>, mut s: ResMut<Survival>, mut toast: MessageWriter<crate::notice::Notice>, boons: Res<crate::delve::boons::Boons>) {
+fn take_hits(mut hits: MessageReader<Damage>, inv: Res<Inventory>, items: Res<Items>, mut s: ResMut<Survival>, mut toast: MessageWriter<crate::notice::Notice>, (boons, perks): (Res<crate::delve::boons::Boons>, Res<crate::progress::skills::Perks>)) {
     for d in hits.read() {
         let h = &mut s.vitals.health;
         let was_mortal = h.mortal();
         // Armor keeps part of the blow off the bar it lands on.
         let layer = entry_layer(d.cause);
-        let amount = d.amount * (1.0 - inv.protection(&items, layer)) * (1.0 - boons.ward());
+        let amount = perks.guarded(d.amount * (1.0 - inv.protection(&items, layer)) * (1.0 - boons.ward()));
         h.hit(layer, amount);
         if d.cause == DamageCause::Piercing {
             // Open wounds keep losing blood for a while.

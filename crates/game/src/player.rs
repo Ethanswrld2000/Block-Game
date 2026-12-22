@@ -115,11 +115,13 @@ pub struct Body {
     pub levitate: bool,
     /// Falling gently (focus ran out while levitating).
     pub feather: bool,
+    /// Multiplies jump speed (skills).
+    pub jump: f32,
 }
 
 impl Default for Body {
     fn default() -> Self {
-        Self { speed: 1.0, fall: 1.0, dizzy: 0.0, shiver: 0.0, frozen: false, levitate: false, feather: false }
+        Self { speed: 1.0, fall: 1.0, dizzy: 0.0, shiver: 0.0, frozen: false, levitate: false, feather: false, jump: 1.0 }
     }
 }
 
@@ -456,7 +458,7 @@ fn walk(
         let max_fall = if body.feather { 5.0 } else { MAX_FALL };
         p.vel.y = (p.vel.y - GRAVITY * dt).max(-max_fall);
         if jump && p.on_ground {
-            p.vel.y = JUMP_SPEED;
+            p.vel.y = JUMP_SPEED * body.jump;
         }
     }
 

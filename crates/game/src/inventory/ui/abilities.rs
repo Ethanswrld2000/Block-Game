@@ -1,4 +1,4 @@
-//! The Abilities tab: your spells as cards on the left, and the skill tree
+//! The Abilities tab: your spells as cards on the left, and the ancestral trees
 //! on the right (`progress::ui` draws the tree over `TreeArea`).
 
 use bevy::prelude::*;
@@ -50,7 +50,7 @@ pub(super) fn build(c: &mut ChildSpawnerCommands, theme: &Theme, d: &Data) {
                             let (s, c) = match (known, on) {
                                 (true, true) => (format!("On, {drain:.1} focus/s"), colors::GOOD),
                                 (true, false) => (format!("{drain:.1} focus/s"), colors::MUTED),
-                                (false, _) => ("Learn it in the tree".to_string(), colors::FAINT),
+                                (false, _) => ("Learn it in the Magician's tree".to_string(), colors::FAINT),
                             };
                             t.spawn(text(s, sizes::SMALL, c));
                         });
@@ -59,10 +59,10 @@ pub(super) fn build(c: &mut ChildSpawnerCommands, theme: &Theme, d: &Data) {
                         }
                     });
             }
-            let pts = d.progress.learned.points;
+            let pts = d.progress.learned.souls;
             col.spawn(Node { column_gap: Val::Px(8.0), align_items: AlignItems::Center, margin: UiRect::top(Val::Px(6.0)), ..default() }).with_children(|r| {
                 r.spawn(theme.icon("icon_star"));
-                r.spawn(text(format!("Level {}, {pts} skill point{} to spend", d.progress.level.level, if pts == 1 { "" } else { "s" }), sizes::BODY, if pts > 0 { colors::GOOD } else { colors::MUTED }));
+                r.spawn(text(format!("Level {}, {pts} ancestral soul{} to spend", d.progress.level.level, if pts == 1 { "" } else { "s" }), sizes::BODY, if pts > 0 { colors::GOOD } else { colors::MUTED }));
             });
         });
         // The tree goes here.

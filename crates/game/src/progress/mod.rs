@@ -2,8 +2,8 @@
 //! spells and the focus that powers them, and the skill tree screen (`ui`).
 //!
 //! XP comes from mining, hunting, crafting and finding places (amounts in
-//! `assets/data/progression.ron`). Each level gives a skill point to spend in
-//! the tree (K). Spells: G levitates (Space rises, Ctrl/C sinks), X calls a
+//! `assets/data/progression.ron`). Each level gives an ancestral soul to spend
+//! in the three ancestral trees (K). Spells: G levitates (Space rises, Ctrl/C sinks), X calls a
 //! light, V warms you. They drain focus, which refills while unused.
 
 pub mod skills;
@@ -72,7 +72,7 @@ pub struct Progress {
 
 impl Progress {
     fn new(p: &Progression) -> Self {
-        Self { level: Level::default(), learned: Learned { points: p.start_points, ..default() }, focus: BASE_FOCUS, sky: false, found: Default::default() }
+        Self { level: Level::default(), learned: Learned { souls: p.start_points, ..default() }, focus: BASE_FOCUS, sky: false, found: Default::default() }
     }
 }
 
@@ -216,8 +216,8 @@ fn gain_xp(mut gains: MessageReader<GainXp>, prog: Res<Progression>, mut progres
         let p = &mut *progress;
         let up = p.level.add(&prog, g.xp);
         if up > 0 {
-            p.learned.points += up * prog.points;
-            toast.write(Notice::good(format!("Level {}!", p.level.level)).detail(format!("{} skill point{} to spend (K)", p.learned.points, if p.learned.points == 1 { "" } else { "s" })));
+            p.learned.souls += up * prog.points;
+            toast.write(Notice::good(format!("Level {}!", p.level.level)).detail(format!("{} ancestral soul{} to spend (K)", p.learned.souls, if p.learned.souls == 1 { "" } else { "s" })));
         }
     }
 }
@@ -323,6 +323,7 @@ fn cast(
 /// Skills and spells change how the body moves.
 fn apply_to_body(perks: Res<Perks>, spells: Res<Spells>, mut body: ResMut<Body>) {
     body.speed *= 1.0 + perks.speed;
+    body.jump *= perks.jump_speed();
     body.levitate = spells.levitate;
     body.feather = spells.feather;
 }
@@ -357,21 +358,50 @@ fn follow_light(
     }
 }
 
-fn load_progress(dir: Res<SaveDir>, tree: Res<Tree>, mut progress: ResMut<Progress>, mut perks: ResMut<Perks>, mut spells: ResMut<Spells>) {
+/// `progress.ron` from before the ancestral trees: the old skill tree's nodes.
+#[derive(Deserialize)]
+struct OldProgress {
+    level: Level,
+    focus: f32,
+    #[serde(default)]
+    sky: bool,
+    #[serde(default)]
+    found: std::collections::BTreeSet<String>,
+}
+
+/// Every soul a character has earned: the start, one per level, one per sky shrine.
+fn souls_earned(prog: &Progression, p: &Progress) -> u32 {
+    let shrines = p.found.iter().filter(|k| k.starts_with("shrine:")).count() as u32;
+    prog.start_points + p.level.level.saturating_sub(1) * prog.points + shrines
+}
+
+fn load_progress(dir: Res<SaveDir>, tree: Res<Tree>, prog: Res<Progression>, mut progress: ResMut<Progress>, mut perks: ResMut<Perks>, mut spells: ResMut<Spells>) {
     if !screenshot_run()
         && let Ok(text) = std::fs::read_to_string(dir.file("progress.ron"))
     {
         match ron::from_str::<Progress>(&text) {
             Ok(p) => *progress = p,
-            Err(e) => warn!("progress.ron: {e}"),
+            Err(e) => match ron::from_str::<OldProgress>(&text) {
+                // The old tree is gone: everything earned comes back as souls.
+                Ok(old) => {
+                    *progress = Progress { level: old.level, learned: Learned::default(), focus: old.focus, sky: old.sky, found: old.found };
+                    progress.learned.souls = souls_earned(&prog, &progress);
+                }
+                Err(_) => warn!("progress.ron: {e}"),
+            },
         }
     }
-    // `BLOCKGAME_SKILLS=n` hands out n extra points and learns the root and Mystic (for screenshots).
+    // Skills taken out of skills.ron give their souls back.
+    if progress.learned.drop_unknown(&tree) > 0 {
+        progress.learned.souls = souls_earned(&prog, &progress).saturating_sub(progress.learned.spent(&tree));
+    }
+    // `BLOCKGAME_SKILLS=n` hands out n extra souls and learns the Magician's first two skills (for screenshots).
     if let Ok(n) = std::env::var("BLOCKGAME_SKILLS").map(|v| v.parse::<u32>().unwrap_or(0)) {
-        progress.learned.points += n;
-        let _ = progress.learned.take(&tree, skills::Node::Major(tree.root));
-        if let Some(m) = tree.majors.iter().position(|m| m.name == "mystic") {
-            let _ = progress.learned.take(&tree, skills::Node::Major(m));
+        progress.learned.souls += n;
+        for id in ["mg_spark", "mg_rising"] {
+            if let Some(s) = tree.find(id) {
+                let _ = progress.learned.take(&tree, s);
+            }
         }
     }
     *perks = progress.learned.perks(&tree);
@@ -413,22 +443,32 @@ fn save_progress_on_exit(mut exit: MessageReader<AppExit>, dir: Res<SaveDir>, p:
 mod tests {
     use super::*;
 
-    /// Balance: with the first two nodes (Wanderer, Mystic) a full focus bar
+    /// Balance: with the Magician's first two skills a full focus bar
     /// lifts you from sea level to the lowest sky islands.
     #[test]
     fn levitation_reaches_the_sky_islands() {
         let tree = Tree::from_ron(include_str!("../../../../assets/data/skills.ron")).unwrap();
         let prog = Progression::from_ron(include_str!("../../../../assets/data/progression.ron")).unwrap();
         let mut p = Progress::new(&prog);
-        p.learned.points += prog.points; // level 2
-        p.learned.take(&tree, skills::Node::Major(tree.root)).unwrap();
-        let mystic = tree.majors.iter().position(|m| m.name == "mystic").unwrap();
-        p.learned.take(&tree, skills::Node::Major(mystic)).unwrap();
+        p.learned.souls += prog.points; // level 2
+        p.learned.take(&tree, tree.find("mg_spark").unwrap()).unwrap();
+        p.learned.take(&tree, tree.find("mg_rising").unwrap()).unwrap();
         let perks = p.learned.perks(&tree);
         assert!(perks.spells.contains(&Spell::Levitation));
         let seconds = perks.max_focus() / (LEVITATE_DRAIN * (1.0 - perks.levitate_cost));
         let climb = seconds * LEVITATE_UP;
         let lowest_island_top = (worldgen::SKY_MIN + 40) as f32;
         assert!(climb > lowest_island_top - worldgen::SEA_LEVEL as f32, "climbs {climb:.0} blocks");
+    }
+
+    /// A save from the old skill tree loads with every earned soul back.
+    #[test]
+    fn old_saves_get_their_souls_back() {
+        let prog = Progression::from_ron(include_str!("../../../../assets/data/progression.ron")).unwrap();
+        let text = r#"(level: (level: 4, xp: 10.0), learned: (taken: [Major(0), Minor(0, 2)], points: 1), focus: 30.0, found: ["shrine:1,2,3"])"#;
+        assert!(ron::from_str::<Progress>(text).is_err());
+        let old: OldProgress = ron::from_str(text).unwrap();
+        let p = Progress { level: old.level, learned: Learned::default(), focus: old.focus, sky: old.sky, found: old.found };
+        assert_eq!(souls_earned(&prog, &p), prog.start_points + 3 * prog.points + 1);
     }
 }

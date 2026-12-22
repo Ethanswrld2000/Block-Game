@@ -105,7 +105,7 @@
     (name: "burnt_stem", top: "burnt_stem", hardness: 1.2, material: "wood", tree: trunk),
     (name: "burnt_cap", top: "burnt_cap", hardness: 0.9, material: "wood", tree: crown),
     (name: "grave", top: "grave", hardness: 4.5, material: "stone"),
-    // On the biggest sky islands: right click once for a skill point (game::shrine). Can't be broken.
+    // On the biggest sky islands: right click once for an ancestral soul (game::shrine). Can't be broken.
     (name: "sky_shrine", top: "sky_shrine_top", side: "sky_shrine", hardness: -1.0, material: "stone", light: 11),
     // Biome round 2: fungal ground and mushrooms, shrubs and brush, redwoods.
     (name: "spore_soil", top: "spore_soil", bottom: "dirt", side: "spore_soil_side", hardness: 1.2, material: "soil", dig_to: "dirt_layer_6"),
