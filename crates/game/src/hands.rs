@@ -12,6 +12,7 @@ use voxel::{BlockDef, Face};
 use crate::blocks::{Blocks, VoxelMaterial};
 use crate::camera::FlyCamera;
 use crate::interact::{Hand, HandAnim, Mining, OffHand, Wielded};
+use crate::item_3d::ItemModels;
 use crate::item_art::ItemArt;
 use crate::items::{ItemId, ItemKind, Items};
 use crate::player::{MoveMode, Player};
@@ -60,11 +61,41 @@ pub(crate) struct Held {
     /// Its own transform from when it was built, put back when a shield
     /// (which `strap_shields` moves onto the forearm) leaves the hand.
     home: Option<Transform>,
+    /// On a first-person arm: a 3D item (`item_3d`) isn't held in the fist
+    /// but carried in both hands (`Carried`).
+    view: bool,
 }
+
+/// What first person carries in both hands: an item with a 3D model
+/// (a station, an urn, the airship), held out in front between the fists.
+#[derive(Component, Default)]
+pub(crate) struct Carried {
+    showing: Option<ItemId>,
+    /// Half its width and height as carried, so the fists go to its sides.
+    half: Vec2,
+}
+
+/// The item that first person carries in both hands, if any: the right
+/// hand's when it has a 3D model, else the left's.
+fn carried_item(wielded: &Wielded, off: &OffHand, models: Option<&ItemModels>) -> Option<ItemId> {
+    let models = models?;
+    wielded.0.filter(|i| models.has(*i)).or(off.0.filter(|i| models.has(*i)))
+}
+
+/// Longest side of a carried 3D item, in metres in front of the eye.
+const CARRY_LENGTH: f32 = 0.3;
+/// Where a carried item sits, relative to the eye, and how far it's turned to show a corner.
+const CARRY_AT: Vec3 = Vec3::new(0.0, -0.25, -0.62);
+const CARRY_YAW: f32 = -0.25;
+fn carry_turn() -> Quat {
+    Quat::from_rotation_y(CARRY_YAW)
+}
+/// Longest side of a 3D item held in a body's fist (third person, the inventory picture).
+const FIST_LENGTH: f32 = 0.5;
 
 impl Held {
     pub(crate) fn new(hand: Hand) -> Self {
-        Self { hand, fixed: None, showing: None, home: None }
+        Self { hand, fixed: None, showing: None, home: None, view: false }
     }
 
     pub(crate) fn hand(&self) -> Hand {
@@ -77,7 +108,7 @@ impl Held {
 
     /// A fist that always holds `item` (foes' weapons).
     pub(crate) fn holding(item: ItemId) -> Self {
-        Self { hand: Hand::Right, fixed: Some(item), showing: None, home: None }
+        Self { hand: Hand::Right, fixed: Some(item), showing: None, home: None, view: false }
     }
 }
 
@@ -139,6 +170,7 @@ fn spawn_hands(
     let fist = meshes.add(Cuboid::new(0.075, 0.075, 0.075));
     let sleeve_mat = materials.add(StandardMaterial { base_color: rgb(looks.0.shirt), perceptual_roughness: 1.0, ..default() });
     let skin_mat = materials.add(StandardMaterial { base_color: rgb(looks.0.skin), perceptual_roughness: 0.9, ..default() });
+    commands.spawn((Carried::default(), Transform::from_translation(CARRY_AT), Visibility::Hidden, ChildOf(cam)));
     for hand in [Hand::Right, Hand::Left] {
         commands.entity(cam).with_children(|c| {
             c.spawn((HandRoot(hand), Transform::from_translation(base_position(hand)), Visibility::default())).with_children(|h| {
@@ -146,7 +178,7 @@ fn spawn_hands(
                 h.spawn((Mesh3d(fist.clone()), MeshMaterial3d(skin_mat.clone()), Transform::default(), NotShadowCaster));
                 // Items are held tilted up and forward.
                 h.spawn((
-                    Held::new(hand),
+                    Held { view: true, ..Held::new(hand) },
                     // Items are life-size; at arm's length in front of the
                     // eye they read better a bit smaller.
                     Transform::from_xyz(0.0, 0.03, -0.02).with_rotation(Quat::from_rotation_x(0.9)).with_scale(Vec3::splat(0.42)),
@@ -199,7 +231,9 @@ fn update_held(
     items: Res<Items>,
     blocks: Res<Blocks>,
     art: Option<Res<ItemArt>>,
+    models: Option<Res<ItemModels>>,
     mut held: Query<(Entity, &mut Held)>,
+    mut carried: Query<(Entity, &mut Carried)>,
     mut meshes: ResMut<Assets<Mesh>>,
     mut materials: ResMut<Assets<StandardMaterial>>,
 ) {
@@ -207,12 +241,31 @@ fn update_held(
     if !art.ready {
         return;
     }
+    let models = models.as_deref();
+    let carry = carried_item(&wielded, &off, models);
+    for (e, mut c) in &mut carried {
+        if c.showing == carry {
+            continue;
+        }
+        c.showing = carry;
+        commands.entity(e).despawn_children();
+        if let Some(model) = carry.and_then(|i| models?.get(i)) {
+            let k = model.fit(CARRY_LENGTH);
+            let size = model.size() * k;
+            // Turned by `CARRY_YAW`, its sides reach this far either way.
+            let wide = size.x * CARRY_YAW.cos().abs() + size.z * CARRY_YAW.sin().abs();
+            c.half = Vec2::new(wide, size.y) / 2.0;
+            commands.entity(e).with_children(|c| model.spawn(c, k, ()));
+        }
+    }
     for (e, mut h) in &mut held {
         let id = match h.fixed {
             Some(item) => Some(item),
             None if h.hand == Hand::Right => wielded.0,
             None => off.0,
         };
+        // First-person fists leave a carried item to `Carried`.
+        let id = if h.view && carry.is_some() { None } else { id };
         if h.showing == Some(id) {
             continue;
         }
@@ -220,6 +273,12 @@ fn update_held(
         commands.entity(e).despawn_children();
         let Some(id) = id else { continue };
         let item = items.get(id);
+        // A 3D item in a body's fist: a small copy of the thing.
+        if let Some(model) = models.and_then(|m| m.get(id)) {
+            let k = model.fit(FIST_LENGTH);
+            commands.entity(e).with_children(|c| model.spawn(c, k, ()));
+            continue;
+        }
         commands.entity(e).with_children(|c| match &item.kind {
             ItemKind::Block(b) => {
                 let mesh = meshes.add(block_mesh(blocks.registry.get(*b), 0.26));
@@ -325,6 +384,7 @@ pub(crate) fn pose_hands(
     guard: Res<crate::combat::Guard>,
     grab: Res<crate::station::grab::Grab>,
     chest: Res<crate::chest_lid::ChestOpen>,
+    mut carried: Query<(&Carried, &mut Transform, &mut Visibility), Without<HandRoot>>,
     (playing, talk, spirit, warp): (Res<crate::cutscene::Playing>, Res<crate::npc::talk::Talk>, Res<crate::dungeon::spirit::Spirit>, Res<crate::delve::warp::Warp>),
     mut frozen: Local<Option<Option<f32>>>,
     mut roots: Query<(&HandRoot, &mut Transform, &mut Visibility)>,
@@ -334,13 +394,15 @@ pub(crate) fn pose_hands(
     // away (the cast shows its own two hands).
     let away = playing.active() || talk.active() || talk.scene.is_some() || spirit.hides_hands() || warp.busy();
     let frozen = *frozen.get_or_insert_with(frozen_swing);
+    // Carrying a 3D item in both hands (`Carried`).
+    let carry = carried.single().ok().and_then(|(c, _, _)| c.showing.map(|_| c.half));
     for (root, mut tf, mut vis) in &mut roots {
         let hand = root.0;
         // In third person your body holds things instead; the left arm only
         // comes up while it holds something.
         // Both come up to hold an urn (`station::grab`).
         let held = grab.blend();
-        let shown = !away && !view.pulled && (hand == Hand::Right || off.0.is_some() || held > 0.001);
+        let shown = !away && !view.pulled && (hand == Hand::Right || off.0.is_some() || held > 0.001 || carry.is_some());
         let want = if shown { Visibility::Inherited } else { Visibility::Hidden };
         if *vis != want {
             *vis = want;
@@ -404,6 +466,31 @@ pub(crate) fn pose_hands(
         let lag_rot = Quat::from_rotation_y(ly) * Quat::from_rotation_x(lp) * Quat::from_rotation_z(-ly * 0.6);
         tf.translation = base_position(hand) + sway + to_mouth + Vec3::Y * (lift + drop) + swing_pos * mirror + sprint_pos + lag_pos;
         tf.rotation = lag_rot * drop_rot * sprint_rot * swing_rot * Quat::from_rotation_x(0.5 * e) * Quat::from_rotation_y(side * 0.5 * e);
+        // Carrying a 3D item: both fists on its sides, turned in against it,
+        // the thing between them moving with the same sway, landings and look lag.
+        if let Some(half) = carry {
+            let motion = sway + Vec3::Y * drop + lag_pos;
+            let turn = lag_rot * drop_rot;
+            // Under its sides, a little below the middle.
+            let grip = CARRY_AT + Vec3::new(side * (half.x + 0.03), -half.y * 0.35, 0.03);
+            tf.translation = grip + motion;
+            tf.rotation = turn * Quat::from_rotation_y(side * 0.45) * Quat::from_rotation_z(side * 0.5) * Quat::from_rotation_x(-0.2);
+            if hand == Hand::Right
+                && let Ok((_, mut ctf, mut cvis)) = carried.single_mut()
+            {
+                ctf.translation = CARRY_AT + motion;
+                ctf.rotation = turn * carry_turn();
+                let want = if shown { Visibility::Inherited } else { Visibility::Hidden };
+                if *cvis != want {
+                    *cvis = want;
+                }
+            }
+        } else if hand == Hand::Right
+            && let Ok((_, _, mut cvis)) = carried.single_mut()
+            && *cvis != Visibility::Hidden
+        {
+            *cvis = Visibility::Hidden;
+        }
         // Holding an urn by its shoulders: the hands go to its sides, the
         // arms angled out and the fists turned in against the clay.
         if held > 0.001 {

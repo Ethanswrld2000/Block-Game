@@ -909,6 +909,12 @@ This is not a Minecraft clone: original names, art, creatures and systems only.
   then places `AROUND` 60 blocks out), each from a spot with a 50-block cube of clear air round the camera
   (`pick_shots`, pure, from loaded chunks), drifting slowly round what it films, black between shots; then you get up
   and the camera returns to your eyes. HUD and arms hidden through the talk's bars (`Talk.scene`), `Menus.still` set.
+- 3D items: `game::item_3d`. Items that are real things (`Station(..)` items, carried urns, the airship) get their
+  model (`ItemModels`: the same boxes as in the world, `models::parts` + bench tool, `airship::model_boxes`). At the start
+  each is filmed once (orthographic camera on render layer 6, `FILM_SECONDS`) into a picture the size of its sprite at 2x,
+  which `ItemArt::image` hands out instead of the sprite (`set_icon`). First person carries one in both hands
+  (`hands::Carried`, fists on its sides, `CARRY_*`); a body's fist (third person, inventory picture) holds a small copy;
+  dropped, it lies as a small copy (`world_items`).
 - Next: see `docs/GAMEPLAY_LOOP.md`.
 
 ## Testing without a screen

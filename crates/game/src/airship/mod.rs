@@ -527,9 +527,13 @@ fn draw_ships(
     }
 }
 
-/// The ship's boxes, in its own frame (bow toward -z, keel bottom at y 0). Also used
-/// for the cutscene airship (`cutscene::props`).
-pub fn build_model(commands: &mut Commands, meshes: &mut Assets<Mesh>, materials: &mut Assets<StandardMaterial>, tf: Transform) -> Entity {
+/// One box of the ship: size, middle, material.
+pub type ShipBox = (Vec3, Vec3, Handle<StandardMaterial>);
+
+/// The ship's boxes (size, middle, material), in its own frame (bow toward
+/// -z, keel bottom at y 0), and the propeller's wood. Also drawn for the
+/// airship item (`item_3d`).
+pub fn model_boxes(materials: &mut Assets<StandardMaterial>) -> (Vec<ShipBox>, Handle<StandardMaterial>) {
     let mut mat = |r: f32, g: f32, b: f32, metal: bool| {
         materials.add(StandardMaterial {
             base_color: Color::srgb(r, g, b),
@@ -547,7 +551,7 @@ pub fn build_model(commands: &mut Commands, meshes: &mut Assets<Mesh>, materials
     let iron = mat(0.3, 0.3, 0.32, true);
     let brass = mat(0.72, 0.56, 0.26, true);
     #[rustfmt::skip]
-    let parts: Vec<(Vec3, Vec3, Handle<StandardMaterial>)> = vec![
+    let parts: Vec<ShipBox> = vec![
         // Hull: keel, sides, bow and stern.
         (Vec3::new(1.4, 0.3, 5.6), Vec3::new(0.0, 0.15, 0.0), dark.clone()),
         (Vec3::new(2.6, 0.7, 6.4), Vec3::new(0.0, 0.65, 0.0), wood.clone()),
@@ -578,15 +582,25 @@ pub fn build_model(commands: &mut Commands, meshes: &mut Assets<Mesh>, materials
         (Vec3::new(0.06, 0.9, 0.9), Vec3::new(0.0, 6.3, 3.6), stripe.clone()),
         (Vec3::new(1.6, 0.06, 0.8), Vec3::new(0.0, 5.5, 4.0), stripe.clone()),
     ];
-    let blade = meshes.add(Cuboid::new(1.5, 0.16, 0.05));
-    let cross = meshes.add(Cuboid::new(0.16, 1.5, 0.05));
+    (parts, wood)
+}
+
+/// Where the propeller turns, and its two blades (size each).
+pub const PROPELLER_AT: Vec3 = Vec3::new(0.0, 0.95, 4.08);
+pub const PROPELLER_BLADES: [Vec3; 2] = [Vec3::new(1.5, 0.16, 0.05), Vec3::new(0.16, 1.5, 0.05)];
+
+/// The ship's model (`model_boxes` and a turning propeller). Also used
+/// for the cutscene airship (`cutscene::props`).
+pub fn build_model(commands: &mut Commands, meshes: &mut Assets<Mesh>, materials: &mut Assets<StandardMaterial>, tf: Transform) -> Entity {
+    let (parts, wood) = model_boxes(materials);
+    let [blade, cross] = PROPELLER_BLADES.map(|b| meshes.add(Cuboid::new(b.x, b.y, b.z)));
     commands
         .spawn((tf, Visibility::default()))
         .with_children(|c| {
         for (size, at, m) in parts {
             c.spawn((Mesh3d(meshes.add(Cuboid::new(size.x, size.y, size.z))), MeshMaterial3d(m), Transform::from_translation(at)));
         }
-        c.spawn((Propeller, Transform::from_xyz(0.0, 0.95, 4.08), Visibility::default())).with_children(|p| {
+        c.spawn((Propeller, Transform::from_translation(PROPELLER_AT), Visibility::default())).with_children(|p| {
             p.spawn((Mesh3d(blade), MeshMaterial3d(wood.clone()), Transform::default(), NotShadowCaster));
             p.spawn((Mesh3d(cross), MeshMaterial3d(wood.clone()), Transform::default(), NotShadowCaster));
         });

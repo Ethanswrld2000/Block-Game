@@ -110,7 +110,7 @@ fn update_hotbar(
     mut ready: Local<bool>,
 ) {
     let Some(art) = art else { return };
-    if *ready && !(hands.is_changed() || hotbar.is_changed() || inv.is_changed() || wielded.is_changed()) {
+    if *ready && !(hands.is_changed() || hotbar.is_changed() || inv.is_changed() || wielded.is_changed() || art.is_changed()) {
         return;
     }
     *ready = true;

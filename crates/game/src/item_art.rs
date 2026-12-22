@@ -99,6 +99,8 @@ pub struct ItemArt {
     materials: [Handle<StandardMaterial>; 3],
     /// The models are built.
     pub ready: bool,
+    /// Pictures filmed from items' 3D models (`item_3d`), used in place of their sprites.
+    icons: Vec<Option<Handle<Image>>>,
     /// Better versions of an item use the plain one's sprite.
     items: Items,
 }
@@ -118,10 +120,22 @@ impl ItemArt {
         self.sprites.get(self.slot(id)).copied().flatten().map(|(_, r)| r.size())
     }
 
-    /// The sprite as a UI image.
+    /// The item's picture as a UI image: its filmed 3D model if it has one, else its sprite.
     pub fn image(&self, id: ItemId) -> Option<ImageNode> {
+        if let Some(icon) = self.icons.get(self.slot(id)).cloned().flatten() {
+            return Some(ImageNode::new(icon));
+        }
         let (sheet, r) = self.sprites.get(self.slot(id)).copied().flatten()?;
         Some(ImageNode { image: self.sheets[self.sheet(sheet)].clone(), rect: Some(r.as_rect()), ..default() })
+    }
+
+    /// Use a filmed picture of the item's 3D model as its icon.
+    pub fn set_icon(&mut self, id: ItemId, image: Handle<Image>) {
+        let slot = self.slot(id);
+        if self.icons.len() <= slot {
+            self.icons.resize(slot + 1, None);
+        }
+        self.icons[slot] = Some(image);
     }
 
     /// The sprite's average colour (its opaque pixels), once the sheet has loaded.
@@ -172,7 +186,7 @@ fn setup(mut commands: Commands, assets: Res<AssetServer>, items: Res<Items>, mu
         materials.add(StandardMaterial { base_color_texture: Some(image), perceptual_roughness: 0.9, reflectance: 0.2, ..default() })
     });
     let models = vec![None; sprites.len()];
-    commands.insert_resource(ItemArt { sheets, sprites, models, materials, ready: false, items: items.clone() });
+    commands.insert_resource(ItemArt { sheets, sprites, models, materials, ready: false, icons: Vec::new(), items: items.clone() });
 }
 
 fn build_models(art: Option<ResMut<ItemArt>>, images: Res<Assets<Image>>, mut meshes: ResMut<Assets<Mesh>>) {
