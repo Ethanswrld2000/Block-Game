@@ -886,6 +886,18 @@ This is not a Minecraft clone: original names, art, creatures and systems only.
   dev menu's Creatures tab ("Giant worm") or Ctrl+Shift+U spawns one.
   Screenshots: `BLOCKGAME_WORM=19[:1.2]` runs a worm's hunt for a spot that far ahead of the camera until it's that many
   seconds into a leap, then holds it still.
+- Watcher angel: `game::watcher` (numbers in `assets/data/watcher.ron`, pure rules in `watcher::rules`). A flying eye with
+  feathered wings and a gold halo (box model: eyeball with veins, iris + pupil that move to where it looks, lids that blink,
+  narrow while it circles and open wide to scream). States: Wander (drifts round where it came in) -> Circle (orbits you
+  at `circle_radius`, watching your guard) -> Scream after `guard_wait` (1.5 s) with your guard down -> a hard lunge
+  (`scream_mult`); guard kept up, a plain Windup -> Lunge after `circle_max`. A blow (`Strike`/`Swung`) throws it away
+  tumbling (Hurt) -> Dazed (drifts, eye rolling) -> Regain (looks at you) -> Windup -> Lunge. A lunge caught on your guard
+  bounces it off (parries slow time, the scream lunge costs twice the stamina). Eyes keep `ROOM` apart. On the astral
+  plane flocks of 1-3 (`rules::size`) come in from open air 22-34 blocks out at about your eye height, first after 45 s,
+  then faster as `astral::rules::pressure` rises, capped by `rules::cap`; scaled by place strength and pressure; they go
+  with the visit, and their fall rolls the astral loot (`FoeSlain` with the astral tag). Not saved. Ctrl+Shift+Y or the
+  dev menu's Creatures tab spawns three; sounds `watcher_*` (`gen_placeholder_sounds.py --only watcher_`). Screenshots:
+  `BLOCKGAME_WATCHER=3[:circle|scream|lunge|hurt|dazed]` holds them still in front of you.
 - Notices: `game::notice` is the one way to tell the player something on screen (the old `survival::Toast` and the
   big place title cards are gone). Write a `notice::Notice` message: `Notice::info(..)`, `good`, `warn`, `xp(why, xp)`,
   `place(name, about)`, plus `.detail(..)` (smaller words after), `.keyed(..)` (replaces the showing one with that key,

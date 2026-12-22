@@ -204,6 +204,20 @@ def main():
     ui()
     music()
     dungeon()
+    watcher()
+
+
+def watcher():
+    """The watcher angel: a shrill, wavering scream, the rush of its lunge, and a wet squeal when hit."""
+    tt = t(0.75)
+    f = 700 + 900 * (tt / 0.75) + 60 * np.sin(2 * np.pi * 23 * tt)
+    shriek = sum(np.sin(2 * np.pi * np.cumsum(f * m) / RATE) / m for m in (1, 1.51, 2.03))
+    shriek = shriek * np.sin(np.pi * tt / 0.75) ** 0.6 + highpass(noise(0.75), 0.3) * 0.35 * np.sin(np.pi * tt / 0.75)
+    save("watcher_scream", shriek)
+    tt = t(0.45)
+    save("watcher_lunge", highpass(noise(0.45), 0.08) * np.sin(np.pi * tt / 0.45) ** 3 + np.sin(2 * np.pi * np.cumsum(500 - 300 * tt / 0.45) / RATE) * env(len(tt), 0.02, 0.15) * 0.3)
+    tt = t(0.3)
+    save("watcher_hurt", np.sin(2 * np.pi * np.cumsum(1100 - 1500 * tt) / RATE) * env(len(tt), 0.005, 0.08) + lowpass(noise(0.3), 0.1) * env(len(tt), 0.002, 0.04))
 
 
 def sweep(seconds, f0, f1, decay=0.05, attack=0.004):

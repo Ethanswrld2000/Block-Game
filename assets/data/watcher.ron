@@ -1,0 +1,64 @@
+// The watcher angel (`game::watcher`): a winged eye that floats over the astral plane.
+// Sizes and distances in blocks, speeds in blocks per second, times in seconds.
+(
+    name: "Watcher Angel",
+    // The eyeball's width.
+    size: 1.1,
+    health: 16.0,
+    // How fast it speeds up and slows down (blocks per second, per second).
+    accel: 14.0,
+    wander_speed: 2.2,
+    // How far it drifts from where it came in, and seconds between wander goals.
+    roam: 14.0,
+    wander_every: 4.0,
+    // Notices you within this, loses you past `forget`.
+    sense: 30.0,
+    forget: 55.0,
+    // Circling: how far out, how far above your eyes, how fast round.
+    circle_radius: 5.5,
+    circle_height: 1.2,
+    circle_speed: 6.5,
+    // Seconds you can leave your guard down while it circles before it screams.
+    guard_wait: 1.5,
+    // Longest it circles a guarded you before it lunges anyway.
+    circle_max: 4.5,
+    // The scream: it hangs still and shrieks this long, then lunges hard.
+    scream_time: 0.6,
+    // A plain lunge: it draws back this long, then dashes through where you stood.
+    windup: 0.35,
+    lunge_speed: 17.0,
+    scream_speed: 23.0,
+    lunge_time: 0.9,
+    // How far past you a lunge carries.
+    overshoot: 3.0,
+    lunge_damage: 5.0,
+    // The scream lunge hits this many times harder.
+    scream_mult: 2.0,
+    // Hit: how hard a blow throws it back, then seconds tumbling, drifting dazed, and finding you again.
+    knock: 11.0,
+    hurt_time: 0.45,
+    dazed_time: 1.0,
+    regain_time: 0.5,
+    // XP for putting one down.
+    xp: 8.0,
+    // Flocks on the astral plane (they come in from the open sky round you, near your height).
+    flock: (
+        // Seconds into a visit before the first flock, then seconds between flocks at the start.
+        first: 45.0,
+        every: 60.0,
+        // Flocks come faster the longer you stay, never more often than this.
+        every_min: 18.0,
+        // Most up at once at the start, how many more per minute you stay, and the most ever.
+        cap: 2,
+        cap_per_minute: 0.5,
+        cap_max: 9,
+        // Flat distance from you they come in at.
+        near: 22.0,
+        far: 34.0,
+    ),
+    eye_color: (0.93, 0.91, 0.86),
+    vein_color: (0.72, 0.22, 0.26),
+    iris_color: (0.48, 0.30, 0.88),
+    wing_color: (0.96, 0.95, 1.0),
+    halo_color: (1.0, 0.85, 0.42),
+)
