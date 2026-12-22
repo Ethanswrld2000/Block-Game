@@ -26,6 +26,8 @@ const FAR: f32 = 750.0;
 const AHEAD: f32 = 0.65;
 /// Colour of the bolt (linear, bright enough for bloom).
 const CORE: [f32; 3] = [6.0, 6.5, 9.0];
+/// A rift on the astral plane (`astral::weather`'s Rift Storm): violet.
+const RIFT: [f32; 3] = [6.5, 2.4, 10.0];
 
 pub struct LightningPlugin;
 
@@ -204,8 +206,9 @@ fn strike(
             if col.land == worldgen::Land::Void { eye.y - 300.0 } else { col.height as f32 + 1.0 }
         })
         .unwrap_or(eye.y - 40.0);
-    // From the low cloud deck, or well above high ground.
-    let top_y = LAYERS[0].y.max(ground + 90.0);
+    // From the low cloud deck, or well above high ground. On the astral plane
+    // a rift tears from high over the islands down into the void below.
+    let top_y = if crate::astral::in_astral(eye) { eye.y + 140.0 + rng.next() * 80.0 } else { LAYERS[0].y.max(ground + 90.0) };
     let top = Vec3::new(at.x + rng.signed() * 25.0, top_y, at.z + rng.signed() * 25.0);
     let bottom = Vec3::new(at.x, ground, at.z);
     // Wider far away, so it stays a few pixels across.
@@ -229,12 +232,14 @@ fn glow(
     material: Option<Res<BoltMaterial>>,
     mut materials: ResMut<Assets<StandardMaterial>>,
     bolts: Query<Entity, With<Bolt>>,
+    cam: Query<&Transform, With<FlyCamera>>,
 ) {
     let Some(material) = material else { return };
     let f = conditions.flash;
     if let Some(mut m) = materials.get_mut(&material.0) {
         let k = f * f;
-        let c = Color::linear_rgb(CORE[0] * k, CORE[1] * k, CORE[2] * k);
+        let core = if cam.single().is_ok_and(|t| crate::astral::in_astral(t.translation)) { RIFT } else { CORE };
+        let c = Color::linear_rgb(core[0] * k, core[1] * k, core[2] * k);
         if m.base_color != c {
             m.base_color = c;
         }

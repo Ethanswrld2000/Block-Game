@@ -25,7 +25,7 @@ impl Plugin for WeatherDialPlugin {
     fn build(&self, app: &mut App) {
         app.add_plugins(bevy::ui_render::UiMaterialPlugin::<DialMaterial>::default())
             .add_systems(crate::menu::GameStartup, spawn)
-            .add_systems(crate::menu::GameUpdate, (update_dial, warn).after(crate::weather::WeatherSet));
+            .add_systems(crate::menu::GameUpdate, (update_dial, warn, hide_on_plane).after(crate::weather::WeatherSet));
     }
 }
 
@@ -163,10 +163,28 @@ struct Dial;
 #[derive(Component)]
 struct WarnLine;
 
+/// The dial and its warning line, as one.
+#[derive(Component)]
+struct DialRoot;
+
+/// The dial forecasts the overworld's weather; on the astral plane (a realm of
+/// its own, `astral::weather`) it's put away.
+fn hide_on_plane(cam: Query<&Transform, With<crate::camera::FlyCamera>>, mut root: Query<&mut Visibility, With<DialRoot>>) {
+    let away = cam.single().is_ok_and(|t| crate::astral::in_astral(t.translation));
+    let want = if away { Visibility::Hidden } else { Visibility::Inherited };
+    for mut v in &mut root {
+        if *v != want {
+            *v = want;
+        }
+    }
+}
+
 fn spawn(mut commands: Commands, mut mats: ResMut<Assets<DialMaterial>>) {
     commands
         .spawn((
             Name::new("weather dial"),
+            DialRoot,
+            Visibility::Inherited,
             Node {
                 position_type: PositionType::Absolute,
                 // Half the dial is above the screen's top edge.
@@ -246,7 +264,9 @@ fn warn(
 ) {
     let Ok((mut text, mut color, mut vis)) = line.single_mut() else { return };
     let now = clock.total_days();
-    let Some((next, left)) = warning(&kinds, &state, now) else {
+    // No overworld storm warnings on the astral plane.
+    let warned = if crate::astral::in_astral(player.pos) { None } else { warning(&kinds, &state, now) };
+    let Some((next, left)) = warned else {
         *was = None;
         if *vis != Visibility::Hidden {
             *vis = Visibility::Hidden;

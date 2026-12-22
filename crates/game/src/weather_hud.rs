@@ -83,16 +83,29 @@ fn update(
     mut title_q: Query<&mut Text, (With<Title>, Without<Next>)>,
     mut next_q: Query<(&mut Text, &mut TextColor), (With<Next>, Without<Title>)>,
     mut left_q: Query<&mut Node, With<Left>>,
+    (astral, cam): (Res<crate::astral::weather::AstralWeather>, Query<&Transform, With<crate::camera::FlyCamera>>),
 ) {
     let now = clock.total_days();
     let k = &kinds.list[state.current];
-    let name = format!("{}  ({} wind)", title(&k.name, &k.title, c.snowing, k.precipitation), wind.compass());
+    // On the astral plane: the plane's own weather, not the overworld's.
+    let on_plane = cam.single().is_ok_and(|t| crate::astral::in_astral(t.translation));
+    let name = if on_plane {
+        let a = astral.now();
+        if a.wind >= 1.0 { format!("{}  ({} wind)", a.title, wind.compass()) } else { a.title.clone() }
+    } else {
+        format!("{}  ({} wind)", title(&k.name, &k.title, c.snowing, k.precipitation), wind.compass())
+    };
     for mut t in &mut title_q {
         if t.0 != name {
             t.0 = name.clone();
         }
     }
-    let (line, color, share) = match (state.next, state.seconds_left(now), state.seconds_total()) {
+    let plane = if on_plane {
+        Some(if astral.held { ("holding".to_string(), colors::FAINT, 1.0) } else { (format!("The plane shifts in {}", clock_text(astral.left)), colors::MUTED, astral.left / astral.total.max(1.0)) })
+    } else {
+        None
+    };
+    let (line, color, share) = if let Some(p) = plane { p } else { match (state.next, state.seconds_left(now), state.seconds_total()) {
         (Some(n), Some(left), Some(total)) => {
             let next = &kinds.list[n];
             let next_name = title(&next.name, &next.title, c.snowing, next.precipitation);
@@ -103,7 +116,7 @@ fn update(
             }
         }
         _ => ("holding (F4 to change)".to_string(), colors::FAINT, 1.0),
-    };
+    } };
     for (mut t, mut col) in &mut next_q {
         if t.0 != line {
             t.0 = line.clone();
