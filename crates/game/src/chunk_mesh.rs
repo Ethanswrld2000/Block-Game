@@ -583,9 +583,15 @@ fn push_box_with(b: &mut Buffers, cell: [f32; 3], lo: [f32; 3], hi: [f32; 3], ti
         for c in local {
             b.pos.push([cell[0] + c[0], cell[1] + c[1], cell[2] + c[2]]);
             b.nor.push(normal);
-            // Sample the tile where this face sits (flip v so up is up on the sides).
-            let v = if va == 1 { 1.0 - c[va] } else { c[va] };
-            b.uv.push([c[ua].clamp(0.0, 0.999), v.clamp(0.0, 0.999)]);
+            // Sample the tile where this face sits, laid out like terrain faces
+            // (`push_quad`): on the sides u runs along the ground and v down from
+            // the top, so the tile stands upright on x faces too.
+            let (u, v) = match axis {
+                0 => (c[2], 1.0 - c[1]),
+                1 => (c[0], c[2]),
+                _ => (c[0], 1.0 - c[1]),
+            };
+            b.uv.push([u.clamp(0.0, 0.999), v.clamp(0.0, 0.999)]);
             b.layer.push([pack_layer(tex, 0), pack_tint_sway(tint, 0.0)]);
         }
         // Wind counter-clockwise seen from outside: u x v points along +X, -Y
@@ -767,6 +773,24 @@ mod tests {
         // Lying along z: v runs along z on the top and the sides.
         assert_eq!(v_along("log_z", PosY)[2], 1.0);
         assert_eq!(v_along("log_z", PosX)[2], 1.0);
+    }
+
+    #[test]
+    fn box_sides_stand_upright() {
+        // A half-high box: on every side face v runs straight down from the
+        // top (v 0 at the top edge), and u along the ground.
+        let mut b = Buffers::default();
+        push_box(&mut b, [0.0; 3], [0.0; 3], [1.0, 0.5, 1.0], 1.0, 0.0);
+        for (i, face) in voxel::Face::ALL.into_iter().enumerate() {
+            if face.axis() == 1 {
+                continue;
+            }
+            for k in i * 4..i * 4 + 4 {
+                let [_, y, _] = b.pos[k];
+                let [_, v] = b.uv[k];
+                assert!((v - (1.0 - y).min(0.999)).abs() < 1e-5, "{face:?}: v {v} at y {y}");
+            }
+        }
     }
 
     #[test]
