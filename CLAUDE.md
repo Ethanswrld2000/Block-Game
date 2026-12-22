@@ -926,6 +926,15 @@ This is not a Minecraft clone: original names, art, creatures and systems only.
   which `ItemArt::image` hands out instead of the sprite (`set_icon`). First person carries one in both hands
   (`hands::Carried`, fists on its sides, `CARRY_*`); a body's fist (third person, inventory picture) holds a small copy;
   dropped, it lies as a small copy (`world_items`).
+- Portals and ragdolls: `game::portal`. Fresh spawns (`SpawnFoe.portal`, true unless loaded from a save or dropped from an
+  encounter airship; wild creatures from `spawn_around`/`spawn_asked`/wights, not critters or spirits) come in through a blue flame
+  portal (`portal::arrive`/`arrive_scaled`, `OpenPortal`, shader `assets/shaders/portal.wesl`): ground within 4 blocks below = an
+  upright ring and they rise out of the ground through it, else a flat ring in the air they rise through (`Emerging`: no thinking,
+  moving or boss attacks; foes' eyes shut via `Rig.shut`, hostile creatures' `eye*` boxes hidden, until `rules::awake`). Deaths:
+  foes (not ghosts) and creatures become a `Ragdoll` (`portal::ragdoll::Fall`, pure: topples about the feet the way it was hit,
+  stops against walls, joints on underdamped springs jolted on landing; `npc::body::go_limp`; creature legs via `LooseBox`); once
+  still an upright portal opens over it and draws it in. Bodies falling into the void are removed. Timings in `portal::rules`.
+  Screenshots: `BLOCKGAME_PORTAL=rise:0.9` / `=fall:0.6`.
 - Next: see `docs/GAMEPLAY_LOOP.md`.
 
 ## Testing without a screen

@@ -33,7 +33,7 @@ pub(super) fn load(dir: Res<SaveDir>, book: Res<FoeBook>, mut spawn: MessageWrit
             warn!("{FILE}: no foe kind `{}`", s.kind);
             continue;
         };
-        spawn.write(SpawnFoe { boost: s.boost, home: Some(Vec3::from_array(s.home)), health: Some(s.health), ..SpawnFoe::new(kind, Vec3::from_array(s.pos)) });
+        spawn.write(SpawnFoe { boost: s.boost, home: Some(Vec3::from_array(s.home)), health: Some(s.health), portal: false, ..SpawnFoe::new(kind, Vec3::from_array(s.pos)) });
     }
 }
 
