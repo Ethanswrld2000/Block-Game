@@ -40,6 +40,7 @@ pub use floating::{far_quarters, Far, Land, FAR_RADIUS, MAIN_RADIUS};
 pub use landmarks::{AuntIsland, Castle, Forge, HeartIsle, Stones, HEART_RADIUS, SPORROW_RADIUS, STONES_RADIUS};
 pub use structures::{Barrow, Hut, Village};
 
+use std::collections::HashMap;
 use std::sync::Arc;
 
 use fastnoise_lite::{FastNoiseLite, FractalType};
@@ -86,12 +87,51 @@ pub struct Column {
     pub bottom: i32,
     /// Water fills open blocks up to this height (only on the main island).
     pub water: i32,
+    /// How far the smooth ground rises over `height`, in eighths (0, 2, 4 or 6).
+    /// Where a neighbouring column is taller, a soil layer this high sits on top
+    /// (`WorldGen::surface_layer`), so slopes climb in quarter steps.
+    pub rise: u8,
+}
+
+/// Soil layers for each biome surface block, by level: `<surface>_layer_<n>` blocks
+/// where they exist, else the layers the surface digs down to (`dig_to`: grass ->
+/// `dirt_layer_6` -> 4 -> 2).
+fn surface_layers(biomes: &Biomes, blocks: &BlockRegistry) -> HashMap<BlockId, [BlockId; 8]> {
+    let mut map = HashMap::new();
+    for surface in biomes.iter().map(|b| b.surface) {
+        let mut layers = [BlockId::AIR; 8];
+        let mut next = blocks.get(surface).dig_to;
+        for _ in 0..8 {
+            let Some(id) = next else { break };
+            let d = blocks.get(id);
+            if d.shape == voxel::Shape::Layer && d.level < 8 {
+                layers[d.level as usize] = id;
+            }
+            next = d.dig_to;
+        }
+        let name = &blocks.get(surface).name;
+        for (n, l) in layers.iter_mut().enumerate().skip(1) {
+            if let Some(id) = blocks.id(&format!("{name}_layer_{n}")) {
+                *l = id;
+            }
+        }
+        if layers.iter().any(|b| !b.is_air()) {
+            map.insert(surface, layers);
+        }
+    }
+    map
+}
+
+/// The part of a smooth height above its whole block, in eighths, rounded down to
+/// the quarter steps the dug-soil layers come in (0, 2, 4, 6).
+fn rise_of(height: f32) -> u8 {
+    (((height - height.floor()) * 4.0).floor() as u8).min(3) * 2
 }
 
 impl Column {
     /// Open sky all the way down.
     fn void(climate: Climate, biome: usize) -> Self {
-        Self { height: WORLD_FLOOR - 1, climate, biome, land: Land::Void, bottom: i32::MAX, water: i32::MIN }
+        Self { height: WORLD_FLOOR - 1, climate, biome, land: Land::Void, bottom: i32::MAX, water: i32::MIN, rise: 0 }
     }
 }
 
@@ -190,6 +230,8 @@ pub struct WorldGen {
     zones: Vec<Zone>,
     /// The Far Reach, the big island a long flight away.
     far: floating::Far,
+    /// Soil layers by level (index = eighths, AIR = none) for each biome surface block.
+    surface_layers: HashMap<BlockId, [BlockId; 8]>,
 }
 
 /// Where a guaranteed biome (`Biome::guaranteed`) lies on the main island.
@@ -280,6 +322,7 @@ impl WorldGen {
             plant_patch: noise(seed, 14, 0.045, 2, FBm),
             coast: noise(seed, 15, 0.0011, 4, FBm),
             underside: noise(seed, 16, 0.02, 2, FBm),
+            surface_layers: HashMap::new(),
             biomes: Biomes::from_ron(biomes_ron, blocks)?,
             ids,
             structures: structures::Cache::default(),
@@ -292,6 +335,7 @@ impl WorldGen {
             zones: Vec::new(),
             far: floating::place_far(seed, (0, 0)),
         };
+        wg.surface_layers = surface_layers(&wg.biomes, blocks);
         wg.spawn = wg.search_spawn();
         wg.center = (wg.spawn[0], wg.spawn[2]);
         wg.far = floating::place_far(seed, wg.center);
@@ -319,17 +363,21 @@ impl WorldGen {
         let e = floating::main_edge(self, x, z);
         if e < 1.0 {
             let d = self.detail.get_noise_2d(x as f32, z as f32);
-            let lifted = floating::lift_rim(terrain.height as f32, e, d).floor() as i32;
+            let smooth = floating::lift_rim(terrain.height as f32 + terrain.rise as f32 / 8.0, e, d);
+            let lifted = smooth.floor() as i32;
             let mut col = terrain;
             if lifted != terrain.height {
                 col.height = lifted;
+                col.rise = rise_of(smooth);
                 col.biome = self.biomes.select(col.climate.temperature, col.climate.humidity, lifted - SEA_LEVEL);
             }
             if let Some(b) = self.zone_biome(x, z, col.height - SEA_LEVEL) {
                 col.biome = b;
             }
             col.bottom = floating::underside(self, x, z, SEA_LEVEL as f32, e, floating::CORE_DEPTH, 1.0);
-            col.height = col.height.max(col.bottom + 1);
+            if col.height <= col.bottom {
+                (col.height, col.rise) = (col.bottom + 1, 0);
+            }
             return col;
         }
         let fe = floating::far_edge(self, x, z);
@@ -342,9 +390,10 @@ impl WorldGen {
         // Same climate and relief as the main terrain, flattened onto the island.
         let scale = (isl.radius / 150.0).clamp(0.3, 1.0);
         let fall = 1.0 - e.powi(4);
-        let relief = (terrain.height - SEA_LEVEL).clamp(-8, 80) as f32 * 0.35 * scale * fall;
+        let relief = ((terrain.height - SEA_LEVEL) as f32 + terrain.rise as f32 / 8.0).clamp(-8.0, 80.0) * 0.35 * scale * fall;
         let dome = isl.radius * 0.06 * (1.0 - e * e);
-        let top = (isl.y as f32 + dome + relief).floor() as i32;
+        let smooth = isl.y as f32 + dome + relief;
+        let top = smooth.floor() as i32;
         let bottom = floating::underside(self, x, z, isl.y as f32, e, isl.radius * 0.9, scale);
         let c = terrain.climate;
         Column {
@@ -357,6 +406,7 @@ impl WorldGen {
             land: Land::Outer,
             bottom,
             water: i32::MIN,
+            rise: if top > bottom { rise_of(smooth) } else { 0 },
         }
     }
 
@@ -391,7 +441,8 @@ impl WorldGen {
         let relief: f32 = shapes.iter().zip(w).map(|(s, k)| s * k).sum();
         let fall = 1.0 - e.powi(4);
         let dome = floating::FAR_RADIUS * 0.02 * (1.0 - e * e);
-        let top = (f.y as f32 + dome + relief * fall).floor() as i32;
+        let smooth = f.y as f32 + dome + relief * fall;
+        let top = smooth.floor() as i32;
         let bottom = floating::far_underside(self, x, z, e);
         let q = (0..4).max_by(|a, b| w[*a].total_cmp(&w[*b])).unwrap_or(0);
         Column {
@@ -401,6 +452,7 @@ impl WorldGen {
             land: Land::Far,
             bottom,
             water: i32::MIN,
+            rise: if top > bottom { rise_of(smooth) } else { 0 },
         }
     }
 
@@ -450,6 +502,7 @@ impl WorldGen {
             land: Land::Main,
             bottom: WORLD_FLOOR,
             water: SEA_LEVEL,
+            rise: rise_of(height),
         }
     }
 
@@ -659,6 +712,7 @@ impl WorldGen {
                 let biome = self.biomes.get(col.biome);
                 let (wx, wz) = (origin.x + lx as i32, origin.z + lz as i32);
                 let mouth = col.land == Land::Main && self.cave_mouth.get_noise_2d(wx as f32, wz as f32) > CAVE_MOUTH;
+                let layer = self.surface_layer(pos, cols, lx, lz, mouth);
                 // Depth below the nearest air above, scanning down from just above the chunk.
                 let mut depth = 0;
                 for y in (min_y + CHUNK_SIZE_I32..min_y + CHUNK_SIZE_I32 + 4).rev() {
@@ -669,7 +723,9 @@ impl WorldGen {
                     let solid = y < WORLD_CEILING && self.solid_at(wx, y, wz, col);
                     let b = if !solid {
                         depth = 0;
-                        if y <= col.water && y > col.bottom { ids.water } else { BlockId::AIR }
+                        if y == col.height + 1 && let Some(l) = layer {
+                            l
+                        } else if y <= col.water && y > col.bottom { ids.water } else { BlockId::AIR }
                     } else {
                         depth += 1;
                         let underwater = col.height < col.water;
@@ -705,6 +761,36 @@ impl WorldGen {
                 }
             }
         }
+    }
+
+    /// The soil layer on top of this column (at `height + 1`), if any: where a
+    /// neighbouring column stands taller, the ground's leftover height (`Column::rise`)
+    /// becomes a layer of the surface soil, so slopes rise in quarter steps instead
+    /// of whole blocks. Only on plain ground: not under water, on cliffs, snow caps or
+    /// in cave mouths.
+    fn surface_layer(&self, pos: ChunkPos, cols: &[[Column; CHUNK_SIZE]; CHUNK_SIZE], lx: usize, lz: usize, mouth: bool) -> Option<BlockId> {
+        let col = &cols[lz][lx];
+        let origin = pos.origin();
+        let y = col.height + 1;
+        if col.rise == 0 || mouth || col.climate.overhang > 0.02 || y <= col.water || !(origin.y..origin.y + CHUNK_SIZE_I32).contains(&y) || y >= WORLD_CEILING {
+            return None;
+        }
+        let biome = self.biomes.get(col.biome);
+        if biome.name == "highlands" && col.height > 110 {
+            return None;
+        }
+        let layers = self.surface_layers.get(&biome.surface)?;
+        let level = (1..=col.rise as usize).rev().map(|l| layers[l]).find(|b| !b.is_air())?;
+        let taller = [(-1, 0), (1, 0), (0, -1), (0, 1)].iter().any(|&(dx, dz)| {
+            let (nx, nz) = (lx as i32 + dx, lz as i32 + dz);
+            let h = if (0..CHUNK_SIZE_I32).contains(&nx) && (0..CHUNK_SIZE_I32).contains(&nz) {
+                cols[nz as usize][nx as usize].height
+            } else {
+                self.column(origin.x + nx, origin.z + nz).height
+            };
+            h > col.height
+        });
+        taller.then_some(level)
     }
 
     /// Top of the sky island over this column, if any.
@@ -1082,6 +1168,40 @@ mod tests {
         assert!(lo < -20, "deep water exists (lowest {lo})");
         assert!(hi > 150, "tall mountains exist (highest {hi})");
         assert!(seen.len() >= 6, "at least six biomes, saw {}", seen.len());
+    }
+
+    #[test]
+    fn slopes_climb_in_soil_layers() {
+        let tiles = TileSheet::from_ron(include_str!("../../../assets/textures/blocks.ron")).unwrap();
+        let reg = BlockRegistry::from_ron(include_str!("../../../assets/data/blocks.ron"), &tiles).unwrap();
+        let g = wg();
+        let (cx, cz) = g.island_center();
+        let (mut layers, mut flat_tops) = (0, 0);
+        let mut chunks = std::collections::HashMap::new();
+        for dx in -96..96 {
+            for dz in -96..96 {
+                let (x, z) = (cx + dx, cz + dz);
+                let col = g.column(x, z);
+                if col.land == Land::Void || col.height + 1 <= col.water {
+                    continue;
+                }
+                let y = col.height + 1;
+                let pos = ChunkPos::new(x.div_euclid(32), y.div_euclid(32), z.div_euclid(32));
+                let chunk = chunks.entry(pos).or_insert_with(|| g.generate(pos));
+                let b = chunk.get(x.rem_euclid(32) as usize, y.rem_euclid(32) as usize, z.rem_euclid(32) as usize);
+                let d = reg.get(b);
+                if d.shape == voxel::Shape::Layer && d.material == "soil" {
+                    layers += 1;
+                    assert_eq!(d.level, col.rise, "layer at {x},{z} is as high as the ground's rise");
+                    let taller = [(-1, 0), (1, 0), (0, -1), (0, 1)].iter().any(|&(a, c)| g.column(x + a, z + c).height > col.height);
+                    assert!(taller, "a layer at {x},{z} sits at the foot of a step");
+                } else if col.rise > 0 {
+                    flat_tops += 1;
+                }
+            }
+        }
+        assert!(layers > 200, "slopes near spawn have soil layers ({layers})");
+        assert!(flat_tops > 0, "level ground keeps whole blocks");
     }
 
     #[test]
