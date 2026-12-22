@@ -891,8 +891,8 @@ This is not a Minecraft clone: original names, art, creatures and systems only.
   `slither`/`slither_rate`, and the chain traces it). Once it sees you it circles `radius` (15) out, `low..high` (5-8) above
   you; every `flame_every`th vertebra carries a blue spirit flame and shoots it at you (`combat::Shoot` bolts, Chill, a raised
   guard blocks them) while circling; every `swoop_every` s it dives to bite and climbs back (the melee window). It never
-  splits: one health pool (`Serpent::hit`), a blue bar under the boss bar. Comes once per astral visit after `spawn_after`
-  (rolled every `spawn_roll` s) and goes when the visit ends; dev menu Creatures tab "Bone serpent". Not saved.
+  splits: one health pool (`Serpent::hit`), a blue bar under the boss bar. In the astral plane it's rolled for every `spawn_roll` s while none
+  is about (`serpent::rules::spawn_chance`: rare at threat 1, likelier each level) and goes when the visit ends; dev menu Creatures tab "Bone serpent". Not saved.
 - Notices: `game::notice` is the one way to tell the player something on screen (the old `survival::Toast` and the
   big place title cards are gone). Write a `notice::Notice` message: `Notice::info(..)`, `good`, `warn`, `xp(why, xp)`,
   `place(name, about)`, plus `.detail(..)` (smaller words after), `.keyed(..)` (replaces the showing one with that key,

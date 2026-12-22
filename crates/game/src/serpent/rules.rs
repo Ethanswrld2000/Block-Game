@@ -49,9 +49,9 @@ pub struct SerpentKind {
     pub body_damage: f32,
     pub hit_every: f32,
     pub xp: f32,
-    pub spawn_after: f32,
     pub spawn_roll: f32,
     pub spawn_chance: f32,
+    pub spawn_per_threat: f32,
     pub bone_color: (f32, f32, f32),
     pub skull_color: (f32, f32, f32),
     pub flame_color: (f32, f32, f32),
@@ -124,6 +124,18 @@ pub struct Serpent<T> {
     /// Slither wave phase, radians.
     pub phase: f32,
     pub age: f32,
+}
+
+/// The astral threat level after this many seconds on the plane: one more every
+/// two minutes, 1..=10. The same as `astral::rules::threat` in the threat level
+/// change; use that once it is in.
+pub fn threat(seconds: f32) -> u8 {
+    (1.0 + (seconds.max(0.0) / 120.0).floor()).min(10.0) as u8
+}
+
+/// The chance a serpent comes on one roll at this threat level.
+pub fn spawn_chance(kind: &SerpentKind, threat: u8) -> f32 {
+    (kind.spawn_chance + kind.spawn_per_threat * threat.saturating_sub(1) as f32).clamp(0.0, 1.0)
 }
 
 /// Vertebra `i`'s size along the taper.
@@ -343,6 +355,18 @@ mod tests {
 
     fn serpent() -> Serpent<usize> {
         Serpent::new(&kind(), Vec3::new(30.0, 20.0, 0.0), Vec3::X, |i| i)
+    }
+
+    #[test]
+    fn rarer_early_commoner_as_the_threat_rises() {
+        let k = kind();
+        assert_eq!(threat(0.0), 1);
+        assert_eq!(threat(125.0), 2);
+        assert_eq!(threat(99_999.0), 10);
+        let chances: Vec<f32> = (1..=10).map(|l| spawn_chance(&k, l)).collect();
+        assert!(chances.windows(2).all(|w| w[1] > w[0]));
+        assert!(chances[0] < 0.1, "rare at first: {}", chances[0]);
+        assert!(chances[9] > chances[0] * 5.0);
     }
 
     #[test]

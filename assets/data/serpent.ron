@@ -44,10 +44,11 @@
     // Seconds between hurting you by touch.
     hit_every: 0.8,
     xp: 150.0,
-    // In the astral plane: may come once a visit has lasted this long, rolled every `spawn_roll` seconds.
-    spawn_after: 120.0,
-    spawn_roll: 20.0,
-    spawn_chance: 0.25,
+    // In the astral plane: every `spawn_roll` seconds, with none about, one comes with this chance,
+    // `spawn_chance` at threat level 1 rising by `spawn_per_threat` a level (rare early, common late).
+    spawn_roll: 30.0,
+    spawn_chance: 0.03,
+    spawn_per_threat: 0.03,
     bone_color: (0.86, 0.84, 0.76),
     skull_color: (0.92, 0.90, 0.82),
     flame_color: (0.35, 0.65, 1.0),

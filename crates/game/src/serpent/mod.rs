@@ -7,8 +7,8 @@
 //! it. It never splits: every vertebra shares one health pool, shown on a bar
 //! at the top while it's near.
 //!
-//! It turns up during a long astral visit (`spawn_after`, one per visit) and
-//! goes when the visit ends. The dev menu's Creatures tab spawns one ahead.
+//! It turns up in the astral plane now and then, rarely at first and more
+//! often as the threat level rises, and goes when the visit ends. The dev menu's Creatures tab spawns one ahead.
 
 pub mod rules;
 
@@ -73,7 +73,7 @@ pub struct SerpentBook {
 #[derive(Resource)]
 struct SerpentDice(Rng);
 
-/// Which astral visit last had a serpent, and when it last rolled for one.
+/// The astral visit being rolled for, and when its next roll is.
 #[derive(Resource, Default)]
 struct Arrivals {
     visit: Option<u32>,
@@ -145,8 +145,9 @@ fn setup(mut commands: Commands, book: Res<SerpentBook>, mut meshes: ResMut<Asse
     });
 }
 
-/// During an astral visit that has lasted `spawn_after`, roll now and then
-/// for a serpent (one a visit); when the visit ends, the plane's serpents go.
+/// During an astral visit, every `spawn_roll` seconds with no serpent about,
+/// roll for one: rare at first, likelier the higher the threat level. When
+/// the visit ends, the plane's serpents go.
 #[allow(clippy::too_many_arguments)]
 fn astral_arrival(
     mut commands: Commands,
@@ -166,16 +167,21 @@ fn astral_arrival(
                 despawn(&mut commands, e, &s.body);
             }
         }
+        arrivals.visit = None;
         return;
     };
-    if arrivals.visit == Some(astral.visits) || v.seconds < k.spawn_after || v.seconds < arrivals.next_roll {
+    // A new visit: the first roll comes one `spawn_roll` in.
+    if arrivals.visit != Some(astral.visits) {
+        arrivals.visit = Some(astral.visits);
+        arrivals.next_roll = k.spawn_roll;
+    }
+    if v.seconds < arrivals.next_roll {
         return;
     }
     arrivals.next_roll = v.seconds + k.spawn_roll;
-    if dice.0.unit() >= k.spawn_chance {
+    if serpents.iter().any(|(_, s)| s.astral) || dice.0.unit() >= rules::spawn_chance(k, rules::threat(v.seconds)) {
         return;
     }
-    arrivals.visit = Some(astral.visits);
     let a = dice.0.unit() * std::f32::consts::TAU;
     let at = player.pos + Vec3::new(a.cos() * ARRIVE_OUT, ARRIVE_UP, a.sin() * ARRIVE_OUT);
     spawn.write(SpawnSerpent { at, astral: true });
