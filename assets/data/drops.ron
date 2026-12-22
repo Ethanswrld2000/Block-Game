@@ -85,6 +85,7 @@
     "redwood_log_z": [("raw_wood", 2, 1.0)],
     // Soil dug by hand gives its block when the last layer goes; a shovel on a dug layer gives it too.
     "dirt_layer_6": [("dirt", 1, 1.0)], "dirt_layer_4": [("dirt", 1, 1.0)], "dirt_layer_2": [("dirt", 1, 1.0)],
+    "grass_layer_6": [("dirt", 1, 1.0)], "grass_layer_4": [("dirt", 1, 1.0)], "grass_layer_2": [("dirt", 1, 1.0)],
     "sand_layer_6": [("sand", 1, 1.0)], "sand_layer_4": [("sand", 1, 1.0)], "sand_layer_2": [("sand", 1, 1.0)],
     "mud_layer_6": [("mud", 1, 1.0)], "mud_layer_4": [("mud", 1, 1.0)], "mud_layer_2": [("mud", 1, 1.0)],
     "gravel_layer_6": [("gravel", 1, 1.0)], "gravel_layer_4": [("gravel", 1, 1.0)], "gravel_layer_2": [("gravel", 1, 1.0)],

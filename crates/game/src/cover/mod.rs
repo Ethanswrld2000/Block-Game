@@ -8,7 +8,8 @@
 //! layer at a time (faster the warmer it is). Rain adds a level of water in
 //! low spots (a cell with walls on at least two sides). Puddles stay while it
 //! rains; once it stops, water short of a full block dries a level at a time
-//! in the columns looked at.
+//! in the columns looked at. Bare dirt open to the sky next to grass grows its
+//! grass top back over about a day, keeping its height (`regrows` in blocks.ron).
 //!
 //! Water flow is off for now (Ethan: it could spread without end). The rules
 //! are still in [`flow`] but nothing runs them; water stays where it is.
@@ -53,6 +54,7 @@ pub struct CoverConfig {
     pub melt: f32,
     pub rain: f32,
     pub dry: f32,
+    pub grass: f32,
 }
 
 /// Precipitation strong enough to count.
@@ -71,6 +73,7 @@ pub fn sky_now(cfg: &CoverConfig, c: &Conditions, temperature: f32) -> Sky {
         rain: if falling && !c.snowing { c.precipitation * cfg.rain } else { 0.0 },
         melt: cfg.melt * warmth * if falling { 2.0 } else { 1.0 },
         dry: if falling { 0.0 } else { cfg.dry },
+        grass: cfg.grass,
     }
 }
 

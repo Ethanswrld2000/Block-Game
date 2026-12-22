@@ -21,11 +21,13 @@
 //   dig_to:      dug without a tool rated for its material (a shovel for soil), it doesn't go at once:
 //                it becomes this lower layer of itself (dirt -> dirt_layer_6 -> 4 -> 2 -> gone)
 //   slows:       walking speed while you stand in it, 0..1 (brush; default 1)
+//   regrows:     left open to the sky next to grass, it grows this grass-topped version of itself
+//                (same height) in about a day (game::cover, chance `grass` in cover.ron)
 //   rock:        ore only: the rock it sits in, shown round the ore chunks as it's chipped (default stone)
 [
     (name: "air", solid: false, opaque: false, hardness: 0.0),
     (name: "stone", top: "stone", hardness: 4.5, material: "stone"),
-    (name: "dirt", top: "dirt", hardness: 1.2, material: "soil", dig_to: "dirt_layer_6"),
+    (name: "dirt", top: "dirt", hardness: 1.2, material: "soil", dig_to: "dirt_layer_6", regrows: "grass"),
     (name: "grass", top: "grass_top", bottom: "dirt", side: "grass_side", foliage: true, hardness: 1.35, material: "soil", dig_to: "dirt_layer_6"),
     (name: "mud", top: "mud", hardness: 1.35, material: "soil", dig_to: "mud_layer_6"),
     (name: "moss", top: "moss", foliage: true, hardness: 1.05, material: "soil", dig_to: "dirt_layer_6"),
@@ -130,9 +132,9 @@
     (name: "puddle_7", top: "water", solid: false, opaque: false, translucent: true, hardness: -1.0, shape: layer, level: 7),
     (name: "puddle_8", top: "water", solid: false, opaque: false, translucent: true, hardness: -1.0, shape: layer, level: 8),
     // Dug by hand: soil goes down a quarter at a time (`dig_to`); a shovel takes the whole block.
-    (name: "dirt_layer_6", top: "dirt", solid: false, opaque: false, hardness: 1.2, material: "soil", shape: layer, level: 6, dig_to: "dirt_layer_4"),
-    (name: "dirt_layer_4", top: "dirt", solid: false, opaque: false, hardness: 1.2, material: "soil", shape: layer, level: 4, dig_to: "dirt_layer_2"),
-    (name: "dirt_layer_2", top: "dirt", solid: false, opaque: false, hardness: 1.2, material: "soil", shape: layer, level: 2),
+    (name: "dirt_layer_6", top: "dirt", solid: false, opaque: false, hardness: 1.2, material: "soil", shape: layer, level: 6, dig_to: "dirt_layer_4", regrows: "grass_layer_6"),
+    (name: "dirt_layer_4", top: "dirt", solid: false, opaque: false, hardness: 1.2, material: "soil", shape: layer, level: 4, dig_to: "dirt_layer_2", regrows: "grass_layer_4"),
+    (name: "dirt_layer_2", top: "dirt", solid: false, opaque: false, hardness: 1.2, material: "soil", shape: layer, level: 2, regrows: "grass_layer_2"),
     (name: "sand_layer_6", top: "sand", solid: false, opaque: false, hardness: 1.05, material: "soil", shape: layer, level: 6, dig_to: "sand_layer_4"),
     (name: "sand_layer_4", top: "sand", solid: false, opaque: false, hardness: 1.05, material: "soil", shape: layer, level: 4, dig_to: "sand_layer_2"),
     (name: "sand_layer_2", top: "sand", solid: false, opaque: false, hardness: 1.05, material: "soil", shape: layer, level: 2),
@@ -216,4 +218,8 @@
     (name: "coral_tip", top: "coral_tip", hardness: 1.0, material: "stone", light: 10),
     (name: "reef_fan", top: "reef_fan", solid: false, opaque: false, hardness: 0.05, material: "plant", shape: plant),
     (name: "tube_coral", top: "tube_coral", solid: false, opaque: false, hardness: 0.05, material: "plant", shape: plant),
+    // Dug-down dirt that grass has grown back over (`regrows` above); digging takes the grass off.
+    (name: "grass_layer_6", top: "grass_top", bottom: "dirt", side: "grass_side", foliage: true, solid: false, opaque: false, hardness: 1.35, material: "soil", shape: layer, level: 6, dig_to: "dirt_layer_4"),
+    (name: "grass_layer_4", top: "grass_top", bottom: "dirt", side: "grass_side", foliage: true, solid: false, opaque: false, hardness: 1.35, material: "soil", shape: layer, level: 4, dig_to: "dirt_layer_2"),
+    (name: "grass_layer_2", top: "grass_top", bottom: "dirt", side: "grass_side", foliage: true, solid: false, opaque: false, hardness: 1.35, material: "soil", shape: layer, level: 2),
 ]

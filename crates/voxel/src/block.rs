@@ -64,6 +64,10 @@ struct BlockSpec {
     /// it turns into this block, a lower layer of itself (dirt -> dirt_layer_6 -> ...).
     #[serde(default)]
     dig_to: Option<String>,
+    /// Left open to the sky next to grass, it grows this grass-topped version
+    /// of itself, the same height (dirt -> grass, dirt_layer_4 -> grass_layer_4).
+    #[serde(default)]
+    regrows: Option<String>,
     /// Ore: the rock it sits in, whose tile shows round the ore chunks when it's chipped (default stone).
     #[serde(default)]
     rock: Option<String>,
@@ -280,6 +284,8 @@ pub struct BlockDef {
     pub dig_to: Option<BlockId>,
     /// Ore: the rock it sits in (shown round the ore chunks when chipped), if not stone.
     pub rock: Option<BlockId>,
+    /// What grass growing back over it turns it into (same height), if anything.
+    pub regrows: Option<BlockId>,
     /// Walking speed while standing in it, 0..1 (brush slows you).
     pub slows: f32,
     /// A layer with a plant or pebble standing in it (`<layer>+<detail>`,
@@ -371,6 +377,7 @@ impl BlockRegistry {
         let mut digs = Vec::new();
         let mut rocks = Vec::new();
         let mut fills = Vec::new();
+        let mut grows = Vec::new();
         for (i, s) in specs.into_iter().enumerate() {
             if s.fills_around && s.shape == Shape::Layer {
                 fills.push(i);
@@ -402,6 +409,9 @@ impl BlockRegistry {
             if let Some(to) = s.rock {
                 rocks.push((i, s.name.clone(), to));
             }
+            if let Some(to) = s.regrows {
+                grows.push((i, s.name.clone(), to));
+            }
             defs.push(BlockDef {
                 name: s.name,
                 textures,
@@ -420,6 +430,7 @@ impl BlockRegistry {
                 tree: s.tree,
                 dig_to: None,
                 rock: None,
+                regrows: None,
                 slows: s.slows.clamp(0.0, 1.0),
                 inside: None,
                 notch: None,
@@ -433,6 +444,10 @@ impl BlockRegistry {
         for (i, block, to) in rocks {
             let id = *by_name.get(&to).ok_or(RegistryError::UnknownDigTo { block, to })?;
             defs[i].rock = Some(id);
+        }
+        for (i, block, to) in grows {
+            let id = *by_name.get(&to).ok_or(RegistryError::UnknownDigTo { block, to })?;
+            defs[i].regrows = Some(id);
         }
         // Snow that fills up around plants and pebbles: one block per layer and
         // detail, after every listed block so listed ids don't move (saves go by name).

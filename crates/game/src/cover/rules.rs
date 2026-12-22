@@ -14,6 +14,8 @@ pub struct Kinds {
     snowy: HashMap<(u8, BlockId), BlockId>,
     /// Water levels.
     pub water: Waters,
+    /// Per block id: grass that spreads onto dirt beside it (every `regrows` target).
+    grassy: Vec<bool>,
 }
 
 impl Kinds {
@@ -29,7 +31,13 @@ impl Kinds {
                 })
             })
             .collect();
-        Self { snow, snowy, water: Waters::new(reg) }
+        let mut grassy = vec![false; reg.iter().count()];
+        for (_, d) in reg.iter() {
+            if let Some(g) = d.regrows {
+                grassy[g.0 as usize] = true;
+            }
+        }
+        Self { snow, snowy, water: Waters::new(reg), grassy }
     }
 
     /// Snow level of a block, 0 if it isn't snow.
@@ -45,6 +53,11 @@ impl Kinds {
     /// What stands in the cell apart from snow (air, a plant or a pebble).
     fn under_snow(&self, b: BlockId) -> BlockId {
         self.snow.get(b.0 as usize).copied().flatten().map_or(b, |s| s.1)
+    }
+
+    /// Grass that spreads onto dirt beside it.
+    pub fn is_grassy(&self, b: BlockId) -> bool {
+        self.grassy.get(b.0 as usize).copied().unwrap_or(false)
     }
 
     /// Snow can fill up around it (a plant or pebble).
@@ -72,12 +85,14 @@ pub struct Sky {
     pub melt: f32,
     /// Dry a puddle (short of a full block) a level.
     pub dry: f32,
+    /// Grow grass back over bare dirt beside grass (same height).
+    pub grass: f32,
 }
 
 impl Sky {
     /// Nothing can change.
     pub fn is_still(&self) -> bool {
-        self.snow <= 0.0 && self.rain <= 0.0 && self.melt <= 0.0 && self.dry <= 0.0
+        self.snow <= 0.0 && self.rain <= 0.0 && self.melt <= 0.0 && self.dry <= 0.0 && self.grass <= 0.0
     }
 }
 
@@ -116,13 +131,30 @@ pub fn surface(get: &impl Fn(BlockPos) -> Option<BlockId>, reg: &BlockRegistry, 
         if b.is_air() {
             continue;
         }
-        if kinds.snow_level(b) > 0 || kinds.puddle_level(b) > 0 || kinds.fills_around(b) {
+        let d = reg.get(b);
+        // Dug-down dirt on top: grass may grow back over it (see `regrow`).
+        if kinds.snow_level(b) > 0 || kinds.puddle_level(b) > 0 || kinds.fills_around(b) || (d.shape == Shape::Layer && d.regrows.is_some()) {
             return Some(p);
         }
-        let d = reg.get(b);
         return (d.shape == Shape::Cube && !d.translucent).then(|| BlockPos::new(x, y + 1, z));
     }
     None
+}
+
+/// The bare dirt at the cover cell `at` that grass can grow back over, and what
+/// it becomes: a dug dirt layer on top of the column (the same height with a
+/// grass top), or a dirt block under air or a plant, with grass in one of the
+/// 26 cells round it (as Minecraft's grass spreads; so moss, spore soil and
+/// deep pits stay bare until grass reaches them).
+pub fn regrow(get: &impl Fn(BlockPos) -> Option<BlockId>, reg: &BlockRegistry, kinds: &Kinds, at: BlockPos) -> Option<(BlockPos, BlockId)> {
+    let here = get(at)?;
+    let (soil, block) = match reg.get(here).regrows {
+        Some(g) if reg.get(here).shape == Shape::Layer => (at, g),
+        _ if here.is_air() || reg.get(here).shape == Shape::Plant => (below(at), reg.get(get(below(at))?).regrows?),
+        _ => return None,
+    };
+    let near = (-1..=1).flat_map(|dx| (-1..=1).flat_map(move |dy| (-1..=1).map(move |dz| [dx, dy, dz])));
+    near.filter(|d| *d != [0, 0, 0]).any(|d| get(add(soil, d)).is_some_and(|b| kinds.is_grassy(b))).then_some((soil, block))
 }
 
 /// What one look at the cover cell `at` changes, given the weather's chances.
@@ -137,6 +169,17 @@ pub fn step(
 ) -> Vec<(BlockPos, BlockId)> {
     let Some(here) = get(at) else { return Vec::new() };
     let Some(under) = get(below(at)) else { return Vec::new() };
+    if sky.grass > 0.0 {
+        if let Some(grown) = regrow(get, reg, kinds, at) {
+            if rand(seed) < sky.grass {
+                return vec![grown];
+            }
+        }
+    }
+    // Dug dirt layers only grow grass back (no snow or puddles on them).
+    if reg.get(here).regrows.is_some() {
+        return Vec::new();
+    }
     let snow = kinds.snow_level(here);
     let water = kinds.puddle_level(here);
     // Snow goes in air, on snow, or round a plant or pebble.
@@ -312,5 +355,45 @@ mod tests {
         g.cells.insert(p, reg.expect("water"));
         let get = |q: BlockPos| g.get(q);
         assert_eq!(surface(&get, &reg, &kinds, 0, 0, 10, -10), None, "a full block isn't a puddle");
+    }
+
+    #[test]
+    fn grass_grows_back_over_dug_dirt_next_to_grass_keeping_its_height() {
+        let (reg, kinds, mut g) = setup();
+        let grass = reg.expect("grass");
+        // Grass ground with one column dug down to each layer, a dirt block next
+        // to them, and a dirt patch far off with no grass round it.
+        for x in -3..=3 {
+            for z in -3..=3 {
+                g.cells.insert(BlockPos::new(x, -1, z), grass);
+            }
+        }
+        let dug = [(0, "dirt_layer_6", "grass_layer_6"), (1, "dirt_layer_4", "grass_layer_4"), (2, "dirt_layer_2", "grass_layer_2"), (-1, "dirt", "grass")];
+        for (x, from, _) in dug {
+            g.cells.insert(BlockPos::new(x, -1, 0), reg.expect(from));
+        }
+        let lone = BlockPos::new(20, -1, 20);
+        let looked: Vec<(i32, i32)> = dug.iter().map(|d| (d.0, 0)).chain([(20, 20)]).collect();
+        g.run(&reg, &kinds, &Sky { grass: 1.0, ..Default::default() }, &looked, looked.len() * 2);
+        for (x, _, to) in dug {
+            assert_eq!(g.get(BlockPos::new(x, -1, 0)), Some(reg.expect(to)), "column {x}");
+        }
+        assert_eq!(g.get(lone), Some(reg.expect("dirt")), "no grass near it");
+        assert_eq!(g.get(BlockPos::new(0, 0, 0)), Some(BlockId::AIR), "nothing piled on top");
+        // Grass layers keep their height and dig back down to bare dirt.
+        let d = reg.get(reg.expect("grass_layer_4"));
+        assert_eq!((d.level, d.dig_to), (4, Some(reg.expect("dirt_layer_2"))));
+    }
+
+    #[test]
+    fn grass_does_not_grow_without_the_chance_or_under_snow() {
+        let (reg, kinds, mut g) = setup();
+        g.cells.insert(BlockPos::new(1, -1, 0), reg.expect("grass"));
+        g.cells.insert(BlockPos::new(0, 0, 0), kinds.snow_at(2, BlockId::AIR));
+        g.run(&reg, &kinds, &Sky { grass: 1.0, ..Default::default() }, &[(0, 0)], 4);
+        assert_eq!(g.get(BlockPos::new(0, -1, 0)), Some(reg.expect("dirt")), "snow on top");
+        g.cells.remove(&BlockPos::new(0, 0, 0));
+        g.run(&reg, &kinds, &Sky { snow: 0.0, ..Default::default() }, &[(0, 0)], 4);
+        assert_eq!(g.get(BlockPos::new(0, -1, 0)), Some(reg.expect("dirt")), "chance 0");
     }
 }
