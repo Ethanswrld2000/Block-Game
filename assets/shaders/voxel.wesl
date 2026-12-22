@@ -75,8 +75,9 @@ fn sample_tile(base: u32, uv: vec2<f32>, world: vec3<f32>, normal: vec3<f32>, fi
             layer = (packed & 1023u) + k - 1u;
         }
     }
+    // Only tops and bottoms turn: side faces stay upright.
     var r = 0u;
-    if ((packed >> 14u) & 1u) == 1u {
+    if ((packed >> 14u) & 1u) == 1u && abs(normal.y) > 0.5 {
         r = (h >> 20u) & 3u;
     }
     let p = turn(fract(uv) - vec2<f32>(0.5), r) + vec2<f32>(0.5);
