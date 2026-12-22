@@ -205,6 +205,7 @@ fn drive_preview(
         sway: [-0.08 * f * wiggle.cos(), 0.0],
         act: None,
         kick: None,
+        swipe: None,
     };
     body::drive(&mut tf, &mut rig, &mut parts, dt, &drive);
 }

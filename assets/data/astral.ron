@@ -8,8 +8,10 @@
 //             service `crystal` in game::cast::services; sets story flag `crystal:<chain>`)
 //   strength: health and damage scale of its foes and boss (default 1), times the pressure of staying longer.
 //             One step per place, matched to that tier's gear (Claude Doc "Block Game: Gear Progression Plan").
+// foes: foes.ron kinds of the plane itself, joining every place's theme foes in the waves.
 // A place opens once the one before it is cleared and, if it asks for one, its crystal has been given.
 (
+    foes: ["spirit_jaguar"],
     areas: [
         (
             chain: 1,

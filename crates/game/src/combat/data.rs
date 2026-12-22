@@ -103,6 +103,10 @@ pub struct FoeKind {
     /// A spirit: see-through and blue, shimmering, trailing wisps.
     #[serde(default)]
     pub ghost: bool,
+    /// A ghost's own glow colour (r, g, b 0..1): it keeps its own colours,
+    /// less see-through, and glows this instead of blue.
+    #[serde(default)]
+    pub glow: Option<(f32, f32, f32)>,
     pub health: f32,
     /// What it holds (an item name from items.ron).
     pub weapon: String,
@@ -141,6 +145,10 @@ pub struct FoeKind {
     /// A boss: its phases and named attacks (`combat::boss`).
     #[serde(default)]
     pub boss: Option<BossDef>,
+    /// A hunter that leaps gaps: the farthest (blocks) it bounds across open
+    /// air at you (`combat::pounce`).
+    #[serde(default)]
+    pub leap: Option<f32>,
 }
 
 /// A boss's phases and attacks.

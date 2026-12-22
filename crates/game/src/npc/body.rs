@@ -112,6 +112,11 @@ pub struct Rig {
 }
 
 impl Rig {
+    /// A four-legged body (`Species::Small`).
+    pub fn quad(&self) -> bool {
+        self.frame.quad
+    }
+
     /// Lie down asleep (or get up), eased like a sleeping NPC (your body in the sleep cinematic).
     pub fn lie(&mut self, asleep: bool, dt: f32) {
         self.sleep.step(if asleep { 1.0 } else { 0.0 }, 0.5, dt);
@@ -667,6 +672,9 @@ pub struct Drive {
     pub act: Option<(Anim, u32)>,
     /// A kick with the right leg, this far through (0..1).
     pub kick: Option<f32>,
+    /// A four-legged body's swipe with its right front paw, this far through
+    /// (0..1; the blow lands at `Swing::Slash.contact()`).
+    pub swipe: Option<f32>,
 }
 
 fn animate(real: Res<Time<Real>>, game: Res<Time>, book: Res<NpcBook>, cam: Single<&GlobalTransform, With<FlyCamera>>, mut npcs: Query<(&mut Transform, &Npc, &mut Rig)>, mut parts: Parts) {
@@ -714,6 +722,7 @@ fn animate(real: Res<Time<Real>>, game: Res<Time>, book: Res<NpcBook>, cam: Sing
             sway,
             act: npc.act,
             kick: None,
+            swipe: None,
         };
         drive(&mut tf, &mut rig, &mut parts, dt, &drive_with);
     }
@@ -803,7 +812,7 @@ pub fn drive(tf: &mut Transform, rig: &mut Rig, parts: &mut Parts, dt: f32, d: &
     }
     let f = rig.frame;
     if f.quad {
-        small_body(rig, parts, &act, &look, t, pace.max(shuffle), energy);
+        small_body(rig, parts, &act, &look, t, pace.max(shuffle), energy, d.swipe.map_or((0.0, 0.0), swipe_pose));
     } else {
         set!(rig.hips, |t| {
             t.translation.y = f.hip_y + pose.bob;
@@ -893,7 +902,8 @@ pub fn drive(tf: &mut Transform, rig: &mut Rig, parts: &mut Parts, dt: f32, d: &
 /// haunches with the front paws held up, a wave or point lifts a paw, a bow
 /// dips the front, nods and head shakes move the head; talking bobs the head
 /// and lifts the front a touch.
-fn small_body(rig: &Rig, parts: &mut Parts, act: &Pose, look: &motion::Look, t: f32, pace: f32, energy: f32) {
+#[allow(clippy::too_many_arguments)]
+fn small_body(rig: &Rig, parts: &mut Parts, act: &Pose, look: &motion::Look, t: f32, pace: f32, energy: f32, (raise, rake): (f32, f32)) {
     macro_rules! set {
         ($e:expr, |$t:ident| $body:expr) => {
             if let Ok((mut $t, _)) = parts.get_mut($e) {
@@ -906,7 +916,9 @@ fn small_body(rig: &Rig, parts: &mut Parts, act: &Pose, look: &motion::Look, t: 
     let p = rig.phase;
     // How far into sitting up, and how far each front paw is raised (wave, point, cheer).
     let sit = (act.hip[0] / 1.9).clamp(0.0, 1.0);
-    let paws = [0, 1].map(|i| (act.arm_out[i].max(act.shoulder[i] - 0.55 * sit) / 1.6).clamp(0.0, 1.0));
+    let mut paws = [0, 1].map(|i| (act.arm_out[i].max(act.shoulder[i] - 0.55 * sit) / 1.6).clamp(0.0, 1.0));
+    // A swipe: the right paw drawn up high, then raked down and forward.
+    paws[1] = paws[1].max(raise);
     let swing = 0.5 * a;
     let fold = |c: f32| ((1.0 + c) * 0.5).powi(2);
     let breath = 0.004 * (t * 2.1).sin();
@@ -918,7 +930,7 @@ fn small_body(rig: &Rig, parts: &mut Parts, act: &Pose, look: &motion::Look, t: 
     });
     // The trunk: up on the haunches when sitting, dips for a bow, rises a touch
     // while talking or lifting a paw.
-    let pitch = 0.95 * sit + 0.12 * energy + 0.12 * paws[0].max(paws[1]) - 0.45 * act.lean + 0.02 * (2.0 * p).sin() * a;
+    let pitch = 0.95 * sit + 0.12 * energy + 0.12 * paws[0].max(paws[1]) + 0.2 * raise - 0.25 * rake - 0.45 * act.lean + 0.02 * (2.0 * p).sin() * a;
     set!(rig.torso, |tf| tf.rotation = Quat::from_rotation_x(pitch));
     for (i, lift) in paws.into_iter().enumerate() {
         let side = if i == 0 { 0.0 } else { std::f32::consts::PI };
@@ -928,8 +940,9 @@ fn small_body(rig: &Rig, parts: &mut Parts, act: &Pose, look: &motion::Look, t: 
         let (h_hip, h_knee) = (swing * hind.sin() + 1.1 * sit, a * 0.7 * fold(hind.cos()) + 2.0 * sit);
         set!(rig.legs[i], |tf| tf.rotation = Quat::from_rotation_x(h_hip));
         set!(rig.knees[i], |tf| tf.rotation = Quat::from_rotation_x(-h_knee));
-        let f_sh = swing * front.sin() - pitch * (1.0 - sit) + 0.4 * sit + 1.2 * lift;
-        let f_el = a * 0.6 * fold(front.cos()) + 1.4 * sit + 0.9 * lift * (1.0 + 0.3 * (t * 9.0).sin());
+        let (rake, wave) = if i == 1 { (rake, 1.0 - raise) } else { (0.0, 1.0) };
+        let f_sh = swing * front.sin() - pitch * (1.0 - sit) + 0.4 * sit + 1.2 * lift + 0.5 * rake;
+        let f_el = a * 0.6 * fold(front.cos()) + 1.4 * sit + 0.9 * lift * (1.0 + 0.3 * wave * (t * 9.0).sin()) - 0.8 * rake * lift;
         set!(rig.shoulders[i], |tf| tf.rotation = Quat::from_rotation_x(f_sh));
         set!(rig.elbows[i], |tf| tf.rotation = Quat::from_rotation_x(-f_el));
     }
@@ -944,6 +957,20 @@ fn small_body(rig: &Rig, parts: &mut Parts, act: &Pose, look: &motion::Look, t: 
         let swish = (0.25 + 0.2 * a) * (t * (1.4 + a)).sin();
         set!(tail, |tf| tf.rotation = Quat::from_rotation_y(swish) * Quat::from_rotation_x(0.1 - 0.12 * a));
     }
+}
+
+/// A four-legged swipe `t` (0..1) through: how high the paw is drawn up and
+/// how far it is raked forward. Up during the wind-up, raked through the
+/// blow (`Swing::Slash.contact()`), both settle by the end.
+pub fn swipe_pose(t: f32) -> (f32, f32) {
+    let ease = |a: f32, b: f32| {
+        let x = ((t - a) / (b - a)).clamp(0.0, 1.0);
+        x * x * (3.0 - 2.0 * x)
+    };
+    let hit = crate::swing::Swing::Slash.contact();
+    let raise = ease(0.0, hit * 0.85) * (1.0 - ease(hit + 0.05, hit + 0.35));
+    let rake = ease(hit * 0.8, hit) * (1.0 - ease(hit + 0.2, 1.0));
+    (raise, rake)
 }
 
 /// The body animation's pose this frame. A new one asked for waits for the

@@ -343,7 +343,7 @@ fn run_visit(
     {
         from.push(i);
     }
-    let list: Vec<usize> = theme.foes.iter().filter_map(|n| find(n)).collect();
+    let list: Vec<usize> = theme.foes.iter().chain(&trip.data.0.foes).filter_map(|n| find(n)).collect();
     if from.is_empty() || list.is_empty() {
         return;
     }

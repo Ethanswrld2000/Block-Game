@@ -36,6 +36,9 @@ fn one() -> f32 {
 
 #[derive(Deserialize, Debug, Clone)]
 pub struct AstralData {
+    /// Foes of the plane itself (foes.ron), joining every place's theme foes.
+    #[serde(default)]
+    pub foes: Vec<String>,
     pub areas: Vec<Place>,
 }
 
