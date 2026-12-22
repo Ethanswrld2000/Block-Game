@@ -1,0 +1,40 @@
+// The void prism (`game::prism`): a floating double pyramid of the astral plane that
+// charges and fires a huge laser. Sizes and distances in blocks, speeds in blocks per
+// second, times in seconds, turns in degrees per second.
+(
+    name: "Void Prism",
+    // It comes once the threat level (`astral::rules::threat`, 1-10) reaches this.
+    threat: 7,
+    // Most alive at once, and seconds before another comes after one falls.
+    most: 1,
+    again: 90.0,
+    // Width of the middle and height from tip to tip.
+    width: 2.6,
+    height: 4.4,
+    health: 140.0,
+    xp: 60.0,
+    // It keeps about this far from you, this high over your feet, and drifts at this speed.
+    range: 14.0,
+    hover: 4.0,
+    speed: 2.5,
+    // Coming in: this far out in the open air.
+    near: 30.0,
+    far: 40.0,
+    // Seconds between shots (after it cools), charging, the beam itself, and cooling after.
+    rest: 6.0,
+    charge: 2.5,
+    fire: 3.5,
+    cool: 4.0,
+    // While cooling it sinks to your eye height and stays put (the time to hit it).
+    // The beam: radius, longest reach, damage per second while it touches you, and how fast
+    // it swings after you while firing (slow enough to outrun sideways).
+    beam_radius: 1.1,
+    beam_range: 70.0,
+    beam_dps: 14.0,
+    track: 14.0,
+    // Colours: the body, its glowing seam, and the beam's core and outer glow.
+    body_color: (0.16, 0.10, 0.34),
+    seam_color: (0.25, 1.0, 0.55),
+    beam_core: (0.75, 1.0, 0.85),
+    beam_glow: (0.2, 0.55, 1.0),
+)

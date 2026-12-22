@@ -896,6 +896,18 @@ This is not a Minecraft clone: original names, art, creatures and systems only.
   dev menu's Creatures tab ("Giant worm") or Ctrl+Shift+U spawns one.
   Screenshots: `BLOCKGAME_WORM=19[:1.2]` runs a worm's hunt for a spot that far ahead of the camera until it's that many
   seconds into a leap, then holds it still.
+- Void prism: `game::prism` (numbers in `assets/data/prism.ron`, pure rules in `prism::rules`). A floating double pyramid
+  (dark violet body, glowing green seam and edges, `double_pyramid` mesh) of the astral plane. Drift (hovers `range` 14
+  off and `hover` 4 up, circling you slowly, backing off as you close in) -> Charge (`charge` 2.5 s: spins up, an orb
+  swells, a thin green sight line locks on you) -> Fire (`fire` 3.5 s: a huge green-cored, blue-glowing beam, radius
+  `beam_radius`, up to `beam_range` 70, stopping at the first solid block; it swings after you at `track` 14°/s, so you
+  can outrun it sideways or hide behind blocks; `beam_dps` while it touches you, `rules::beam_touches`) -> Cool (`cool` 4 s:
+  sinks to your eye height and hangs there, the time to hit it) -> Drift. Fists, tools and swords hit it (`Aimed`/
+  `Strike`/`Swung`). On the plane one comes from the open air 30-40 blocks out once the threat level reaches `threat`
+  (7, Dire), at most `most` (1) at a time, another `again` (90 s) after one falls; scaled by place strength and pressure;
+  goes with the visit; its fall rolls the astral loot (`FoeSlain`, astral tag | 0x50). Not saved. Ctrl+Shift+L or the
+  dev menu's Creatures tab ("Void prism") puts one ahead of you. Sounds `prism_*` (`gen_placeholder_sounds.py --only prism_`).
+  Screenshots: `BLOCKGAME_PRISM=drift|charge|fire|cool` holds one still ahead of the camera.
 - Notices: `game::notice` is the one way to tell the player something on screen (the old `survival::Toast` and the
   big place title cards are gone). Write a `notice::Notice` message: `Notice::info(..)`, `good`, `warn`, `xp(why, xp)`,
   `place(name, about)`, plus `.detail(..)` (smaller words after), `.keyed(..)` (replaces the showing one with that key,

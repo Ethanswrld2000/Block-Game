@@ -204,6 +204,21 @@ def main():
     ui()
     music()
     dungeon()
+    prism()
+
+
+def prism():
+    """The void prism: a rising whine as it charges, the beam's deep roaring hum, and a glassy ring when hit."""
+    tt = t(2.5)
+    f = 180 + 900 * (tt / 2.5) ** 2
+    whine = sum(np.sin(2 * np.pi * np.cumsum(f * m) / RATE) / m for m in (1, 2.01, 3.02))
+    save("prism_charge", whine * (tt / 2.5) ** 0.7 + highpass(noise(2.5), 0.2) * 0.15 * tt / 2.5)
+    tt = t(3.5)
+    hum = sum(np.sin(2 * np.pi * f0 * tt + 3 * np.sin(2 * np.pi * 7 * tt)) for f0 in (55, 110.5, 166))
+    roar = lowpass(noise(3.5), 0.15) * 1.5 + hum * 0.5
+    save("prism_beam", roar * np.minimum(1, tt / 0.08) * np.minimum(1, (3.5 - tt) / 0.4))
+    tt = t(0.6)
+    save("prism_hurt", sum(np.sin(2 * np.pi * f0 * tt) for f0 in (1320, 1980, 2790)) * env(len(tt), 0.002, 0.18) + highpass(noise(0.6), 0.4) * env(len(tt), 0.001, 0.02))
 
 
 def sweep(seconds, f0, f1, decay=0.05, attack=0.004):
