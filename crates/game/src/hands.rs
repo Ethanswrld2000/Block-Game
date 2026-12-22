@@ -22,7 +22,7 @@ pub struct HandsPlugin;
 
 impl Plugin for HandsPlugin {
     fn build(&self, app: &mut App) {
-        app.add_systems(crate::menu::GameUpdate, (spawn_hands, update_held, pose_hands, strap_shields).chain().in_set(HandsSet).after(crate::interact::InteractSet).after(crate::player::PlayerSet));
+        app.add_systems(crate::menu::GameUpdate, (spawn_hands, update_held, pose_hands, aim_sleeves, strap_shields).chain().in_set(HandsSet).after(crate::interact::InteractSet).after(crate::player::PlayerSet));
     }
 }
 
@@ -36,6 +36,17 @@ pub(crate) struct BodyHand;
 
 #[derive(Component)]
 pub(crate) struct HandRoot(Hand);
+
+/// The first-person forearm. It runs from the fist back to the shoulder
+/// (`shoulder`), so whatever the fist does the arm always comes in from its
+/// own side of the screen (`aim_sleeves`).
+#[derive(Component)]
+struct Sleeve(Hand);
+
+/// Sleeve length as built (metres); `aim_sleeves` stretches it to reach.
+const SLEEVE_LEN: f32 = 0.34;
+/// How far the sleeve reaches past the shoulder point, so its end stays off screen.
+const SLEEVE_PAST: f32 = 0.06;
 
 /// Holds the model of the item in a hand; rebuilt when the item changes.
 /// The view-model arm has one, and so does the right fist of your body
@@ -82,6 +93,34 @@ fn base_position(hand: Hand) -> Vec3 {
     }
 }
 
+/// Where the arm comes from, relative to the eye: low, off the bottom corner
+/// of the screen on the hand's own side, behind the fist.
+fn shoulder(hand: Hand) -> Vec3 {
+    match hand {
+        Hand::Right => Vec3::new(0.3, -0.34, -0.05),
+        Hand::Left => Vec3::new(-0.3, -0.34, -0.05),
+    }
+}
+
+/// How much of the fist's movement the shoulder follows (the body leaning
+/// into a swing), so a big swing doesn't stretch the arm thin.
+const SHOULDER_FOLLOWS: f32 = 0.3;
+
+/// The sleeve's transform under a fist at `fist` (camera space) so that it
+/// runs from just behind the fist to `shoulder` (camera space).
+fn sleeve_toward(fist: Transform, shoulder: Vec3) -> Transform {
+    // The shoulder in the fist's own frame.
+    let to = fist.rotation.inverse() * (shoulder - fist.translation);
+    let len = to.length().max(0.05);
+    let dir = to / len;
+    let reach = len + SLEEVE_PAST;
+    // Starts a little behind the fist's middle, like the sleeve as built.
+    let start = dir * 0.03;
+    Transform::from_translation(start + dir * (reach - 0.03) * 0.5)
+        .with_rotation(Quat::from_rotation_arc(Vec3::Z, dir))
+        .with_scale(Vec3::new(1.0, 1.0, (reach - 0.03) / SLEEVE_LEN))
+}
+
 fn spawn_hands(
     mut commands: Commands,
     cam: Query<Entity, With<FlyCamera>>,
@@ -96,14 +135,14 @@ fn spawn_hands(
     // The same skin and shirt as your body.
     let rgb = |c: (f32, f32, f32)| Color::srgb(c.0, c.1, c.2);
     let Ok(cam) = cam.single() else { return };
-    let sleeve = meshes.add(Cuboid::new(0.09, 0.09, 0.34));
+    let sleeve = meshes.add(Cuboid::new(0.09, 0.09, SLEEVE_LEN));
     let fist = meshes.add(Cuboid::new(0.075, 0.075, 0.075));
     let sleeve_mat = materials.add(StandardMaterial { base_color: rgb(looks.0.shirt), perceptual_roughness: 1.0, ..default() });
     let skin_mat = materials.add(StandardMaterial { base_color: rgb(looks.0.skin), perceptual_roughness: 0.9, ..default() });
     for hand in [Hand::Right, Hand::Left] {
         commands.entity(cam).with_children(|c| {
             c.spawn((HandRoot(hand), Transform::from_translation(base_position(hand)), Visibility::default())).with_children(|h| {
-                h.spawn((Mesh3d(sleeve.clone()), MeshMaterial3d(sleeve_mat.clone()), Transform::from_xyz(0.0, -0.015, 0.2), NotShadowCaster));
+                h.spawn((Sleeve(hand), Mesh3d(sleeve.clone()), MeshMaterial3d(sleeve_mat.clone()), Transform::from_xyz(0.0, -0.015, 0.2), NotShadowCaster));
                 h.spawn((Mesh3d(fist.clone()), MeshMaterial3d(skin_mat.clone()), Transform::default(), NotShadowCaster));
                 // Items are held tilted up and forward.
                 h.spawn((
@@ -222,6 +261,19 @@ fn update_held(
                 }
             }
         });
+    }
+}
+
+/// Points each forearm from its fist back to its shoulder, after the fist is posed.
+fn aim_sleeves(roots: Query<(&HandRoot, &Transform), Without<Sleeve>>, mut sleeves: Query<(&Sleeve, &mut Transform), Without<HandRoot>>) {
+    for (root, fist) in &roots {
+        let follow = (fist.translation - base_position(root.0)) * SHOULDER_FOLLOWS;
+        let want = sleeve_toward(*fist, shoulder(root.0) + follow);
+        for (sleeve, mut tf) in &mut sleeves {
+            if sleeve.0 == root.0 && *tf != want {
+                *tf = want;
+            }
+        }
     }
 }
 
@@ -367,5 +419,44 @@ pub(crate) fn pose_hands(
             tf.translation = tf.translation.lerp(chest.grip, push);
             tf.rotation = tf.rotation.slerp(palm, push);
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Where the sleeve's far end lands in camera space.
+    fn elbow_end(fist: Transform, hand: Hand) -> Vec3 {
+        let follow = (fist.translation - base_position(hand)) * SHOULDER_FOLLOWS;
+        let s = sleeve_toward(fist, shoulder(hand) + follow);
+        let local = s.translation + s.rotation * Vec3::new(0.0, 0.0, SLEEVE_LEN * 0.5 * s.scale.z);
+        fist.translation + fist.rotation * local
+    }
+
+    #[test]
+    fn the_arm_always_comes_from_its_own_side() {
+        // Through every swing, whatever way the fist turns, the arm runs back
+        // to the low corner on its own side, never across or above the fist.
+        for style in [Swing::Jab, Swing::Chop, Swing::Overhead, Swing::Slash, Swing::SlashBack, Swing::Heavy, Swing::Dig, Swing::Thrust, Swing::Lunge, Swing::Spin, Swing::Smash, Swing::Slam] {
+            for i in 0..=50 {
+                let (pos, rot) = style.pose(i as f32 / 50.0);
+                for (hand, side) in [(Hand::Right, 1.0), (Hand::Left, -1.0)] {
+                    let rot = if hand == Hand::Right { rot } else { Quat::from_xyzw(rot.x, -rot.y, -rot.z, rot.w) };
+                    let fist = Transform::from_translation(base_position(hand) + pos * Vec3::new(side, 1.0, 1.0)).with_rotation(rot);
+                    let end = elbow_end(fist, hand);
+                    assert!(end.x * side > 0.2, "{style:?} {hand:?} at {i}: arm ends at {end}");
+                    assert!(end.y < fist.translation.y + 0.05 && end.z > -0.1, "{style:?} {hand:?} at {i}: arm ends at {end}");
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn at_rest_the_arm_reaches_back_past_the_shoulder() {
+        let fist = Transform::from_translation(base_position(Hand::Right));
+        let end = elbow_end(fist, Hand::Right);
+        let want = shoulder(Hand::Right);
+        assert!((end - want).length() < SLEEVE_PAST + 1e-3);
     }
 }
