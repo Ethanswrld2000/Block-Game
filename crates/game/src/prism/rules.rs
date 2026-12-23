@@ -9,6 +9,8 @@ use serde::Deserialize;
 #[derive(Deserialize, Debug, Clone)]
 pub struct PrismKind {
     pub name: String,
+    /// Off: it never comes on the plane and the dev key does nothing.
+    pub enabled: bool,
     pub threat: u8,
     pub most: u32,
     pub again: f32,
@@ -208,7 +210,7 @@ fn segment_gap(a: Vec3, b: Vec3, c: Vec3, d: Vec3) -> f32 {
 /// Should another prism come? Threat level `threat`, `live` already about,
 /// `since` seconds since the last one fell (None if none has).
 pub fn due(k: &PrismKind, threat: u8, live: u32, since: Option<f32>) -> bool {
-    threat >= k.threat && live < k.most && since.is_none_or(|s| s >= k.again)
+    k.enabled && threat >= k.threat && live < k.most && since.is_none_or(|s| s >= k.again)
 }
 
 #[cfg(test)]
@@ -221,13 +223,21 @@ mod tests {
 
     #[test]
     fn comes_only_once_the_threat_is_high_enough() {
-        let k = kind();
+        let mut k = kind();
+        k.enabled = true;
         assert!(!due(&k, k.threat - 1, 0, None));
         assert!(due(&k, k.threat, 0, None));
         assert!(due(&k, 10, 0, None));
         assert!(!due(&k, 10, k.most, None));
         assert!(!due(&k, 10, 0, Some(k.again * 0.5)));
         assert!(due(&k, 10, 0, Some(k.again)));
+    }
+
+    #[test]
+    fn never_comes_while_turned_off() {
+        let mut k = kind();
+        k.enabled = false;
+        assert!(!due(&k, 10, 0, None));
     }
 
     #[test]
