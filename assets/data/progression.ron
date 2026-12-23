@@ -1,4 +1,5 @@
-// Experience. Levels need `base + step * level` XP each; every level gives `points` skill points.
+// Experience. Levels need `base + step * level` XP each; every level gives `points` ancestral souls
+// (spent in skills.ron).
 // A new character starts with `start_points`.
 (
     base: 60.0,

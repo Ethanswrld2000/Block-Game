@@ -1,112 +1,111 @@
-// The skill tree. Each major node is ringed by 8 minor nodes; a point spent on a major opens
-// its ring. Every edge has a weight: the points it costs to take the node at its end.
-// Taking a minor closes the two next to it in the ring, so at most four of the eight can be had.
+// The ancestral trees. Ancestral souls (one per level, one per sky shrine) are spent here: each
+// skill costs as many souls as its tier (1-5) unless it says `cost`. A skill can be learned once
+// any skill in its `after` list is; skills with no `after` start their tree and can always be
+// learned. Nothing closes another skill off: every route stays open.
 //
-//   majors: name, title, pos (map units), cost of the ring edges are on each minor,
-//           gives: what taking it grants
-//   links:  (from, to, weight) between majors; a major can be taken once a linked one is
-//   root:   the major every character can take first (costs 1)
+//   ancestors: name, title, about, colour (r, g, b), angle (degrees, 0 = up; where its tree grows
+//              out from the middle of the map), skills
+//   skills:    id, title, tier, lane (sideways place: 0 = the tree's middle line), after, gives,
+//              key: true draws it as a big stone (each tree's first skill and its tier 5 crown)
 //
 // Gives: Carry(kg), Air(share of thin air made up), Cold(°C of cold shrugged off),
-//        Speed(+share), Mining(+share), Damage(+share), Focus(max), FocusRegen(per s),
+//        Speed(+share), Jump(+share of jump height), Damage(+share), Protection(share of damage kept off),
+//        Stamina(share less Fatigue per cut), Mining(+share), Focus(max), FocusRegen(per s),
 //        Spell(Levitation | Light | Warmth), LevitateCost(-share of focus drain)
 (
-    root: "wanderer",
-    majors: [
+    ancestors: [
         (
-            name: "wanderer", title: "Wanderer", pos: (0.0, 0.0),
-            gives: [Carry(4.0)],
-            ring: [
-                (title: "Long Stride", cost: 1, gives: [Speed(0.05)]),
-                (title: "Pack Mule", cost: 1, gives: [Carry(6.0)]),
-                (title: "Deep Lungs", cost: 1, gives: [Air(0.15)]),
-                (title: "Thick Skin", cost: 1, gives: [Cold(3.0)]),
-                (title: "Quick Feet", cost: 2, gives: [Speed(0.08)]),
-                (title: "Forager", cost: 1, gives: [Carry(3.0), Speed(0.02)]),
-                (title: "Steady Breath", cost: 2, gives: [Air(0.25)]),
-                (title: "Hardy", cost: 2, gives: [Cold(5.0)]),
+            name: "magician", title: "The Magician", about: "Mind, focus and spells.",
+            colour: (0.62, 0.5, 1.0), angle: 0.0,
+            skills: [
+                // Tier 1
+                (id: "mg_spark", title: "Ancestral Spark", tier: 1, lane: 0.0, after: [], gives: [Focus(20.0)], key: true),
+                (id: "mg_rising", title: "Rising Soul", tier: 1, lane: -0.7, after: ["mg_spark"], gives: [Spell(Levitation)]),
+                (id: "mg_light", title: "Inner Light", tier: 1, lane: 0.7, after: ["mg_spark"], gives: [Spell(Light)]),
+                // Tier 2
+                (id: "mg_well", title: "Deep Well", tier: 2, lane: -1.5, after: ["mg_rising"], gives: [Focus(25.0)]),
+                (id: "mg_feather", title: "Feather Soul", tier: 2, lane: -0.5, after: ["mg_rising"], gives: [LevitateCost(0.2)]),
+                (id: "mg_quiet", title: "Quiet Mind", tier: 2, lane: 0.5, after: ["mg_light"], gives: [FocusRegen(1.0)]),
+                (id: "mg_hearthsong", title: "Hearthsong", tier: 2, lane: 1.5, after: ["mg_light"], gives: [Spell(Warmth)]),
+                // Tier 3
+                (id: "mg_wide_well", title: "Wide Well", tier: 3, lane: -2.0, after: ["mg_well"], gives: [Focus(40.0)]),
+                (id: "mg_drifting", title: "Drifting", tier: 3, lane: -1.0, after: ["mg_feather"], gives: [LevitateCost(0.2)]),
+                (id: "mg_still", title: "Still Waters", tier: 3, lane: 0.0, after: ["mg_feather", "mg_quiet"], gives: [FocusRegen(1.5)]),
+                (id: "mg_ember", title: "Ember Heart", tier: 3, lane: 1.0, after: ["mg_quiet", "mg_hearthsong"], gives: [Cold(5.0)]),
+                (id: "mg_skyborn", title: "Sky Born", tier: 3, lane: 2.0, after: ["mg_hearthsong"], gives: [Air(0.25)]),
+                // Tier 4
+                (id: "mg_ocean", title: "Ocean of Focus", tier: 4, lane: -2.0, after: ["mg_wide_well"], gives: [Focus(50.0)]),
+                (id: "mg_updraft", title: "Updraft", tier: 4, lane: -1.0, after: ["mg_drifting"], gives: [LevitateCost(0.25)]),
+                (id: "mg_clear", title: "Clear Mind", tier: 4, lane: 0.0, after: ["mg_still"], gives: [FocusRegen(2.0), Focus(20.0)]),
+                (id: "mg_kindled", title: "Kindled Blood", tier: 4, lane: 1.0, after: ["mg_ember"], gives: [Cold(8.0)]),
+                (id: "mg_thin_air", title: "Thin Air", tier: 4, lane: 2.0, after: ["mg_skyborn"], gives: [Air(0.3)]),
+                // Tier 5
+                (id: "mg_weightless", title: "Weightless", tier: 5, lane: -1.3, after: ["mg_ocean", "mg_updraft"], gives: [LevitateCost(0.15), Carry(10.0)]),
+                (id: "mg_archmage", title: "Archmage of the Line", tier: 5, lane: 0.0, after: ["mg_clear"], gives: [Focus(60.0), FocusRegen(3.0)], key: true),
+                (id: "mg_starlit", title: "Starlit", tier: 5, lane: 1.3, after: ["mg_kindled", "mg_thin_air"], gives: [Cold(8.0), Air(0.2)]),
             ],
         ),
         (
-            name: "mystic", title: "Mystic", pos: (0.0, -330.0),
-            gives: [Spell(Levitation), Focus(20.0)],
-            ring: [
-                (title: "Inner Light", cost: 2, gives: [Spell(Light)]),
-                (title: "Deep Well", cost: 1, gives: [Focus(25.0)]),
-                (title: "Feather Soul", cost: 1, gives: [LevitateCost(0.2)]),
-                (title: "Quiet Mind", cost: 1, gives: [FocusRegen(1.0)]),
-                (title: "Hearthsong", cost: 2, gives: [Spell(Warmth)]),
-                (title: "Wide Well", cost: 2, gives: [Focus(40.0)]),
-                (title: "Drifting", cost: 2, gives: [LevitateCost(0.3)]),
-                (title: "Still Waters", cost: 2, gives: [FocusRegen(2.0)]),
+            name: "warrior", title: "The Swift Warrior", about: "Speed, leaps and quick blades.",
+            colour: (0.4, 0.9, 0.55), angle: 120.0,
+            skills: [
+                // Tier 1
+                (id: "sw_footwork", title: "Footwork", tier: 1, lane: 0.0, after: [], gives: [Speed(0.04)], key: true),
+                (id: "sw_spring", title: "Spring Step", tier: 1, lane: -0.7, after: ["sw_footwork"], gives: [Jump(0.15)]),
+                (id: "sw_edge", title: "Quick Edge", tier: 1, lane: 0.7, after: ["sw_footwork"], gives: [Damage(0.08)]),
+                // Tier 2
+                (id: "sw_stride", title: "Long Stride", tier: 2, lane: -1.5, after: ["sw_spring"], gives: [Speed(0.05)]),
+                (id: "sw_leap", title: "Leap", tier: 2, lane: -0.5, after: ["sw_spring"], gives: [Jump(0.15)]),
+                (id: "sw_breath", title: "Steady Breath", tier: 2, lane: 0.5, after: ["sw_edge"], gives: [Stamina(0.1)]),
+                (id: "sw_cut", title: "Darting Cut", tier: 2, lane: 1.5, after: ["sw_edge"], gives: [Damage(0.1)]),
+                // Tier 3
+                (id: "sw_runner", title: "Runner", tier: 3, lane: -2.0, after: ["sw_stride"], gives: [Speed(0.06)]),
+                (id: "sw_bound", title: "Bound", tier: 3, lane: -1.0, after: ["sw_leap"], gives: [Jump(0.2)]),
+                (id: "sw_flow", title: "Flow", tier: 3, lane: 0.0, after: ["sw_leap", "sw_breath"], gives: [Stamina(0.1), Speed(0.03)]),
+                (id: "sw_second_wind", title: "Second Wind", tier: 3, lane: 1.0, after: ["sw_breath", "sw_cut"], gives: [Stamina(0.12)]),
+                (id: "sw_flurry", title: "Flurry", tier: 3, lane: 2.0, after: ["sw_cut"], gives: [Damage(0.12)]),
+                // Tier 4
+                (id: "sw_wind_runner", title: "Wind Runner", tier: 4, lane: -2.0, after: ["sw_runner"], gives: [Speed(0.07)]),
+                (id: "sw_sky_leap", title: "Sky Leap", tier: 4, lane: -1.0, after: ["sw_bound"], gives: [Jump(0.25)]),
+                (id: "sw_tireless", title: "Tireless", tier: 4, lane: 0.0, after: ["sw_flow"], gives: [Stamina(0.15)]),
+                (id: "sw_dancer", title: "Blade Dancer", tier: 4, lane: 1.0, after: ["sw_second_wind"], gives: [Damage(0.1), Speed(0.04)]),
+                (id: "sw_storm", title: "Blade Storm", tier: 4, lane: 2.0, after: ["sw_flurry"], gives: [Damage(0.15)]),
+                // Tier 5
+                (id: "sw_gale", title: "Gale Step", tier: 5, lane: -1.3, after: ["sw_wind_runner", "sw_sky_leap"], gives: [Speed(0.08), Jump(0.15)]),
+                (id: "sw_unbroken", title: "Unbroken Stride", tier: 5, lane: 0.0, after: ["sw_tireless"], gives: [Stamina(0.15), Speed(0.05), Damage(0.1)], key: true),
+                (id: "sw_whirl", title: "Whirlwind", tier: 5, lane: 1.3, after: ["sw_dancer", "sw_storm"], gives: [Damage(0.2)]),
             ],
         ),
         (
-            name: "hunter", title: "Hunter", pos: (330.0, 80.0),
-            gives: [Damage(0.15)],
-            ring: [
-                (title: "Keen Edge", cost: 1, gives: [Damage(0.1)]),
-                (title: "Light Step", cost: 1, gives: [Speed(0.05)]),
-                (title: "Heavy Hand", cost: 2, gives: [Damage(0.2)]),
-                (title: "Tracker", cost: 1, gives: [Speed(0.04), Carry(2.0)]),
-                (title: "Killer", cost: 2, gives: [Damage(0.25)]),
-                (title: "Furs", cost: 1, gives: [Cold(4.0)]),
-                (title: "Brute", cost: 2, gives: [Damage(0.15), Carry(4.0)]),
-                (title: "Runner", cost: 2, gives: [Speed(0.1)]),
+            name: "knight", title: "The Royal Knight", about: "Armour, strength and the sword.",
+            colour: (1.0, 0.78, 0.3), angle: 240.0,
+            skills: [
+                // Tier 1
+                (id: "rk_oath", title: "Knight's Oath", tier: 1, lane: 0.0, after: [], gives: [Protection(0.04)], key: true),
+                (id: "rk_shoulders", title: "Broad Shoulders", tier: 1, lane: -0.7, after: ["rk_oath"], gives: [Carry(5.0)]),
+                (id: "rk_sword", title: "Sword Arm", tier: 1, lane: 0.7, after: ["rk_oath"], gives: [Damage(0.08)]),
+                // Tier 2
+                (id: "rk_mail", title: "Mail Drill", tier: 2, lane: -1.5, after: ["rk_shoulders"], gives: [Protection(0.05)]),
+                (id: "rk_bearer", title: "Standard Bearer", tier: 2, lane: -0.5, after: ["rk_shoulders"], gives: [Carry(8.0)]),
+                (id: "rk_drill", title: "Field Drill", tier: 2, lane: 0.5, after: ["rk_sword"], gives: [Stamina(0.08)]),
+                (id: "rk_strike", title: "Heavy Strike", tier: 2, lane: 1.5, after: ["rk_sword"], gives: [Damage(0.1)]),
+                // Tier 3
+                (id: "rk_bulwark", title: "Bulwark", tier: 3, lane: -2.0, after: ["rk_mail"], gives: [Protection(0.06)]),
+                (id: "rk_winter", title: "Winter Campaigns", tier: 3, lane: -1.0, after: ["rk_bearer"], gives: [Cold(5.0)]),
+                (id: "rk_discipline", title: "Discipline", tier: 3, lane: 0.0, after: ["rk_bearer", "rk_drill"], gives: [Stamina(0.1), Protection(0.03)]),
+                (id: "rk_valor", title: "Valor", tier: 3, lane: 1.0, after: ["rk_drill", "rk_strike"], gives: [Damage(0.1), Carry(4.0)]),
+                (id: "rk_crushing", title: "Crushing Blow", tier: 3, lane: 2.0, after: ["rk_strike"], gives: [Damage(0.12)]),
+                // Tier 4
+                (id: "rk_aegis", title: "Aegis", tier: 4, lane: -2.0, after: ["rk_bulwark"], gives: [Protection(0.08)]),
+                (id: "rk_steadfast", title: "Steadfast", tier: 4, lane: -1.0, after: ["rk_winter"], gives: [Cold(6.0), Carry(8.0)]),
+                (id: "rk_honour", title: "Honour Guard", tier: 4, lane: 0.0, after: ["rk_discipline"], gives: [Protection(0.05), Stamina(0.1)]),
+                (id: "rk_champion", title: "Champion", tier: 4, lane: 1.0, after: ["rk_valor"], gives: [Damage(0.12)]),
+                (id: "rk_great_blow", title: "Great Blow", tier: 4, lane: 2.0, after: ["rk_crushing"], gives: [Damage(0.15)]),
+                // Tier 5
+                (id: "rk_fortress", title: "Living Fortress", tier: 5, lane: -1.3, after: ["rk_aegis", "rk_steadfast"], gives: [Protection(0.08), Carry(10.0)]),
+                (id: "rk_crown", title: "Sworn Shield of the Crown", tier: 5, lane: 0.0, after: ["rk_honour"], gives: [Protection(0.08), Damage(0.1), Stamina(0.1)], key: true),
+                (id: "rk_kingsblade", title: "King's Blade", tier: 5, lane: 1.3, after: ["rk_champion", "rk_great_blow"], gives: [Damage(0.2)]),
             ],
         ),
-        (
-            name: "delver", title: "Delver", pos: (-330.0, 80.0),
-            gives: [Mining(0.15)],
-            ring: [
-                (title: "Stonecutter", cost: 1, gives: [Mining(0.1)]),
-                (title: "Mole", cost: 1, gives: [Air(0.2)]),
-                (title: "Strong Back", cost: 1, gives: [Carry(6.0)]),
-                (title: "Quarry", cost: 2, gives: [Mining(0.25)]),
-                (title: "Cave Lungs", cost: 2, gives: [Air(0.3)]),
-                (title: "Hauler", cost: 2, gives: [Carry(10.0)]),
-                (title: "Seam Sense", cost: 2, gives: [Mining(0.2), Air(0.1)]),
-                (title: "Tunnel Rat", cost: 1, gives: [Mining(0.08), Speed(0.03)]),
-            ],
-        ),
-        (
-            name: "hearthkeeper", title: "Hearthkeeper", pos: (0.0, 330.0),
-            gives: [Cold(6.0)],
-            ring: [
-                (title: "Ember Heart", cost: 1, gives: [Cold(4.0)]),
-                (title: "Wool", cost: 1, gives: [Cold(3.0), Carry(2.0)]),
-                (title: "Winter Born", cost: 2, gives: [Cold(8.0)]),
-                (title: "Kindling", cost: 2, gives: [Spell(Warmth)]),
-                (title: "Thick Blood", cost: 1, gives: [Cold(5.0)]),
-                (title: "Patient", cost: 1, gives: [FocusRegen(1.0)]),
-                (title: "Frostwalker", cost: 2, gives: [Cold(6.0), Speed(0.04)]),
-                (title: "Lamplighter", cost: 2, gives: [Spell(Light)]),
-            ],
-        ),
-        (
-            name: "skywalker", title: "Skywalker", pos: (0.0, -660.0),
-            gives: [LevitateCost(0.25), Air(0.3)],
-            ring: [
-                (title: "Thin Air", cost: 2, gives: [Air(0.3)]),
-                (title: "Cloud Step", cost: 2, gives: [LevitateCost(0.2)]),
-                (title: "High Well", cost: 2, gives: [Focus(50.0)]),
-                (title: "Updraft", cost: 3, gives: [LevitateCost(0.3)]),
-                (title: "Sky Born", cost: 2, gives: [Cold(6.0), Air(0.2)]),
-                (title: "Gale Rider", cost: 2, gives: [Speed(0.08)]),
-                (title: "Starlit", cost: 3, gives: [FocusRegen(3.0)]),
-                (title: "Weightless", cost: 3, gives: [Carry(12.0)]),
-            ],
-        ),
-    ],
-    links: [
-        ("wanderer", "mystic", 1),
-        ("wanderer", "hunter", 2),
-        ("wanderer", "delver", 2),
-        ("wanderer", "hearthkeeper", 2),
-        ("mystic", "skywalker", 3),
-        ("hunter", "hearthkeeper", 3),
-        ("delver", "hearthkeeper", 3),
-        ("hunter", "mystic", 3),
-        ("delver", "mystic", 3),
     ],
 )

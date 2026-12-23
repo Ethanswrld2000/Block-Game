@@ -61,7 +61,7 @@ pub(super) fn build(c: &mut ChildSpawnerCommands, theme: &Theme, d: &Data) {
                 let p = &d.progress;
                 line(k, theme, "icon_xp", "Level", format!("{}", p.level.level), colors::HEADING);
                 bar(k, theme, "icon_xp", "XP", p.level.fraction(&d.prog), format!("{:.0}%", p.level.fraction(&d.prog) * 100.0), Color::srgb(0.45, 0.85, 0.4), false);
-                line(k, theme, "icon_star", "Skill points", format!("{}", p.learned.points), if p.learned.points > 0 { colors::GOOD } else { colors::TEXT });
+                line(k, theme, "icon_star", "Ancestral souls", format!("{}", p.learned.souls), if p.learned.souls > 0 { colors::GOOD } else { colors::TEXT });
                 let max = d.perks.max_focus();
                 bar(k, theme, "icon_focus", "Focus", p.focus / max.max(1.0), format!("{:.0}/{:.0}", p.focus, max), Color::srgb(0.66, 0.45, 0.88), false);
             });
@@ -95,6 +95,9 @@ pub(super) fn build(c: &mut ChildSpawnerCommands, theme: &Theme, d: &Data) {
                     ("icon_fatigue", "Speed", pct(p.speed), p.speed != 0.0),
                     ("icon_injuries", "Mining", pct(p.mining), p.mining != 0.0),
                     ("icon_sword", "Damage", pct(p.damage), p.damage != 0.0),
+                    ("icon_fatigue", "Jump", pct(p.jump), p.jump != 0.0),
+                    ("icon_figure", "Protection", format!("{:.0}%", p.protection.min(crate::progress::skills::MAX_PROTECTION) * 100.0), p.protection != 0.0),
+                    ("icon_fatigue", "Cut stamina", format!("-{:.0}%", p.stamina.min(crate::progress::skills::MAX_STAMINA) * 100.0), p.stamina != 0.0),
                     ("icon_focus", "Focus", format!("+{:.0}", p.focus), p.focus != 0.0),
                     ("icon_focus", "Focus regen", format!("+{:.1}/s", p.focus_regen), p.focus_regen != 0.0),
                 ] {

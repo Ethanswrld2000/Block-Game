@@ -12,7 +12,7 @@ pub(crate) const MAX_RADIUS: i32 = 58;
 /// Islands at least this wide keep a chest at their middle (`sky_island` in loot.ron).
 pub const CHEST_RADIUS: f32 = 24.0;
 /// Islands at least this wide also keep a sky shrine, `SHRINE_OFFSET` blocks east of the chest
-/// (right click it once for a skill point: `game::shrine`).
+/// (right click it once for an ancestral soul: `game::shrine`).
 pub const SHRINE_RADIUS: f32 = 40.0;
 pub const SHRINE_OFFSET: i32 = 5;
 

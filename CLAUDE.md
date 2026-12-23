@@ -96,9 +96,12 @@ This is not a Minecraft clone: original names, art, creatures and systems only.
   placed chests start empty via `interact::Placed`), season weather (`cold_snap`, `gale` with
   wind push in `player`, `DamageCause::Chill` -> Fatigue). Creatures ignore a flying player.
 - Phase 9 (progression and polish): `game::progress` (pure `xp` levels from
-  `assets/data/progression.ron`; pure `skills` tree from `assets/data/skills.ron`: majors with
-  weighted links, rings of 8 minors, taking a minor closes its neighbours, `Perks` sums the
-  rewards; `Spells` Levitation/Light/Warmth on G/X/V burn focus; `GainXp` message from mining,
+  `assets/data/progression.ron`; pure `skills` from `assets/data/skills.ron`: three ancestral trees
+  (Magician, Swift Warrior, Royal Knight) of skills in tiers 1-5 growing out from the middle of one map;
+  each level (and each sky shrine) gives an ancestral soul (`Learned.souls`), a skill costs its tier in souls
+  and opens once any skill in its `after` list is learned; nothing closes a route; `Learned.taken` holds skill ids
+  (unknown ids and old-tree saves give their souls back on load); `Perks` sums the rewards (incl. `jump`,
+  `protection`, `stamina`); `Spells` Levitation/Light/Warmth on G/X/V burn focus; `GainXp` message from mining,
   kills, crafting, `places` finds and the first sky island; K opens the tree on the inventory's Abilities tab (`progress::ui`);
   saved to `progress.ron`), `player::Body.levitate/feather`, `game::sound` (placeholder oggs from
   `tools/gen_placeholder_sounds.py`, material sounds in `assets/data/sounds.ron`, loops follow
@@ -1006,7 +1009,7 @@ another, and also skips it in normal runs); `BLOCKGAME_MENU=1|new|load` keeps th
 `BLOCKGAME_CAMERA=x,y,z,yaw,pitch` (or `x,y,z,@tx,ty,tz` to look at a point) places the camera first.
 `BLOCKGAME_TIME=day:hour` and `BLOCKGAME_WEATHER=rain` set the scene; the clock stands still during a screenshot run.
 With `BLOCKGAME_CAMERA` the shot is taken flying (`BLOCKGAME_WALK=1` stands there instead); without it, from the player standing at spawn.
-`BLOCKGAME_SLOT=n` starts with hotbar slot n in hand; `BLOCKGAME_SKILLS=n` gives n points and learns Wanderer and Mystic;
+`BLOCKGAME_SLOT=n` starts with hotbar slot n in hand; `BLOCKGAME_SKILLS=n` gives n souls and learns the Magician's first two skills;
 `BLOCKGAME_CAST=levitate,light` starts spells; `BLOCKGAME_SKILLTREE=1` opens the tree; `BLOCKGAME_LOOK=fen_stag` turns the camera to the nearest creature of a kind;
 `BLOCKGAME_SWING=0.55` freezes the right arm that far through a swing; `BLOCKGAME_LINEUP=1` stands a still model of every creature skin in a row in front of the camera.
 In the cloud container: `BEVY_ASSET_ROOT=$PWD BLOCKGAME_SCREENSHOT=/tmp/s.png WGPU_BACKEND=vulkan xvfb-run -s "-screen 0 1280x720x24" ./target/debug/block-game`

@@ -1,5 +1,5 @@
 //! Sky shrines: a carved stone on the biggest sky islands (`worldgen::islands::SHRINE_RADIUS`).
-//! Right click one and it gives a skill point and XP, once per shrine (remembered in
+//! Right click one and it gives an ancestral soul and XP, once per shrine (remembered in
 //! `Progress.found` as `shrine:x,y,z`, so it saves with progress.ron).
 
 use bevy::prelude::*;
@@ -44,9 +44,9 @@ fn use_shrine(
             toast.write(Notice::info("This shrine has given its gift"));
             continue;
         }
-        progress.learned.points += 1;
+        progress.learned.souls += 1;
         gain.write(GainXp { xp: SHRINE_XP, why: "Sky shrine".into() });
-        toast.write(Notice::info("The shrine's light settles in you: +1 skill point"));
+        toast.write(Notice::info("The shrine's light settles in you: +1 ancestral soul"));
         sound.write(PlaySound::new("craft_shimmer").speed(0.7));
         bursts.write(Burst::new(at, BurstKind::Sparkle, 30));
         bursts.write(Burst::new(at, BurstKind::Pop, 1));

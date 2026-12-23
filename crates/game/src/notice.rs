@@ -241,7 +241,7 @@ fn samples(mut board: ResMut<Board>) {
     for n in [
         Notice::place("Swamp", "Spring, day 3"),
         Notice::xp("Found the Rotting Gate", 40.0),
-        Notice::good("Level 2!").detail("1 skill point to spend (K)"),
+        Notice::good("Level 2!").detail("1 ancestral soul to spend (K)"),
         Notice::warn("Dungeons Are Protected From Mining"),
     ] {
         board.push(n, 0.0);

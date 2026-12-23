@@ -1,5 +1,6 @@
-//! The XP bar and focus meter on the HUD, and the skill tree: a map you drag
-//! to pan and scroll to zoom; click a node to learn it. The tree lives on the
+//! The XP bar and focus meter on the HUD, and the ancestral trees: one map
+//! (three trees growing out from the middle) you drag to pan and scroll to
+//! zoom; click a skill to spend ancestral souls on it. The tree lives on the
 //! inventory's Abilities tab (K opens it there): it is drawn over the area
 //! that tab leaves for it (`inventory::ui::TreeArea`).
 
@@ -7,7 +8,7 @@ use bevy::input::mouse::{AccumulatedMouseMotion, AccumulatedMouseScroll};
 use bevy::prelude::*;
 use bevy::window::PrimaryWindow;
 
-use super::skills::{Node as SkillNode, Perks, Tree};
+use super::skills::{Node as SkillNode, Perks, Tree, TOP_TIER};
 use super::xp::Progression;
 use super::{Progress, Spells};
 use crate::inventory::ui::{InvScreen, Tab, TreeArea};
@@ -111,8 +112,8 @@ fn update_hud(
         n.width = Val::Px((XP_W - 2.0 * EDGE) * progress.level.fraction(&prog));
     }
     for mut t in &mut level {
-        let s = if progress.learned.points > 0 {
-            format!("Level {}, {} pts (K)", progress.level.level, progress.learned.points)
+        let s = if progress.learned.souls > 0 {
+            format!("Level {}, {} souls (K)", progress.level.level, progress.learned.souls)
         } else {
             format!("Level {}", progress.level.level)
         };
@@ -173,7 +174,7 @@ struct TreeView {
 
 impl Default for TreeView {
     fn default() -> Self {
-        Self { open: false, area: Rect::default(), dragging: false, pan: Vec2::new(0.0, -170.0), zoom: 0.6, hover: None, dragged: 0.0, message: String::new() }
+        Self { open: false, area: Rect::default(), dragging: false, pan: Vec2::ZERO, zoom: 0.4, hover: None, dragged: 0.0, message: String::new() }
     }
 }
 
@@ -181,22 +182,29 @@ impl Default for TreeView {
 struct Screen;
 #[derive(Component)]
 struct MapNode(SkillNode);
+/// Cost and tier written on a stone.
 #[derive(Component)]
-struct MapLabel(SkillNode);
+struct NodeLabel(SkillNode);
+/// An ancestor's name and how far into its tree you are.
+#[derive(Component)]
+struct AncestorLabel(usize);
+/// The middle of the map, where the three trees meet.
+#[derive(Component)]
+struct Hub;
 #[derive(Component)]
 struct MapEdge {
-    a: SkillNode,
-    b: SkillNode,
-}
-#[derive(Component)]
-struct EdgeLabel {
-    a: SkillNode,
+    /// None = from the middle of the map.
+    a: Option<SkillNode>,
     b: SkillNode,
 }
 #[derive(Component)]
 struct Info;
 #[derive(Component)]
 struct Header;
+
+fn colour((r, g, b): (f32, f32, f32)) -> Color {
+    Color::srgb(r, g, b)
+}
 
 fn spawn_screen(mut commands: Commands, tree: Res<Tree>, theme: Res<Theme>) {
     let theme = &*theme;
@@ -209,42 +217,40 @@ fn spawn_screen(mut commands: Commands, tree: Res<Tree>, theme: Res<Theme>) {
             Visibility::Hidden,
         ))
         .with_children(|s| {
-            // Edges first so nodes draw over them.
-            let mut edges = Vec::new();
-            for &(a, b, _) in &tree.links {
-                edges.push((SkillNode::Major(a), SkillNode::Major(b), true));
-            }
-            for m in 0..tree.majors.len() {
-                for i in 0..super::skills::RING {
-                    edges.push((SkillNode::Major(m), SkillNode::Minor(m, i), false));
+            // Edges first so stones draw over them.
+            for n in tree.nodes() {
+                let after = &tree.skills[n].after;
+                let from: Vec<Option<SkillNode>> = if after.is_empty() { vec![None] } else { after.iter().map(|&a| Some(a)).collect() };
+                for a in from {
+                    s.spawn((
+                        MapEdge { a, b: n },
+                        Node { position_type: PositionType::Absolute, height: Val::Px(3.0), ..default() },
+                        BackgroundColor(Color::srgba(0.5, 0.5, 0.55, 0.5)),
+                        UiTransform::default(),
+                    ));
                 }
             }
-            for (a, b, major) in &edges {
-                s.spawn((
-                    MapEdge { a: *a, b: *b },
-                    Node { position_type: PositionType::Absolute, height: Val::Px(if *major { 4.0 } else { 2.0 }), ..default() },
-                    BackgroundColor(Color::srgba(0.5, 0.5, 0.55, 0.5)),
-                    UiTransform::default(),
-                ));
-            }
-            for &(a, b, w) in &tree.links {
-                let (a, b) = (SkillNode::Major(a), SkillNode::Major(b));
-                s.spawn((EdgeLabel { a, b }, Node { position_type: PositionType::Absolute, ..default() }, text(w.to_string(), sizes::BODY, colors::HEADING)));
-            }
+            s.spawn((Hub, Node { position_type: PositionType::Absolute, ..default() }, theme.image("node_major")));
             for n in tree.nodes() {
+                let k = &tree.skills[n];
                 s.spawn((
                     MapNode(n),
                     Node { position_type: PositionType::Absolute, justify_content: JustifyContent::Center, align_items: AlignItems::Center, ..default() },
-                    theme.image(if matches!(n, SkillNode::Major(_)) { "node_major" } else { "node_minor" }),
+                    theme.image(if k.key { "node_major" } else { "node_minor" }),
                 ))
                 .with_children(|c| {
-                    if let SkillNode::Minor(m, i) = n {
-                        c.spawn(text(tree.majors[m].ring[i].cost.to_string(), sizes::SMALL, colors::TEXT));
-                    }
+                    c.spawn((NodeLabel(n), text(k.cost.to_string(), sizes::SMALL, colors::TEXT)));
                 });
-                if let SkillNode::Major(m) = n {
-                    s.spawn((MapLabel(n), Node { position_type: PositionType::Absolute, ..default() }, theme.bold(sizes::LABEL), Text::new(tree.majors[m].title.clone()), TextColor(colors::TEXT)));
-                }
+            }
+            for (a, anc) in tree.ancestors.iter().enumerate() {
+                s.spawn((
+                    AncestorLabel(a),
+                    Node { position_type: PositionType::Absolute, width: Val::Px(220.0), flex_direction: FlexDirection::Column, align_items: AlignItems::Center, ..default() },
+                ))
+                .with_children(|l| {
+                    l.spawn((theme.bold(sizes::LABEL), Text::new(anc.title.clone()), TextColor(colour(anc.colour))));
+                    l.spawn((AncestorLabel(a), text("", sizes::SMALL, colors::MUTED)));
+                });
             }
             s.spawn((Node { position_type: PositionType::Absolute, top: Val::Px(12.0), left: Val::Px(14.0), padding: UiRect::axes(Val::Px(14.0), Val::Px(8.0)), ..default() }, theme.skin("header")))
                 .with_children(|h| {
@@ -339,20 +345,23 @@ fn pan_zoom(
     {
         // Zoom about the cursor.
         let before = view.pan + (cursor - mid) / view.zoom;
-        view.zoom = (view.zoom * (1.0 + scroll.delta.y.signum() * 0.12)).clamp(0.35, 2.5);
+        view.zoom = (view.zoom * (1.0 + scroll.delta.y.signum() * 0.12)).clamp(0.2, 2.0);
         view.pan = before - (cursor - mid) / view.zoom;
     }
     view.hover = cursor.and_then(|c| {
         tree.nodes()
             .map(|n| (n, to_screen(&view, tree.pos(n)).distance(c)))
-            .filter(|(n, d)| *d < radius(*n, view.zoom) + 3.0)
+            .filter(|(n, d)| *d < radius(&tree, *n, view.zoom) + 3.0)
             .min_by(|a, b| a.1.total_cmp(&b.1))
             .map(|(n, _)| n)
     });
 }
 
-fn radius(n: SkillNode, zoom: f32) -> f32 {
-    (if matches!(n, SkillNode::Major(_)) { 22.0 } else { 12.0 }) * zoom.max(0.6)
+/// A stone's size on screen: key skills are big, higher tiers a little bigger.
+fn radius(tree: &Tree, n: SkillNode, zoom: f32) -> f32 {
+    let k = &tree.skills[n];
+    let r = if k.key { 26.0 } else { 14.0 + k.tier as f32 * 1.5 };
+    r * zoom.max(0.5)
 }
 
 fn click(mouse: Res<ButtonInput<MouseButton>>, tree: Res<Tree>, mut view: ResMut<TreeView>, mut progress: ResMut<Progress>) {
@@ -371,34 +380,31 @@ fn layout(
     tree: Res<Tree>,
     view: Res<TreeView>,
     progress: Res<Progress>,
-    mut nodes: Query<(&MapNode, &mut Node, &mut ImageNode), (Without<MapEdge>, Without<MapLabel>, Without<EdgeLabel>)>,
-    mut labels: Query<(&MapLabel, &mut Node), (Without<MapNode>, Without<MapEdge>, Without<EdgeLabel>)>,
-    mut edges: Query<(&MapEdge, &mut Node, &mut UiTransform, &mut BackgroundColor), (Without<MapNode>, Without<MapLabel>, Without<EdgeLabel>)>,
-    mut edge_labels: Query<(&EdgeLabel, &mut Node), (Without<MapNode>, Without<MapLabel>, Without<MapEdge>)>,
-    mut texts: ParamSet<(Query<&mut Text, With<Info>>, Query<&mut Text, With<Header>>)>,
+    mut nodes: Query<(&MapNode, &mut Node, &mut ImageNode), (Without<MapEdge>, Without<AncestorLabel>, Without<Hub>)>,
+    mut hub: Query<&mut Node, (With<Hub>, Without<MapNode>, Without<MapEdge>, Without<AncestorLabel>)>,
+    mut labels: Query<(&AncestorLabel, &mut Node), (Without<MapNode>, Without<MapEdge>, Without<Hub>, Without<Text>)>,
+    mut edges: Query<(&MapEdge, &mut Node, &mut UiTransform, &mut BackgroundColor), (Without<MapNode>, Without<AncestorLabel>, Without<Hub>)>,
+    mut texts: ParamSet<(Query<&mut Text, With<Info>>, Query<&mut Text, With<Header>>, Query<(&AncestorLabel, &mut Text)>, Query<(&NodeLabel, &mut TextColor)>)>,
 ) {
     if !view.open {
         return;
     }
     let learned = &progress.learned;
     // Positions inside the tree's own node.
-    let at = |n: SkillNode| to_screen(&view, tree.pos(n)) - view.area.min;
+    let at = |p: (f32, f32)| to_screen(&view, p) - view.area.min;
     for (m, mut node, mut img) in &mut nodes {
-        let r = radius(m.0, view.zoom);
-        let c = at(m.0);
+        let r = radius(&tree, m.0, view.zoom);
+        let c = at(tree.pos(m.0));
         node.left = Val::Px(c.x - r);
         node.top = Val::Px(c.y - r);
         node.width = Val::Px(r * 2.0);
         node.height = Val::Px(r * 2.0);
-        let taken = learned.taken.contains(&m.0);
-        let closed = tree.closed(&learned.taken, m.0);
+        let taken = learned.has(&tree, m.0);
         let cost = tree.cost(&learned.taken, m.0);
-        // The stone's colour says what you can do with it.
+        // The stone's colour says what you can do with it; learned ones glow in their ancestor's colour.
         let tint = if taken {
-            Color::srgb(1.0, 0.78, 0.3)
-        } else if closed {
-            Color::srgb(0.45, 0.18, 0.16)
-        } else if cost.is_some_and(|c| c <= learned.points) {
+            colour(tree.ancestors[tree.skills[m.0].ancestor].colour)
+        } else if cost.is_some_and(|c| c <= learned.souls) {
             Color::srgb(0.5, 0.95, 0.55)
         } else if cost.is_some() {
             Color::srgb(0.5, 0.62, 0.9)
@@ -408,51 +414,67 @@ fn layout(
         let hover = view.hover == Some(m.0);
         img.color = if hover { tint.mix(&Color::WHITE, 0.5) } else { tint };
     }
+    for mut node in &mut hub {
+        let r = 18.0 * view.zoom.max(0.5);
+        let c = at((0.0, 0.0));
+        node.left = Val::Px(c.x - r);
+        node.top = Val::Px(c.y - r);
+        node.width = Val::Px(r * 2.0);
+        node.height = Val::Px(r * 2.0);
+    }
     for (l, mut node) in &mut labels {
-        let c = at(l.0);
-        node.left = Val::Px(c.x - 50.0);
-        node.top = Val::Px(c.y + super::skills::RING_RADIUS * view.zoom + 14.0);
-        node.width = Val::Px(100.0);
-        node.justify_content = JustifyContent::Center;
+        let c = at(tree.label_pos(l.0));
+        node.left = Val::Px(c.x - 110.0);
+        node.top = Val::Px(c.y - 20.0);
     }
     for (e, mut node, mut tf, mut bg) in &mut edges {
-        let (a, b) = (at(e.a), at(e.b));
+        let (a, b) = (at(e.a.map_or((0.0, 0.0), |a| tree.pos(a))), at(tree.pos(e.b)));
         let d = b - a;
         let len = d.length();
         let mid = (a + b) * 0.5;
         node.width = Val::Px(len);
         node.left = Val::Px(mid.x - len * 0.5);
-        node.top = Val::Px(mid.y - 1.0);
+        node.top = Val::Px(mid.y - 1.5);
         tf.rotation = Rot2::radians(d.y.atan2(d.x));
-        let lit = learned.taken.contains(&e.a) && learned.taken.contains(&e.b);
-        bg.0 = if lit { Color::srgba(0.95, 0.75, 0.3, 0.9) } else { Color::srgba(0.5, 0.5, 0.58, 0.45) };
-    }
-    for (e, mut node) in &mut edge_labels {
-        let mid = (at(e.a) + at(e.b)) * 0.5;
-        node.left = Val::Px(mid.x + 6.0);
-        node.top = Val::Px(mid.y - 18.0);
+        let lit = e.a.is_none_or(|a| learned.has(&tree, a)) && learned.has(&tree, e.b);
+        bg.0 = if lit { colour(tree.ancestors[tree.skills[e.b].ancestor].colour).with_alpha(0.9) } else { Color::srgba(0.5, 0.5, 0.58, 0.4) };
     }
     let info = match view.hover {
         Some(n) => {
+            let k = &tree.skills[n];
             let gives = tree.gives(n).iter().map(|g| g.describe()).collect::<Vec<_>>().join(", ");
             let state = match learned.check(&tree, n) {
-                Ok(c) => format!("click to learn for {c} point{}", if c == 1 { "" } else { "s" }),
+                Ok(c) => format!("click to learn for {c} ancestral soul{}", if c == 1 { "" } else { "s" }),
                 Err(e) => e.to_string(),
             };
-            format!("{}: {gives}\n{state}", tree.title(n))
+            format!("{} ({}, tier {}): {gives}\n{state}", k.title, tree.ancestors[k.ancestor].title, k.tier)
         }
         None if !view.message.is_empty() => view.message.clone(),
-        None => "Drag to move, scroll to zoom, click a node to learn it. Edge numbers are costs; taking a ring node closes its neighbours.".into(),
+        None => "Drag to move, scroll to zoom, click a skill to learn it. The number on each stone is its cost in ancestral souls.".into(),
     };
     for mut t in &mut texts.p0() {
         if t.0 != info {
             t.0 = info.clone();
         }
     }
-    let header = format!("Skill tree: {} point{} to spend", learned.points, if learned.points == 1 { "" } else { "s" });
+    let header = format!("Ancestral trees: {} soul{} to spend", learned.souls, if learned.souls == 1 { "" } else { "s" });
     for mut t in &mut texts.p1() {
         if t.0 != header {
             t.0 = header.clone();
+        }
+    }
+    for (l, mut t) in &mut texts.p2() {
+        let all = tree.skills.iter().filter(|s| s.ancestor == l.0).count();
+        let top = tree.skills.iter().filter(|s| s.ancestor == l.0 && learned.taken.contains(&s.id)).map(|s| s.tier).max().unwrap_or(0);
+        let s = format!("{}  {}/{all} learned, tier {top} of {TOP_TIER}", tree.ancestors[l.0].about, learned.in_tree(&tree, l.0));
+        if t.0 != s {
+            t.0 = s;
+        }
+    }
+    for (l, mut c) in &mut texts.p3() {
+        let want = if learned.has(&tree, l.0) { Color::srgb(0.1, 0.08, 0.05) } else { colors::TEXT };
+        if c.0 != want {
+            c.0 = want;
         }
     }
 }

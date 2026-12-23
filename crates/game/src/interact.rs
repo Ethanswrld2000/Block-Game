@@ -874,7 +874,7 @@ fn use_hands(
             guard: guard.up,
         };
         let it = items.get(i);
-        let wield = Wield { moves, stamina: it.stamina, speed: 1.0 + it.tuning.speed };
+        let wield = Wield { moves, stamina: perks.tiring(it.stamina), speed: 1.0 + it.tuning.speed };
         sword(&mut anim, input, wield, &mut survival.vitals.health, dt);
         return;
     }
