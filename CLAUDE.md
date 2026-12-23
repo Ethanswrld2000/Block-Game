@@ -896,6 +896,11 @@ This is not a Minecraft clone: original names, art, creatures and systems only.
   (`House::chest`, `Area::house_chest`) rolls loot.ron `astral_house` (brewing things, draughts, coin), afresh every visit
   (`astral::Trip::forget` drops astral chests). Its cauldron is a station put there by `station::house_cauldrons` (within 3
   cells of you, not saved) and brews the draughts with no unlock (benches.ron `station: "cauldron"`).
+- Spirit jaguars: foes.ron `spirit_jaguar`, a four-legged (`body: Small`) ghost that keeps its own purple and green
+  (`glow: Some(..)`, `combat::Ghost.glow`) and swipes with its right front paw (`Drive.swipe`, `body::swipe_pose`). They
+  join every astral place's waves (astral.ron `foes`), see you from 34 blocks, chase up to 220 from where they came in,
+  and bound across the gaps between islands (`leap: Some(14.0)`; pure rules in `combat::pounce`: a gap = no ground within
+  `DROP` 3 under the straight way, landing `SHORT` of you on ground).
 - Vision crystals: places 3-5 in astral.ron (Root-choked Hall, Collapsed Mine, Castle Vault) also need a `crystal` given to
   Brindlespheimer (reply "I brought a crystal.", service `crystal` in `cast::services`; story flag `crystal:<chain>`,
   `astral::rules::{crystal_for, crystal_given}`); sealed ones say so in the vision. 3 and 4 take a `vision_crystal`: from

@@ -1,6 +1,7 @@
 // Foes (game::combat): people-shaped enemies on the NPC rig (npcs.ron looks), each with a
 // sword. Ctrl+Shift+J (Cmd+Shift+J) spawns a hollow, Ctrl+Shift+H a shade, a little ahead.
 //   ghost:  see-through blue, shimmering, trailing wisps
+//   glow:   Some((r, g, b)): a ghost that keeps its own colours, less see-through, glowing this colour
 //   weapon: item it holds (items.ron)
 //   damage, cause: a cut that lands (Blunt | Piercing | Chill)
 //   reach:  blocks a cut reaches; swing: seconds per swing (wind-up shows how it's coming)
@@ -16,6 +17,8 @@
 //           back) | Support (keeps back and mends the others). Every 4th cut of anything that cuts
 //           is a heavy one too: slower, flashing red, through any guard. Step out of reach.
 //   offhand: item held in the left hand (a shield bearer's shield)
+//   leap:   Some(blocks): a hunter that bounds across open air at you, up to that far (game::combat::pounce)
+//   weapon: "" = none (a beast: a four-legged `body: Small` swipes with a paw)
 //   Unique shapes come from looks: `scale` and `extras` (boxes on Head / Torso / Hips, as npcs.ron).
 // The dungeon foes (sporecaster, rot_brute, mire_skitter) are dungeon-only. Each floor's boss is its theme's
 // `warden` (dungeons.ron), the last floor's its `boss` (game::delve::rules::boss_for).
@@ -621,6 +624,49 @@
                 (on: Head, size: (0.52, 0.08, 0.08), at: (0.0, 0.44, -0.24), color: (0.08, 0.08, 0.15)),
                 (on: Hips, size: (0.50, 0.55, 0.34), at: (0.0, -0.30, 0.0), color: (0.10, 0.10, 0.18)),
             ],
+        ),
+    ),
+    (
+        // The astral plane's hunters (astral.ron `foes`): they see you from far off, never give up
+        // the chase and leap the gaps between islands; a paw swipe, every 4th a heavy one.
+        name: "spirit_jaguar",
+        title: "Spirit Jaguar",
+        ghost: true,
+        glow: Some((0.35, 0.95, 0.70)),
+        health: 26.0,
+        weapon: "",
+        damage: 6.0,
+        cause: Piercing,
+        reach: 1.9,
+        swing: 0.6,
+        walk: 3.0,
+        run: 7.0,
+        sight: 34.0,
+        forget: 60.0,
+        leash: 220.0,
+        role: Skirmisher,
+        leap: Some(14.0),
+        style: (aggression: 0.85, caution: 0.25, guard: 0.0, poise: 1.0),
+        drops: [("spirit_ember", 1, 0.5)],
+        looks: (
+            skin: (0.42, 0.26, 0.78),
+            hair: (0.20, 0.14, 0.52),
+            shirt: (0.36, 0.78, 0.62),
+            trousers: (0.42, 0.26, 0.78),
+            boots: (0.16, 0.46, 0.72),
+            iris: (0.45, 1.00, 0.55),
+            body: Small((
+                trunk: (0.56, 0.58, 1.55),
+                leg: 0.62,
+                paw: 0.17,
+                head: (0.46, 0.40, 0.42),
+                snout: (0.30, 0.20, 0.16),
+                ear: 0.13,
+                tail: (1.15, 0.09),
+                whiskers: true,
+                stride: 1.6,
+                face: 0.7,
+            )),
         ),
     ),
 ]

@@ -21,6 +21,7 @@ pub mod feel;
 pub mod guns;
 pub mod kick;
 pub mod path;
+pub mod pounce;
 pub mod shield;
 pub mod stamina;
 mod saved;
@@ -268,6 +269,10 @@ pub struct Foe {
     pub mend: f32,
     /// Its red wind-up light (`telegraph`).
     flash: Option<Entity>,
+    /// In the air on a leap across a gap (`pounce`): the arc's sideways velocity.
+    leap: Option<Vec3>,
+    /// Seconds until it may leap again.
+    leap_wait: f32,
 }
 
 impl Foe {
@@ -286,6 +291,9 @@ impl Foe {
 /// body is built) and the clock that makes them shimmer.
 #[derive(Component, Default)]
 pub struct Ghost {
+    /// Its own glow colour (foes.ron `glow`): it keeps its colours, less
+    /// see-through, and glows this instead of the usual blue.
+    glow: Option<(f32, f32, f32)>,
     mats: Vec<Handle<StandardMaterial>>,
     t: f32,
     wisp: f32,
@@ -493,6 +501,8 @@ fn spawn(
             max_health,
             mend: MEND_EVERY,
             flash: Some(flash),
+            leap: None,
+            leap_wait: 0.0,
         };
         let title = match elite {
             Some(e) => format!("{} {}", e.title(), k.title),
@@ -500,10 +510,11 @@ fn spawn(
         };
         commands.entity(root).insert((Name::new(title), foe, rig));
         if k.ghost {
-            commands.entity(root).insert(Ghost::default());
-            // A faint blue glow about it.
+            commands.entity(root).insert(Ghost { glow: k.glow, ..default() });
+            // A faint glow about it (blue unless it has its own).
+            let (r, g, b) = k.glow.unwrap_or((0.45, 0.7, 1.0));
             commands.spawn((
-                PointLight { intensity: 18_000.0, range: 6.0, color: Color::srgb(0.45, 0.7, 1.0), shadow_maps_enabled: false, ..default() },
+                PointLight { intensity: 18_000.0, range: 6.0, color: Color::srgb(r, g, b), shadow_maps_enabled: false, ..default() },
                 Transform::from_xyz(0.0, 1.2, 0.0),
                 ChildOf(root),
             ));
@@ -915,6 +926,33 @@ fn think(
             let step = ai::spread(pos, toward, &others, foe.brain.strafe) * k.walk * 0.8;
             foe.want += step;
         }
+        // A hunter that leaps: a gap between it and you is cleared in one
+        // bound, landing just short of you (`pounce`).
+        let solid_at = |x, y, z| solid(&world, &blocks, BlockPos::new(x, y, z));
+        foe.leap_wait = (foe.leap_wait - dt).max(0.0);
+        if let Some(range) = k.leap
+            && foe.on_ground
+            && foe.leap.is_none()
+            && foe.leap_wait <= 0.0
+            && sees
+            && foe.brain.aware
+            && matches!(tactic, Tactic::Approach | Tactic::Press | Tactic::Circle)
+            && (pounce::MIN..range).contains(&dist)
+            && to.y < pounce::RISE
+            && pounce::gap_between(solid_at, pos, player.pos)
+        {
+            let land = pounce::landing(pos, player.pos);
+            if pounce::ground_at(solid_at, land) || pounce::ground_at(solid_at, player.pos) {
+                let v = pounce::bound(pos, land, k.run * 1.8, GRAVITY);
+                foe.vel = v;
+                foe.leap = Some(Vec3::new(v.x, 0.0, v.z));
+                foe.yaw = yaw_of(to);
+                sound.write(PlaySound::new("growl_0").speed(1.4).at(pos));
+            }
+        }
+        if let Some(v) = foe.leap {
+            foe.want = v;
+        }
         // Don't crowd into each other.
         for (other, at) in &spots {
             let d = flat(pos - *at);
@@ -973,7 +1011,7 @@ fn walk(time: Res<Time>, world: Res<World>, blocks: Res<Blocks>, mut q: Query<(&
         foe.kicked = (foe.kicked - dt).max(0.0);
         let staggered = foe.brain.tactic == Tactic::Stagger;
         let blend = if foe.on_ground && !staggered { (8.0 * dt).min(1.0) } else { (1.5 * dt).min(1.0) };
-        let want = foe.want * foe.ail.pace();
+        let want = if let Some(v) = foe.leap { v } else { foe.want * foe.ail.pace() };
         foe.vel.x += (want.x - foe.vel.x) * blend;
         foe.vel.z += (want.z - foe.vel.z) * blend;
         foe.vel.y = (foe.vel.y - GRAVITY * dt).max(-40.0);
@@ -1016,6 +1054,9 @@ fn walk(time: Res<Time>, world: Res<World>, blocks: Res<Blocks>, mut q: Query<(&
             foe.vel.y = 0.0;
         } else {
             pos = next;
+        }
+        if foe.on_ground && foe.leap.take().is_some() {
+            foe.leap_wait = pounce::WAIT;
         }
         if bumped && foe.on_ground && want.length_squared() > 0.01 {
             foe.vel.y = HOP;
@@ -1086,6 +1127,8 @@ fn animate(real: Res<Time<Real>>, game: Res<Time>, book: Res<FoeBook>, cam: Sing
             sway,
             act: None,
             kick: None,
+            // Four-legged hunters swipe with a paw instead.
+            swipe: (rig.quad() && tactic == Tactic::Attack).then_some(foe.brain.swing.min(1.0)),
         };
         body::drive(&mut tf, &mut rig, &mut parts, dt, &drive);
     }
@@ -1131,7 +1174,7 @@ fn haunt(
             for h in &g.mats {
                 if let Some(mut m) = materials.get_mut(h) {
                     let c = m.base_color.to_srgba();
-                    m.base_color = Color::srgba(c.red * 0.6 + 0.25, c.green * 0.6 + 0.35, c.blue * 0.5 + 0.5, 0.4);
+                    m.base_color = if g.glow.is_some() { c.with_alpha(0.7).into() } else { Color::srgba(c.red * 0.6 + 0.25, c.green * 0.6 + 0.35, c.blue * 0.5 + 0.5, 0.4) };
                     m.alpha_mode = AlphaMode::Blend;
                 }
             }
@@ -1139,12 +1182,17 @@ fn haunt(
         g.t += dt;
         for (i, h) in g.mats.iter().enumerate() {
             let p = i as f32 * 1.7;
-            let alpha = 0.3 + 0.13 * (g.t * 3.6 + p).sin() + 0.05 * (g.t * 11.0 + p * 2.3).sin();
+            let ripple = 0.13 * (g.t * 3.6 + p).sin() + 0.05 * (g.t * 11.0 + p * 2.3).sin();
+            let (alpha, shine) = match g.glow {
+                // Its own colours: more solid, a softer glow of its own.
+                Some((r, gr, b)) => ((0.68 + ripple).clamp(0.45, 0.85), LinearRgba::from(Color::srgb(r, gr, b)) * 0.3),
+                None => ((0.3 + ripple).clamp(0.12, 0.6), LinearRgba::rgb(0.25, 0.6, 1.6)),
+            };
             let glow = 0.5 + 0.45 * ((g.t * 2.2 + p * 0.6).sin() * 0.5 + 0.5);
             if let Some(mut m) = materials.get_mut(h) {
-                m.base_color.set_alpha(alpha.clamp(0.12, 0.6));
+                m.base_color.set_alpha(alpha);
                 // A hurt ghost flashes red like any foe.
-                m.emissive = (LinearRgba::rgb(0.25, 0.6, 1.6) * glow).mix(&LinearRgba::rgb(1.6, 0.08, 0.05), red);
+                m.emissive = (shine * glow).mix(&LinearRgba::rgb(1.6, 0.08, 0.05), red);
             }
         }
         g.wisp -= dt;

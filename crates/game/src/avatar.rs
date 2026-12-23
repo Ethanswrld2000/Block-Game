@@ -170,6 +170,7 @@ fn animate(
         sway,
         act: None,
         kick: kicking.t,
+        swipe: None,
     };
     body::drive(&mut tf, &mut rig, &mut parts, dt, &drive);
 }

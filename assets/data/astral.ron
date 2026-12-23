@@ -8,6 +8,7 @@
 //             service `crystal` in game::cast::services; sets story flag `crystal:<chain>`)
 //   strength: health and damage scale of its foes and boss (default 1), times the pressure of staying longer.
 //             One step per place, matched to that tier's gear (Claude Doc "Block Game: Gear Progression Plan").
+// foes: foes.ron kinds of the plane itself, joining every place's theme foes in the waves.
 // A place opens once the one before it is cleared and, if it asks for one, its crystal has been given.
 // cult: cultist groups (game::astral::cult) waiting unseen on some plain islands, only their blue eyes
 //   showing; step onto their island and they cast a sphere round it that keeps you in until all of them fall.
@@ -15,6 +16,7 @@
 //   near: blocks (flat) at which a group is set out on its island; margin: sphere radius past the island's edge.
 (
     cult: (foe: "astral_cultist", chance: 0.12, min_ring: 2, group: (4, 6), near: 70.0, margin: 8.0),
+    foes: ["spirit_jaguar"],
     areas: [
         (
             chain: 1,
