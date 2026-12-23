@@ -169,6 +169,11 @@ fn push_plants(chunk: &PaddedChunk, light: &Light, registry: &BlockRegistry, b: 
                             push_notch(def, cell, side, depth, b);
                         } else if let Some(voxel::Model::Chips { face, depth }) = def.model {
                             push_chips(def, registry, cell, face, depth, b);
+                        } else if let Some(voxel::Model::Barrel) = def.model {
+                            // Staves on the sides, the lid's tile on top and bottom.
+                            for (lo, hi) in model_boxes(voxel::Model::Barrel, walls) {
+                                push_box_with(b, cell, lo, hi, 0.0, |f| def.textures[f as usize] as f32);
+                            }
                         } else if let Some(m) = def.model {
                             for (lo, hi) in model_boxes(m, walls) {
                                 push_box(b, cell, lo, hi, def.textures[voxel::Face::PosX as usize] as f32, 0.0);
@@ -400,6 +405,8 @@ pub fn model_boxes(m: voxel::Model, walls: Walls) -> Vec<([f32; 3], [f32; 3])> {
             v.push(CHEST_LID);
             v
         }
+        // Two upright boxes crossed, so it reads round from every side.
+        Model::Barrel => vec![([0.1875, 0.0, 0.0625], [0.8125, 0.9375, 0.9375]), ([0.0625, 0.0, 0.1875], [0.9375, 0.9375, 0.8125])],
         // Links turned alternately, a little apart.
         Model::Notch { side, depth } => notch_boxes(side, depth),
         Model::Chips { face, depth } => chip_boxes(face, depth, [0; 3], false).into_iter().map(|(lo, hi, _)| (lo, hi)).collect(),
@@ -725,7 +732,7 @@ mod tests {
         // Open, it turns the other way.
         let (lo, hi) = model_boxes(voxel::Model::DoorOpen, ew)[0];
         assert!(hi[2] - lo[2] > 0.9 && hi[0] - lo[0] < 0.2);
-        for m in [voxel::Model::Chair, voxel::Model::Table, voxel::Model::Door, voxel::Model::DoorOpen, voxel::Model::Chest, voxel::Model::ChestOpen, voxel::Model::Chain] {
+        for m in [voxel::Model::Chair, voxel::Model::Table, voxel::Model::Door, voxel::Model::DoorOpen, voxel::Model::Chest, voxel::Model::ChestOpen, voxel::Model::Chain, voxel::Model::Barrel] {
             for (lo, hi) in model_boxes(m, ew) {
                 assert!((0..3).all(|k| 0.0 <= lo[k] && lo[k] < hi[k] && hi[k] <= 1.0), "{m:?}");
             }

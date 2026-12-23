@@ -1050,6 +1050,67 @@ TILES += [("duskmoss", duskmoss), ("duskmoss_side", duskmoss_side),
           ("shell_sand", shell_sand), ("reefstone", reefstone), ("coral_branch", coral_branch),
           ("coral_tip", coral_tip), ("reef_fan", reef_fan), ("tube_coral", tube_coral)]
 
+def barrel_side(s):
+    """An astral barrel's side: weathered upright staves, iron hoops lit from the top left."""
+    from drawn_tiles import noise as dnoise, paint, shifted_ramp
+    wood = shifted_ramp((40, 30, 34), (132, 100, 74), 6)
+    iron = shifted_ramp((22, 22, 30), (112, 116, 132), 5)
+    ys, xs = np.mgrid[0:T, 0:T]
+    r = np.random.default_rng(s)
+    idx = np.zeros((T, T))
+    for k in range(4):
+        x0 = k * 8
+        tone = r.choice([2, 3, 3, 4])
+        grain = dnoise((2, 12), s + k * 3)
+        cols = slice(x0, x0 + 8)
+        idx[:, cols] = tone + np.where(grain[:, cols] > 0.8, 1, np.where(grain[:, cols] < 0.3, -1, 0))
+        idx[:, x0] = tone + 1            # lit left edge
+        idx[:, x0 + 7] = 0               # dark seam between staves
+        idx[:, x0 + 6] = np.minimum(idx[:, x0 + 6], tone - 1)
+    img = paint(np.clip(idx, 0, 5), wood)
+    # Two iron hoops, rivets on each stave.
+    for y0 in (4, 24):
+        band = (ys >= y0) & (ys < y0 + 4)
+        hidx = np.where(ys == y0, 4, np.where(ys == y0 + 3, 0, 2))
+        hidx = np.where((ys == y0 + 1) & (xs % 8 == 3), 4, hidx)
+        hidx = np.where((ys == y0 + 2) & (xs % 8 == 3), 1, hidx)
+        img[band, :3] = iron[hidx[band]]
+        # Shadow the wood just under each hoop.
+        img[ys == y0 + 4, :3] *= 0.7
+    return img
+
+
+def barrel_top(s):
+    """An astral barrel's lid: boards across, an iron rim and a bung."""
+    from drawn_tiles import noise as dnoise, paint, shifted_ramp
+    wood = shifted_ramp((44, 32, 34), (146, 112, 80), 6)
+    iron = shifted_ramp((22, 22, 30), (112, 116, 132), 5)
+    ys, xs = np.mgrid[0:T, 0:T]
+    r = np.random.default_rng(s)
+    idx = np.zeros((T, T))
+    for b in range(4):
+        y0 = b * 8
+        tone = r.choice([2, 3, 3, 4])
+        grain = dnoise((12, 2), s + b * 7)
+        rows = slice(y0, y0 + 8)
+        idx[rows] = tone + np.where(grain[rows] > 0.8, 1, np.where(grain[rows] < 0.3, -1, 0))
+        idx[y0] = tone + 1
+        idx[y0 + 7] = 0
+    img = paint(np.clip(idx, 0, 5), wood)
+    edge = np.minimum.reduce([xs, ys, T - 1 - xs, T - 1 - ys])
+    rim = edge < 3
+    ridx = np.where(edge == 0, 0, np.where(edge == 1, 3, 1))
+    ridx = np.where((edge == 1) & ((xs == 2) | (ys == 2)), 4, ridx)
+    img[rim, :3] = iron[ridx[rim]]
+    # The bung: a dark plug with a lit top-left.
+    plug = (np.abs(xs - 21.5) < 2.5) & (np.abs(ys - 11.5) < 2.5)
+    img[plug, :3] = wood[0]
+    img[plug & ((xs == 19) | (ys == 9)), :3] = wood[2]
+    return img
+
+
+TILES += [("barrel_side", barrel_side), ("barrel_top", barrel_top)]
+
 def main():
     root = os.path.join(os.path.dirname(__file__), "..", "assets", "textures")
     os.makedirs(root, exist_ok=True)

@@ -127,6 +127,8 @@ pub enum Model {
     ChestOpen,
     /// An iron chain hanging down the middle of the cell.
     Chain,
+    /// A round-ish barrel: two crossed upright boxes (side tile) under a lid (top tile).
+    Barrel,
     /// A standing log with a stepped wedge chopped into one side, `depth`
     /// eighths deep (made by the registry for every standing trunk block;
     /// see [`Notch`]).

@@ -174,6 +174,8 @@
     (name: "iron_chain", top: "iron_chain", solid: false, opaque: false, hardness: -1.0, material: "stone", shape: model, model: chain),
     // A chest whose lid is up (only while `chest_lid` swings it; drawn without the lid).
     (name: "chest_open", top: "log_top", bottom: "planks", side: "planks", opaque: false, hardness: 3.0, material: "wood", shape: model, model: chest_open),
+    // A barrel on the astral islands: a few hits break it and spill brewing things (drops.ron). Not warded (interact).
+    (name: "astral_barrel", top: "barrel_top", bottom: "barrel_top", side: "barrel_side", opaque: false, hardness: 1.0, material: "barrel", shape: model, model: barrel),
     // Crystal Grove (biomes.ron `crystal_grove`): pale ground, silverwood trees, crystal spires and
     // glowing flowers. Star crystal, crystal shards and moonpetals glow (sky::night_glow), not by block light.
     (name: "glimmer_moss", top: "glimmer_moss", bottom: "dirt", side: "glimmer_moss_side", hardness: 1.2, material: "soil", dig_to: "dirt_layer_6"),

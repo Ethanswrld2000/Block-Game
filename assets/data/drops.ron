@@ -20,6 +20,8 @@
     "gold_ore": [("raw_gold", 1, 1.0)],
     "garnet_ore": [("garnet", 1, 1.0)],
     "deeprock": [("small_rock", 2, 1.0), ("small_rock", 1, 0.5)],
+    // Astral barrels spill what the cauldrons and alchemy stations brew with.
+    "astral_barrel": [("cloud_moss", 1, 1.0), ("cloud_moss", 1, 0.4), ("moss", 2, 0.5), ("ember_herb", 1, 0.5), ("swamp_reed", 2, 0.5), ("spirit_ember", 1, 0.35), ("marsh_berries", 2, 0.3)],
     "snow": [],
     "ice": [],
     "water": [],
