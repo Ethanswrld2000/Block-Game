@@ -3,6 +3,8 @@
 // second, times in seconds, turns in degrees per second.
 (
     name: "Void Prism",
+    // Off for now (Ethan: doesn't match the art style): it never comes, and the dev key and dev menu don't offer it.
+    enabled: false,
     // It comes once the threat level (`astral::rules::threat`, 1-10) reaches this.
     threat: 7,
     // Most alive at once, and seconds before another comes after one falls.

@@ -243,10 +243,10 @@ fn spawn(mut commands: Commands, mut msgs: MessageReader<SpawnPrism>, book: Res<
 }
 
 /// Ctrl+Shift+L (Cmd+Shift+L): one 14 blocks ahead.
-fn spawn_key(keys: Res<ButtonInput<KeyCode>>, cam: Single<&Transform, With<FlyCamera>>, mut spawn: MessageWriter<SpawnPrism>) {
+fn spawn_key(keys: Res<ButtonInput<KeyCode>>, book: Res<PrismBook>, cam: Single<&Transform, With<FlyCamera>>, mut spawn: MessageWriter<SpawnPrism>) {
     let held = |a, b| keys.pressed(a) || keys.pressed(b);
     let combo = (held(KeyCode::ControlLeft, KeyCode::ControlRight) || held(KeyCode::SuperLeft, KeyCode::SuperRight)) && held(KeyCode::ShiftLeft, KeyCode::ShiftRight);
-    if combo && keys.just_pressed(KeyCode::KeyL) {
+    if book.kind.enabled && combo && keys.just_pressed(KeyCode::KeyL) {
         spawn.write(ahead(&cam, 14.0));
     }
 }
