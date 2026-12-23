@@ -18,6 +18,8 @@
 //!   takes you back to Brindlespheimer (`game::astral::flames`).
 //! - Some plain islands (`HOUSE_CHANCE`) hold an abandoned house (`House`): broken
 //!   walls, a fallen-in roof, a cauldron to brew draughts in and a chest of loot.
+//! - Barrels (`Area::barrels`) stand in small groups on some islands and one in each
+//!   house; hitting one breaks it and spills brewing things (drops.ron `astral_barrel`).
 
 use voxel::chunk::CHUNK_VOLUME;
 use voxel::{BlockId, Chunk, ChunkPos, CHUNK_SIZE_I32};
@@ -61,6 +63,11 @@ pub const HOUSE_MIN_RADIUS: i32 = 13;
 /// Half the house's outer size (walls at +-`HOUSE_HALF`, so 5x5 inside).
 pub const HOUSE_HALF: i32 = 3;
 
+/// Chance an island (not a boss island) has a group of barrels.
+pub const BARREL_CHANCE: f32 = 0.55;
+/// Most barrels in one group.
+pub const BARREL_GROUP: u64 = 3;
+
 /// An abandoned house on a plain island, square with the grid, its door towards the start.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct House {
@@ -83,6 +90,12 @@ impl House {
     /// The chest's block: the back left corner inside.
     pub fn chest(&self) -> [i32; 3] {
         let (x, z) = self.at(-(HOUSE_HALF - 1), HOUSE_HALF - 1);
+        [x, self.top + 1, z]
+    }
+
+    /// The barrel inside: beside the chest, along the left wall.
+    pub fn barrel(&self) -> [i32; 3] {
+        let (x, z) = self.at(-(HOUSE_HALF - 1), HOUSE_HALF - 2);
         [x, self.top + 1, z]
     }
 
@@ -345,6 +358,30 @@ impl Area {
         isle.spot(away, 0.62)
     }
 
+    /// The barrels on an island (blocks they stand in): one in its house, and maybe a
+    /// group of 1-`BARREL_GROUP` side by side part way out from the middle. None on boss islands.
+    pub fn barrels(&self, isle: &Isle) -> Vec<[i32; 3]> {
+        let mut out: Vec<[i32; 3]> = self.house(isle).map(|h| h.barrel()).into_iter().collect();
+        let h = hash2(self.seed ^ 0xBA22E1, isle.cell.0, isle.cell.1);
+        if isle.kind == IsleKind::Boss || unit(h) >= BARREL_CHANCE {
+            return out;
+        }
+        // Clear of the middle (flame ring, start circle, house) and inside the edge.
+        let a = unit(h >> 16) * std::f32::consts::TAU;
+        let out_by = if isle.kind == IsleKind::Start { 10.0 } else { 6.3 };
+        let s = isle.spot(a, out_by / isle.radius as f32);
+        let (x, z) = (s[0].floor() as i32, s[2].floor() as i32);
+        let n = 1 + (h >> 40) % BARREL_GROUP;
+        for [dx, dz] in [[0, 0], [1, 0], [0, 1]].into_iter().take(n as usize) {
+            // Only on solid ground (small islands may have none this far out).
+            let (bx, bz) = ((x + dx - isle.x) as f32, (z + dz - isle.z) as f32);
+            if bx.hypot(bz) + 0.5 < self.edge(isle, bz.atan2(bx)) {
+                out.push([x + dx, isle.top + 1, z + dz]);
+            }
+        }
+        out
+    }
+
     /// Where a boss island's boss stands (feet): the middle.
     pub fn boss_spot(&self, isle: &Isle) -> [f32; 3] {
         isle.spot(0.0, 0.0)
@@ -526,6 +563,10 @@ impl WorldGen {
                 }
             }
         }
+        // Barrels, only where nothing else stands.
+        for [x, y, z] in area.barrels(isle) {
+            c.fill(x, y, z, self.ids.astral_barrel);
+        }
     }
 
     /// An abandoned house: planked floor with gaps, walls broken at the top, windows,
@@ -562,8 +603,8 @@ impl WorldGen {
                         }
                         c.put(x, y, z, if corner { theme.pillar } else { theme.wall });
                     }
-                } else if !clear(u, v) && h(u, v, 7) < 0.12 && (u, v) != (-(n - 1), n - 1) && v > -n + 1 {
-                    // Fallen roof planks on the floor (never in the doorway, the chest or the cauldron's corner).
+                } else if !clear(u, v) && h(u, v, 7) < 0.12 && u != -(n - 1) && v > -n + 1 {
+                    // Fallen roof planks on the floor (never in the doorway, the chest, the barrel or the cauldron's corner).
                     c.put(x, top + 1, z, self.ids.planks);
                 }
                 // The roof, with holes, and one back corner fallen in.
@@ -754,5 +795,43 @@ mod tests {
             assert!((k[0] - h.x as f32 - 0.5).abs() < 2.0 && (k[2] - h.z as f32 - 0.5).abs() < 2.0);
             assert!((k[0] - c[0] as f32 - 0.5).hypot(k[2] - c[2] as f32 - 0.5) > 2.0);
         }
+    }
+
+    #[test]
+    fn barrels_stand_on_islands_in_small_groups() {
+        let a = area(5);
+        let (mut groups, mut total) = (0, 0);
+        for z in -MAX_RING..=MAX_RING {
+            for x in -MAX_RING..=MAX_RING {
+                let Some(isle) = a.isle(x, z) else { continue };
+                let barrels = a.barrels(&isle);
+                if isle.kind == IsleKind::Boss {
+                    assert!(barrels.is_empty());
+                    continue;
+                }
+                let house = a.house(&isle);
+                if let Some(h) = house {
+                    let b = h.barrel();
+                    assert_eq!(barrels[0], b);
+                    assert_ne!(b, h.chest());
+                    // Inside the walls, out of the doorway.
+                    let k = h.cauldron();
+                    assert!((b[0] as f32 + 0.5 - k[0]).hypot(b[2] as f32 + 0.5 - k[2]) > 2.0);
+                }
+                let outside = &barrels[house.is_some() as usize..];
+                assert!(outside.len() <= BARREL_GROUP as usize);
+                groups += !outside.is_empty() as usize;
+                total += outside.len();
+                for b in outside {
+                    assert_eq!(b[1], isle.top + 1);
+                    let (dx, dz) = (b[0] as f32 + 0.5 - isle.x as f32 - 0.5, b[2] as f32 + 0.5 - isle.z as f32 - 0.5);
+                    let d = dx.hypot(dz);
+                    // On solid ground, clear of the middle (flame ring, start circle, house).
+                    assert!(d + 0.5 < a.edge(&isle, dz.atan2(dx)), "{b:?} near the edge of {isle:?}: {d} vs {}", a.edge(&isle, dz.atan2(dx)));
+                    assert!(d > FLAME_RADIUS + 1.5 && d > (HOUSE_HALF as f32 + 1.0) * std::f32::consts::SQRT_2, "{b:?} too near the middle");
+                }
+            }
+        }
+        assert!(groups > 20 && total > groups, "{groups} groups, {total} barrels");
     }
 }

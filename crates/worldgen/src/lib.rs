@@ -153,6 +153,7 @@ struct Ids {
     planks: BlockId,
     torch: BlockId,
     chest: BlockId,
+    astral_barrel: BlockId,
     sky_shrine: BlockId,
     /// Vines clinging to the north, south, east and west side of their cell.
     vine: [BlockId; 4],
@@ -297,6 +298,7 @@ impl WorldGen {
             planks: b("planks")?,
             torch: b("torch")?,
             chest: b("chest")?,
+            astral_barrel: b("astral_barrel")?,
             sky_shrine: b("sky_shrine")?,
         };
         use FractalType::{Ridged, FBm};

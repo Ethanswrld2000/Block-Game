@@ -899,6 +899,11 @@ This is not a Minecraft clone: original names, art, creatures and systems only.
   (`House::chest`, `Area::house_chest`) rolls loot.ron `astral_house` (brewing things, draughts, coin), afresh every visit
   (`astral::Trip::forget` drops astral chests). Its cauldron is a station put there by `station::house_cauldrons` (within 3
   cells of you, not saved) and brews the draughts with no unlock (benches.ron `station: "cauldron"`).
+- Astral barrels: block `astral_barrel` (`voxel::Model::Barrel`, two crossed boxes, tiles `barrel_side`/`barrel_top`,
+  material `barrel`, hardness 1) stand in groups of 1-3 on some astral islands (`BARREL_CHANCE`, none on boss islands) and
+  one in each abandoned house (`House::barrel`), from `worldgen::astral::Area::barrels`. Not warded: fists, tools and sword
+  cuts (`interact`, on a landed cut) break them; drops.ron `astral_barrel` spills brewing things (cloud moss, moss, ember
+  herb, swamp reed, spirit ember, marsh berries).
 - Spirit jaguars: foes.ron `spirit_jaguar`, a four-legged (`body: Small`) ghost that keeps its own purple and green
   (`glow: Some(..)`, `combat::Ghost.glow`) and swipes with its right front paw (`Drive.swipe`, `body::swipe_pose`). They
   join every astral place's waves (astral.ron `foes`), see you from 34 blocks, chase up to 220 from where they came in,

@@ -146,6 +146,8 @@
         "coral_tip": 139,
         "reef_fan": 140,
         "tube_coral": 141,
+        "barrel_side": 142,
+        "barrel_top": 143,
     },
     variants: {
         "grass_top": (tiles: ["grass_top_2", "grass_top_3", "grass_top_4"], turn: true),

@@ -713,6 +713,13 @@ fn use_hands(
             _ => it.and_then(|i| i.moves.as_ref()).map_or(55.0, |m| m.arc),
         };
         swung.write(Swung { origin: cam.translation, dir: cam.forward().as_vec3(), reach, arc, damage, heavy, style: anim.right.style, weapon: item });
+        // Swords never mine, but a cut breaks an astral barrel it reaches.
+        if let Some(hit) = target.hit
+            && world.block(hit.block).is_some_and(|b| blocks.registry.get(b).name == "astral_barrel")
+            && (Vec3::new(hit.block.x as f32, hit.block.y as f32, hit.block.z as f32) + 0.5 - cam.translation).length() <= reach + 0.7
+        {
+            break_block(&mut world, &blocks, &mut mined, hit.block);
+        }
     }
     let landed = landed && !striking;
     anim.left.advance(dt);
@@ -927,9 +934,9 @@ fn use_hands(
     let breakable = |world: &World| {
         let hit = target.hit?;
         let b = world.block(hit.block)?;
-        // Cracked stone in a dungeon (a secret wall, a weak floor) gives way though.
+        // Cracked stone in a dungeon (a secret wall, a weak floor) and astral barrels give way though.
         let name = &blocks.registry.get(blocks.registry.base(b)).name;
-        if warded(hit.block) && name != "cracked_stone" && name != "cracked_floor" {
+        if warded(hit.block) && name != "cracked_stone" && name != "cracked_floor" && name != "astral_barrel" {
             return None;
         }
         // A tool sharpened at the sharpening stone cuts faster for a while.
