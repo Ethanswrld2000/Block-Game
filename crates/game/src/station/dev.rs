@@ -40,6 +40,7 @@ use crate::notice::Notice;
 use crate::theme::{colors, sizes, text, Theme};
 use crate::serpent::SpawnSerpent;
 use crate::worm::SpawnWorm;
+use crate::prism::SpawnPrism;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 enum Tab {
@@ -166,6 +167,7 @@ enum Press {
     Worm,
     Watchers,
     Serpent,
+    Prism,
     Season(usize),
     House,
 }
@@ -289,7 +291,7 @@ pub(super) fn dev_click(
     (npcs, seasons, mut clock): (Res<NpcBook>, Res<Seasons>, ResMut<WorldClock>),
     (mut world, blocks): (ResMut<crate::world::World>, Res<crate::blocks::Blocks>),
     (creatures, foes, mut spawn_creature, mut spawn_foe): (Option<Res<Kinds>>, Res<FoeBook>, MessageWriter<SpawnCreature>, MessageWriter<SpawnFoe>),
-    (mut spawn_worm, mut spawn_serpent, mut spawn_watchers): (MessageWriter<SpawnWorm>, MessageWriter<SpawnSerpent>, MessageWriter<crate::watcher::SpawnWatchers>),
+    (mut spawn_worm, mut spawn_serpent, mut spawn_watchers, mut spawn_prism): (MessageWriter<SpawnWorm>, MessageWriter<SpawnSerpent>, MessageWriter<crate::watcher::SpawnWatchers>, MessageWriter<SpawnPrism>),
 ) {
     let scrolled: f32 = wheel.read().map(|w| w.y).sum();
     let Some(book) = book else { return };
@@ -425,6 +427,10 @@ pub(super) fn dev_click(
             let fwd = cam.forward().as_vec3();
             spawn_serpent.write(SpawnSerpent { at: player.pos + Vec3::new(fwd.x, 0.0, fwd.z).normalize_or(Vec3::NEG_Z) * SERPENT_AHEAD + Vec3::Y * 10.0, astral: false });
             toast.write(Notice::info("Dev: a bone serpent is in the sky ahead of you"));
+        }
+        Press::Prism => {
+            spawn_prism.write(crate::prism::ahead(&cam, 14.0));
+            toast.write(Notice::info("Dev: a void prism is ahead of you"));
         }
         Press::Season(k) => {
             clock.day = seasons.next_start(clock.day, k);
@@ -677,7 +683,7 @@ fn creatures_tab(c: &mut ChildSpawnerCommands, theme: &Theme, creatures: Option<
     let (bosses, rest): (Vec<_>, Vec<_>) = foes.kinds.iter().enumerate().partition(|(_, k)| k.boss.is_some());
     spawn_group(c, theme, "Foes", rest.into_iter().map(|(i, k)| (Press::Foe(i), k.title.clone())).collect());
     spawn_group(c, theme, "Bosses", bosses.into_iter().map(|(i, k)| (Press::Foe(i), k.title.clone())).collect());
-    spawn_group(c, theme, "Giants", vec![(Press::Worm, "Giant worm".to_string()), (Press::Watchers, "Watcher angels".to_string()), (Press::Serpent, "Bone serpent".to_string())]);
+    spawn_group(c, theme, "Giants", vec![(Press::Worm, "Giant worm".to_string()), (Press::Watchers, "Watcher angels".to_string()), (Press::Serpent, "Bone serpent".to_string()), (Press::Prism, "Void prism".to_string())]);
 }
 
 fn world_tab(c: &mut ChildSpawnerCommands, theme: &Theme, seasons: &Seasons, clock: &WorldClock) {
