@@ -232,6 +232,7 @@ fn update_held(
     blocks: Res<Blocks>,
     art: Option<Res<ItemArt>>,
     models: Option<Res<ItemModels>>,
+    potions: Res<crate::progress::Potions>,
     mut held: Query<(Entity, &mut Held)>,
     mut carried: Query<(Entity, &mut Carried)>,
     mut meshes: ResMut<Assets<Mesh>>,
@@ -273,6 +274,12 @@ fn update_held(
         commands.entity(e).despawn_children();
         let Some(id) = id else { continue };
         let item = items.get(id);
+        // A draught: its glass bottle, upright in the fist, the liquid sloshing (`potion`).
+        if let Some(color) = crate::potion::color_of(&potions, &items, id) {
+            let hand = h.view.then_some(h.hand);
+            commands.entity(e).with_children(|c| crate::potion::spawn_bottle(c, color, Transform::from_xyz(0.0, 0.03, -0.02), hand, &mut meshes, &mut materials));
+            continue;
+        }
         // A 3D item in a body's fist: a small copy of the thing.
         if let Some(model) = models.and_then(|m| m.get(id)) {
             let k = model.fit(FIST_LENGTH);
@@ -386,6 +393,7 @@ pub(crate) fn pose_hands(
     chest: Res<crate::chest_lid::ChestOpen>,
     mut carried: Query<(&Carried, &mut Transform, &mut Visibility), Without<HandRoot>>,
     (playing, talk, spirit, warp): (Res<crate::cutscene::Playing>, Res<crate::npc::talk::Talk>, Res<crate::dungeon::spirit::Spirit>, Res<crate::delve::warp::Warp>),
+    potions: Res<crate::progress::Potions>,
     mut frozen: Local<Option<Option<f32>>>,
     mut roots: Query<(&HandRoot, &mut Transform, &mut Visibility)>,
 ) {
@@ -445,9 +453,14 @@ pub(crate) fn pose_hands(
         let sway = Vec3::new((phase * 0.5).sin() * 0.018 * bob, -(phase.sin().abs()) * 0.02 * bob, 0.0);
         let lift = if mining.block.is_some() && mining.hand == hand { 0.02 } else { 0.0 };
         // Eating: bring the food up toward the mouth and bob while chewing.
-        let e = if anim.eat_hand == hand { (anim.eat * 4.0).min(1.0) } else { 0.0 };
+        // A draught is drunk instead: raised to the mouth and tipped back (`potion`).
+        let in_hand = if hand == Hand::Right { wielded.0 } else { off.0 };
+        let drinking = anim.eat_hand == hand && anim.eat > 0.0 && in_hand.is_some_and(|i| crate::potion::is_potion(&potions, &items, i));
+        let e = if anim.eat_hand == hand && !drinking { (anim.eat * 4.0).min(1.0) } else { 0.0 };
         let chew = (anim.eat * 40.0).sin() * 0.012 * e;
-        let to_mouth = Vec3::new(-side * 0.2, 0.12 + chew, 0.12) * e;
+        let (drink_pos, drink_rot) = if drinking { crate::potion::drink_pose(anim.eat, side) } else { (Vec3::ZERO, Quat::IDENTITY) };
+        let e = if drinking { 1.0f32.min(anim.eat * 4.0) } else { e };
+        let to_mouth = if drinking { drink_pos } else { Vec3::new(-side * 0.2, 0.12 + chew, 0.12) * e };
         // Motion feel (`pov`), eased out while the hand is busy (a swing,
         // a guard, eating) so those poses stay as they are.
         let busy = if t.is_some() || recoil.is_some() || charging.is_some() || e > 0.0 || (hand == Hand::Right && guard.blend > 0.001 && guard.shield.is_none()) || (shielding && guard.shield.is_some() && guard.blend > 0.001) { 1.0 } else { 0.0 };
@@ -465,7 +478,11 @@ pub(crate) fn pose_hands(
         let lag_pos = Vec3::new(-ly * 0.25, lp * 0.25, 0.0);
         let lag_rot = Quat::from_rotation_y(ly) * Quat::from_rotation_x(lp) * Quat::from_rotation_z(-ly * 0.6);
         tf.translation = base_position(hand) + sway + to_mouth + Vec3::Y * (lift + drop) + swing_pos * mirror + sprint_pos + lag_pos;
-        tf.rotation = lag_rot * drop_rot * sprint_rot * swing_rot * Quat::from_rotation_x(0.5 * e) * Quat::from_rotation_y(side * 0.5 * e);
+        tf.rotation = if drinking {
+            lag_rot * drop_rot * sprint_rot * swing_rot * drink_rot
+        } else {
+            lag_rot * drop_rot * sprint_rot * swing_rot * Quat::from_rotation_x(0.5 * e) * Quat::from_rotation_y(side * 0.5 * e)
+        };
         // Carrying a 3D item: both fists on its sides, turned in against it,
         // the thing between them moving with the same sway, landings and look lag.
         if let Some(half) = carry {

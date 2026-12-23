@@ -128,6 +128,9 @@ pub struct Potion {
     pub seconds: f32,
     #[serde(default)]
     pub focus: f32,
+    /// Its colour in the bottle (`potion`).
+    #[serde(default)]
+    pub color: Option<(f32, f32, f32)>,
 }
 
 #[derive(Resource, Debug, Clone, Default)]

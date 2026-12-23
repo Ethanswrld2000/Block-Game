@@ -60,6 +60,7 @@ pub(super) fn board_name(kind: StationKind) -> Option<&'static str> {
         StationKind::BladesmithBench => Some("bladesmith_bench"),
         StationKind::GunsmithBench => Some("gunsmith_bench"),
         StationKind::BlockCrafter => Some("block_crafter"),
+        StationKind::AlchemyStation => Some("alchemy_station"),
         _ => None,
     }
 }
@@ -169,6 +170,39 @@ impl Gesture {
     /// The button went up: the next press starts afresh (what was done so far stays).
     pub(super) fn lift(&mut self) {
         self.last = None;
+    }
+}
+
+/// The alchemy station's burner flame (child of the station's models).
+#[derive(Component)]
+pub struct Burner;
+
+/// How much bigger the burner's flame is with the knob turned all the way up.
+const FLAME_GROWS: f32 = 1.8;
+
+/// The burner flame grows each time you turn the knob up, towards the recipe's
+/// last turn, and flickers; it drops back once the draught is made.
+pub(super) fn burner_flame(
+    time: Res<Time<Real>>,
+    at: Res<AtBench>,
+    benches: Res<Benches>,
+    stations: Query<&Station>,
+    mut flames: Query<(&ChildOf, &mut Transform), With<Burner>>,
+    mut eased: Local<f32>,
+) {
+    let here = at.station.filter(|s| s.kind == StationKind::AlchemyStation);
+    let want = here.map_or(0.0, |_| {
+        benches.0.matching("alchemy_station", &at.board).map_or(0.0, |r| at.board.work as f32 / r.work as f32)
+    });
+    *eased += (want - *eased) * (1.0 - (-time.delta_secs() * 6.0).exp());
+    let t = time.elapsed_secs();
+    for (parent, mut tf) in &mut flames {
+        let mine = here.is_some_and(|h| stations.get(parent.parent()).is_ok_and(|s| s.pos == h.pos));
+        let k = if mine { *eased } else { 0.0 };
+        let flicker = 1.0 + 0.08 * (t * 13.0).sin() * (t * 7.3).cos();
+        let up = 1.0 + FLAME_GROWS * k;
+        tf.scale = Vec3::new(1.0 + 0.4 * k, up * flicker, 1.0 + 0.4 * k);
+        tf.translation = models::FLAME_AT + Vec3::Y * models::FLAME_SIZE.y * (tf.scale.y - 1.0) / 2.0;
     }
 }
 
@@ -452,6 +486,21 @@ const CAULDRON: Layout = Layout {
     flip: false,
 };
 
+/// The alchemy station: what goes in lies in the glass beaker; the burner's
+/// knob at +x turns up the fire.
+const ALCHEMY: Layout = Layout {
+    slots: &[("beaker", Vec2::new(0.0, 0.0), Vec2::new(0.08, 0.08), models::BEAKER_AT.y + 0.005, "in the beaker")],
+    tool: (Vec3::new(0.29, 0.04, -0.06), Vec3::new(0.36, 0.16, 0.06)),
+    made: (Vec2::new(0.0, 0.0), Vec2::new(0.09, 0.09), models::BEAKER_AT.y + 0.005),
+    views: &[view("the beaker", Vec3::new(0.03, models::BEAKER_AT.y, 0.04), Vec3::new(0.08, 0.95, 0.5))],
+    work: ("Turn up the fire", "turn of the knob"),
+    tool_name: "burner knob",
+    sound: "spell_off",
+    scale: 0.6,
+    pot: Vec2::ZERO,
+    flip: false,
+};
+
 pub(super) fn layout(kind: StationKind) -> &'static Layout {
     match kind.base() {
         StationKind::CampMat => &CAMP_MAT,
@@ -465,6 +514,7 @@ pub(super) fn layout(kind: StationKind) -> &'static Layout {
         StationKind::SharpeningStone => &SHARPENING_STONE,
         StationKind::MagicalLens => &MAGICAL_LENS,
         StationKind::Cauldron => &CAULDRON,
+        StationKind::AlchemyStation => &ALCHEMY,
         _ => &TOOL_BENCH,
     }
 }
@@ -910,7 +960,7 @@ pub(super) fn board_click(
             }
             (Work::Knock { .. }, _) => {
                 sound.write(PlaySound::new(layout(st.kind).sound).gain(0.9));
-                if !matches!(st.kind, StationKind::CookingPot | StationKind::Cauldron | StationKind::MagicalLens | StationKind::SmokingRack) {
+                if !matches!(st.kind, StationKind::CookingPot | StationKind::Cauldron | StationKind::MagicalLens | StationKind::SmokingRack | StationKind::AlchemyStation) {
                     sound.write(PlaySound::new("hit").gain(0.5));
                 }
                 at.bump = 1.0;
@@ -1114,6 +1164,7 @@ fn burst_of(kind: StationKind) -> BurstKind {
         StationKind::CookingPot => BurstKind::Splash,
         StationKind::Cauldron => BurstKind::BrewSplash,
         StationKind::MagicalLens => BurstKind::Sparkle,
+        StationKind::AlchemyStation => BurstKind::Sparks,
         _ => BurstKind::Chips,
     }
 }
@@ -1188,9 +1239,10 @@ fn heap(things: &[Footprint]) -> Vec<f32> {
     bases
 }
 
-/// A mesh's bounding box: its middle and half size.
+/// A mesh's bounding box: its middle and half size (`None` if its vertices
+/// only live on the GPU).
 fn mesh_bounds(m: &Mesh) -> Option<(Vec3, Vec3)> {
-    let Some(bevy::mesh::VertexAttributeValues::Float32x3(ps)) = m.attribute(Mesh::ATTRIBUTE_POSITION) else { return None };
+    let Ok(Some(bevy::mesh::VertexAttributeValues::Float32x3(ps))) = m.try_attribute_option(Mesh::ATTRIBUTE_POSITION) else { return None };
     let (lo, hi) = ps.iter().map(|&p| Vec3::from(p)).fold((Vec3::MAX, Vec3::MIN), |(lo, hi), p| (lo.min(p), hi.max(p)));
     (lo.x <= hi.x).then(|| ((lo + hi) / 2.0, (hi - lo) / 2.0))
 }
