@@ -670,8 +670,9 @@ mod tests {
     #[test]
     fn only_the_three_stations_have_recipes() {
         let (_, data) = data();
+        // And the cauldrons found in the astral islands' abandoned houses.
         for r in data.recipes.iter().filter(|r| r.special == Special::None) {
-            assert!([MAT, CARPENTRY, "cooking_pot"].contains(&r.station.as_str()), "{} recipe", r.station);
+            assert!([MAT, CARPENTRY, "cooking_pot", "cauldron"].contains(&r.station.as_str()), "{} recipe", r.station);
         }
     }
 

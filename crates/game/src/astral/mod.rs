@@ -179,6 +179,7 @@ struct Trip<'w, 's> {
     generator: Res<'w, Generator>,
     story: Res<'w, crate::cutscene::Story>,
     data: Res<'w, Data>,
+    chests: ResMut<'w, crate::inventory::Chests>,
 }
 
 impl Trip<'_, '_> {
@@ -203,6 +204,8 @@ impl Trip<'_, '_> {
         for e in self.world.forget_pocket() {
             self.commands.entity(e).despawn();
         }
+        // The abandoned houses' chests fill afresh with the next field.
+        self.chests.map.retain(|p, _| !worldgen::in_astral(p.x, p.z));
     }
 
     /// End the visit: its foes and an unfreed prisoner go; `to` = where you wake.

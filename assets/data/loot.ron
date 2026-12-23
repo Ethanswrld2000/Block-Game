@@ -1,6 +1,7 @@
 // What a chest holds the first time it is opened: table -> [(item, min, max, chance 0..1)].
 // "village" fills chests found in village huts, "barrow" those underground in barrows,
-// "sky_island" the chest at the middle of each bigger sky island.
+// "sky_island" the chest at the middle of each bigger sky island, "astral_house" the chest in each
+// abandoned house on the astral islands (filled afresh every visit; brewing things for its cauldron).
 // Chests you place yourself start empty.
 // "rotting" is rolled for every foe that falls in a dungeon, "rotting_warden" for each floor's
 // boss (game::delve): the only source of the dungeon materials. Chests on a dungeon floor:
@@ -11,6 +12,7 @@
     quality: {
         "barrow": (0.75, 0.22, 0.03, 0.0),
         "sky_island": (0.5, 0.35, 0.13, 0.02),
+        "astral_house": (0.55, 0.33, 0.1, 0.02),
         "rotting": (0.65, 0.28, 0.07, 0.0),
         "rotting_warden": (0.0, 0.3, 0.6, 0.1),
         "dungeon_prize": (0.0, 0.1, 0.5, 0.4),
@@ -50,6 +52,19 @@
             ("fur_hood", 1, 1, 0.2),
             ("raw_iron", 1, 4, 0.5),
             ("cured_meat", 1, 2, 0.35),
+        ],
+        "astral_house": [
+            ("spirit_ember", 1, 3, 0.8),
+            ("cloud_moss", 2, 4, 0.6),
+            ("marsh_berries", 2, 4, 0.5),
+            ("ember_herb", 1, 2, 0.4),
+            ("coal", 1, 3, 0.6),
+            ("levitation_draught", 1, 1, 0.3),
+            ("light_draught", 1, 1, 0.3),
+            ("warmth_draught", 1, 1, 0.3),
+            ("old_coin", 3, 12, 0.6),
+            ("raw_silver", 1, 3, 0.25),
+            ("iron_dagger", 1, 1, 0.1),
         ],
         "sky_island": [
             ("levitation_draught", 1, 2, 0.8),

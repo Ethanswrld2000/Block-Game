@@ -766,6 +766,15 @@ fn ground_at(world: &World, blocks: &Blocks, at: Vec3) -> Option<Vec3> {
     None
 }
 
+/// Cauldrons in the abandoned houses near you on the astral islands (not saved; they go with the visit).
+fn house_cauldrons(astral: &crate::world::AstralArea, at: Vec3) -> Vec<Station> {
+    let Some(area) = &astral.0 else { return Vec::new() };
+    area.houses_near(at.x, at.z, 3)
+        .iter()
+        .map(|h| Station { kind: StationKind::Cauldron, pos: Vec3::from_array(h.cauldron()), turns: h.turns, urn: 0 })
+        .collect()
+}
+
 /// Keep the station models in step with the camp and the urns.
 #[allow(clippy::too_many_arguments)]
 fn place_stations(
@@ -780,10 +789,12 @@ fn place_stations(
     mut materials: ResMut<Assets<StandardMaterial>>,
     mut mouths: ResMut<Assets<grab::MouthMaterial>>,
     art: Option<Res<skin::StationArt>>,
+    (astral, player): (Res<crate::world::AstralArea>, Res<crate::player::Player>),
     mut last: Local<String>,
 ) {
     let Some(book) = book else { return };
-    let stations = layout(&camp, &world, &blocks, &urns, &book.0);
+    let mut stations = layout(&camp, &world, &blocks, &urns, &book.0);
+    stations.extend(house_cauldrons(&astral, player.pos));
     let lit: Vec<u32> = book.0.urns.iter().map(|u| (urns.of(&u.name).next_fill(u) * MARKS as f32).floor() as u32).collect();
     // Rebuild when anything moved (the ground under a spot can still be loading) or a mark lit.
     let ready = art.as_ref().is_some_and(|a| a.ready());
