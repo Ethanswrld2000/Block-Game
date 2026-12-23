@@ -122,6 +122,7 @@ fn spawn_spills(
     mut materials: ResMut<Assets<StandardMaterial>>,
     art: Option<Res<ItemArt>>,
     models: Option<Res<crate::item_3d::ItemModels>>,
+    potions: Res<crate::progress::Potions>,
     mut cube: Local<Option<Handle<Mesh>>>,
     mut grey: Local<Option<Handle<StandardMaterial>>>,
     mut block_cubes: Local<std::collections::HashMap<voxel::BlockId, Handle<Mesh>>>,
@@ -137,6 +138,14 @@ fn spawn_spills(
             (ItemKind::Block(b), Some(voxel_mat)) => {
                 let mesh = block_cubes.entry(*b).or_insert_with(|| meshes.add(crate::hands::block_mesh(blocks.registry.get(*b), DROP_SIZE))).clone();
                 e.insert((Mesh3d(mesh), MeshMaterial3d(voxel_mat.clone())));
+            }
+            // A draught: its bottle standing on the ground (`potion`).
+            _ if let Some(color) = crate::potion::color_of(&potions, &items, s.stack.item) => {
+                let k = 1.3;
+                let up = crate::potion::BODY.y * k / 2.0 - DROP_SIZE / 2.0;
+                e.insert(Visibility::default()).with_children(|c| {
+                    crate::potion::spawn_bottle(c, color, Transform::from_xyz(0.0, up, 0.0).with_scale(Vec3::splat(k)), None, &mut meshes, &mut materials);
+                });
             }
             // A station, urn or machine: a small copy of the thing, standing on its foot.
             _ if let Some(model) = models.as_ref().and_then(|m| m.get(s.stack.item)) => {

@@ -154,6 +154,7 @@ impl Plugin for StationPlugin {
                     .before(crate::interact::InteractSet)
                     .after(crate::player::PlayerSet),
             )
+            .add_systems(crate::menu::GameUpdate, board::burner_flame.after(board::board_click))
             .add_systems(crate::menu::GameUpdate, (save_urns, urns_for_screenshot, (particles::spawn_bubbles, particles::move_particles, particles::spawn_bursts).chain()))
             .add_systems(Last, (save_urns_on_exit, save_edges_on_exit, golem::save_golem_on_exit).run_if(crate::menu::in_game));
     }
@@ -208,7 +209,7 @@ pub struct SetDown {
 
 /// The stations that are made as items and set down by hand; urns no longer place them.
 pub fn set_by_hand(kind: StationKind) -> bool {
-    matches!(kind, StationKind::CampMat | StationKind::CarpentryBench | StationKind::CookingPot | StationKind::MapTable)
+    matches!(kind, StationKind::CampMat | StationKind::CarpentryBench | StationKind::CookingPot | StationKind::MapTable | StationKind::AlchemyStation)
 }
 
 /// A station moved by hand round its urn: how far along and to the side of
@@ -344,6 +345,8 @@ pub enum StationKind {
     BlockCrafter,
     /// Bram's table: right click reads his map of the island (`map::OpenIslandMap`).
     MapTable,
+    /// A glass beaker on a burner: 2-4 of one thing in the beaker, turn up the fire, a draught.
+    AlchemyStation,
 }
 
 impl StationKind {
@@ -375,6 +378,7 @@ impl StationKind {
             "gunsmith_bench" => Self::GunsmithBench,
             "block_crafter" => Self::BlockCrafter,
             "map_table" => Self::MapTable,
+            "alchemy_station" => Self::AlchemyStation,
             _ => return None,
         })
     }
@@ -409,6 +413,7 @@ impl StationKind {
             Self::GunsmithBench => "Gunsmith Bench",
             Self::BlockCrafter => "Block Crafter",
             Self::MapTable => "Map Table",
+            Self::AlchemyStation => "Alchemy Station",
         }
     }
 
@@ -455,6 +460,7 @@ impl StationKind {
             Self::GunsmithBench => "gunsmith_bench",
             Self::BlockCrafter => "block_crafter",
             Self::MapTable => "map_table",
+            Self::AlchemyStation => "alchemy_station",
             Self::Urn => return None,
         })
     }
@@ -766,12 +772,12 @@ fn ground_at(world: &World, blocks: &Blocks, at: Vec3) -> Option<Vec3> {
     None
 }
 
-/// Cauldrons in the abandoned houses near you on the astral islands (not saved; they go with the visit).
-fn house_cauldrons(astral: &crate::world::AstralArea, at: Vec3) -> Vec<Station> {
+/// Alchemy stations in the abandoned houses near you on the astral islands (not saved; they go with the visit).
+fn house_alchemy(astral: &crate::world::AstralArea, at: Vec3) -> Vec<Station> {
     let Some(area) = &astral.0 else { return Vec::new() };
     area.houses_near(at.x, at.z, 3)
         .iter()
-        .map(|h| Station { kind: StationKind::Cauldron, pos: Vec3::from_array(h.cauldron()), turns: h.turns, urn: 0 })
+        .map(|h| Station { kind: StationKind::AlchemyStation, pos: Vec3::from_array(h.alchemy()), turns: h.turns, urn: 0 })
         .collect()
 }
 
@@ -794,7 +800,7 @@ fn place_stations(
 ) {
     let Some(book) = book else { return };
     let mut stations = layout(&camp, &world, &blocks, &urns, &book.0);
-    stations.extend(house_cauldrons(&astral, player.pos));
+    stations.extend(house_alchemy(&astral, player.pos));
     let lit: Vec<u32> = book.0.urns.iter().map(|u| (urns.of(&u.name).next_fill(u) * MARKS as f32).floor() as u32).collect();
     // Rebuild when anything moved (the ground under a spot can still be loading) or a mark lit.
     let ready = art.as_ref().is_some_and(|a| a.ready());
@@ -825,7 +831,10 @@ fn place_stations(
                 let mat = mat_for(&mut materials, p);
                 let key = [p.size.x.to_bits(), p.size.y.to_bits(), p.size.z.to_bits()];
                 let mesh = cubes.entry(key).or_insert_with(|| meshes.add(skin::box_mesh(p.size))).clone();
-                c.spawn((Mesh3d(mesh), MeshMaterial3d(mat), Transform::from_translation(p.at).with_rotation(Quat::from_rotation_z(p.tilt)), NotShadowCaster));
+                let mut part = c.spawn((Mesh3d(mesh), MeshMaterial3d(mat), Transform::from_translation(p.at).with_rotation(Quat::from_rotation_z(p.tilt)), NotShadowCaster));
+                if st.kind == StationKind::AlchemyStation && p.mat == models::Mat::Fire {
+                    part.insert(board::Burner);
+                }
             }
             // The urn's mouth shows the dark its tree opens from (`grab`).
             if st.kind == StationKind::Urn {

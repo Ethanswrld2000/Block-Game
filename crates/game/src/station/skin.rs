@@ -69,7 +69,7 @@ impl Mat {
             Mat::Moss => "moss",
             Mat::Clay => "clay",
             Mat::Urn | Mat::UrnDark => "urn",
-            Mat::Broth | Mat::MarkLit | Mat::MarkUnlit | Mat::Fire | Mat::Brew | Mat::Spirit | Mat::Crystal => return None,
+            Mat::Broth | Mat::MarkLit | Mat::MarkUnlit | Mat::Fire | Mat::Brew | Mat::Spirit | Mat::Crystal | Mat::Glass => return None,
         })
     }
 

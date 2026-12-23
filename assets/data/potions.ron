@@ -2,9 +2,10 @@
 //   spell:   runs that spell (Levitation, Light, Warmth) without burning focus, even if
 //            you haven't learned it, for `seconds`
 //   focus:   focus given back at once
+//   color:   the draught's colour in its bottle, (r, g, b) 0..1
 {
-    "levitation_draught": (spell: Some(Levitation), seconds: 90.0),
-    "light_draught": (spell: Some(Light), seconds: 300.0),
-    "warmth_draught": (spell: Some(Warmth), seconds: 300.0),
-    "focus_tonic": (focus: 100.0),
+    "levitation_draught": (spell: Some(Levitation), seconds: 90.0, color: Some((0.42, 0.7, 0.92))),
+    "light_draught": (spell: Some(Light), seconds: 300.0, color: Some((0.98, 0.86, 0.36))),
+    "warmth_draught": (spell: Some(Warmth), seconds: 300.0, color: Some((0.92, 0.36, 0.18))),
+    "focus_tonic": (focus: 100.0, color: Some((0.45, 0.86, 0.5))),
 }

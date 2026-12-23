@@ -27,6 +27,7 @@ mod npc;
 mod pickups;
 mod places;
 mod portal;
+mod potion;
 mod player;
 mod pov;
 mod precipitation;
@@ -125,6 +126,7 @@ fn main() {
             items::ItemsPlugin,
             item_art::ItemArtPlugin,
             item_3d::Item3dPlugin,
+            potion::PotionPlugin,
             player::PlayerPlugin,
             hands::HandsPlugin,
             pov::PovPlugin,

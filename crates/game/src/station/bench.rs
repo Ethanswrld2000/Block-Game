@@ -198,6 +198,9 @@ pub const CAULDRON_SLOTS: [SlotDef; 4] = [
     fire(8),
 ];
 
+/// The alchemy station: one glass beaker, 2-4 of a single thing in it.
+pub const ALCHEMY_SLOTS: [SlotDef; 1] = [plain("beaker", 4)];
+
 /// The slots of a bench, by its station name in urns.ron.
 pub fn slots_of(station: &str) -> &'static [SlotDef] {
     match station {
@@ -213,6 +216,7 @@ pub fn slots_of(station: &str) -> &'static [SlotDef] {
         "sharpening_stone" => &SHARPENING_SLOTS,
         "magical_lens" => &LENS_SLOTS,
         "cauldron" => &CAULDRON_SLOTS,
+        "alchemy_station" => &ALCHEMY_SLOTS,
         // Benches that work like the carpentry table, the smoking rack or the anvil.
         "joiners_table" | "door_frame" | "sewing_table" | "armor_stand" => &CARPENTRY_TABLE_SLOTS,
         "glass_kiln" => &SMOKING_RACK_SLOTS,
@@ -672,7 +676,7 @@ mod tests {
         let (_, data) = data();
         // And the cauldrons found in the astral islands' abandoned houses.
         for r in data.recipes.iter().filter(|r| r.special == Special::None) {
-            assert!([MAT, CARPENTRY, "cooking_pot", "cauldron"].contains(&r.station.as_str()), "{} recipe", r.station);
+            assert!([MAT, CARPENTRY, "cooking_pot", "cauldron", "alchemy_station"].contains(&r.station.as_str()), "{} recipe", r.station);
         }
     }
 
@@ -703,8 +707,27 @@ mod tests {
         assert_eq!(cook(&mut b, &data, CARPENTRY), Stack::new(id("cooking_pot"), 1));
         let mut b = pile(&items, &[("raw_wood", 4), ("stick", 4)]);
         assert_eq!(cook(&mut b, &data, CARPENTRY), Stack::new(id("map_table"), 1));
-        for n in ["crafting_mat", "carpentry_station", "cooking_pot", "map_table"] {
+        for n in ["crafting_mat", "carpentry_station", "cooking_pot", "map_table", "alchemy_station"] {
             assert!(matches!(&items.get(id(n)).kind, crate::items::ItemKind::Station(s) if crate::station::StationKind::from_name(s).is_some()), "{n}");
+        }
+    }
+
+    #[test]
+    fn the_alchemy_station_brews_two_to_four_of_one_thing() {
+        let (items, data) = data();
+        let id = |n: &str| items.id(n).unwrap();
+        let beaker = |n: &str, k: u16| Board { slots: BTreeMap::from([("beaker".to_string(), Stack::new(id(n), k))]), ..Board::default() };
+        assert!(data.matching("alchemy_station", &beaker("moss", 1)).is_none(), "one isn't enough");
+        for k in 2..=4 {
+            assert_eq!(data.matching("alchemy_station", &beaker("moss", k)).unwrap().makes.item, id("light_draught"));
+        }
+        let mut b = beaker("cloud_moss", 3);
+        assert_eq!(cook(&mut b, &data, "alchemy_station"), Stack::new(id("levitation_draught"), 1));
+        assert!(b.slots.is_empty(), "the brew uses up what was in the beaker");
+        for r in data.recipes.iter().filter(|r| r.station == "alchemy_station") {
+            let n = r.slots["beaker"].count;
+            assert!(r.mix.is_empty() && r.slots.len() == 1 && (2..=4).contains(&n), "{:?}", r.makes);
+            assert!(r.unlock.is_none());
         }
     }
 

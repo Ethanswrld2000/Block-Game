@@ -37,6 +37,8 @@ pub enum Mat {
     Brew,
     Spirit,
     Crystal,
+    /// Clear glass (the alchemy station's beaker).
+    Glass,
 }
 
 impl Mat {
@@ -68,6 +70,7 @@ impl Mat {
             Mat::Brew => (c(0.35, 0.9, 0.45), 1.2),
             Mat::Spirit => (c(0.5, 0.8, 1.0), 3.0),
             Mat::Crystal => (c(0.75, 0.95, 1.0), 2.0),
+            Mat::Glass => (c(0.82, 0.92, 0.95), 0.0),
         }
     }
 }
@@ -78,6 +81,7 @@ impl Mat {
         match self {
             Mat::Broth => Some(0.62),
             Mat::Brew => Some(0.5),
+            Mat::Glass => Some(0.22),
             _ => None,
         }
     }
@@ -185,6 +189,24 @@ fn hollow(v: &mut Vec<Part>, foot: Vec3, w: f32, h: f32, t: f32, mat: Mat, surfa
     // A dark, sooty floor, so the liquid's colour shows.
     v.push(b(inner, 0.004, inner, x, floor + 0.002, z, Mat::Groove));
     v.push(b(inner, surface - floor, inner, x, (surface + floor) / 2.0, z, liquid));
+}
+
+/// A clear beaker standing on `foot`: a thin floor, four walls and a spout
+/// lip at the front, all glass, so what's in it shows.
+fn glass_beaker(v: &mut Vec<Part>, foot: Vec3, w: f32, h: f32) {
+    let t = 0.012;
+    let (x, y, z) = (foot.x, foot.y, foot.z);
+    let mid = y + h / 2.0;
+    let o = w / 2.0 - t / 2.0;
+    v.push(b(w, t, w, x, y - t / 2.0, z, Mat::Glass));
+    v.push(b(w, h, t, x, mid, z - o, Mat::Glass));
+    v.push(b(w, h, t, x, mid, z + o, Mat::Glass));
+    v.push(b(t, h, w - 2.0 * t, x - o, mid, z, Mat::Glass));
+    v.push(b(t, h, w - 2.0 * t, x + o, mid, z, Mat::Glass));
+    // The rim, and the little spout.
+    v.push(b(w + 0.016, 0.014, 0.014, x, y + h, z - o, Mat::Glass));
+    v.push(b(w + 0.016, 0.014, 0.014, x, y + h, z + o, Mat::Glass));
+    v.push(b(0.04, 0.02, 0.03, x - o - 0.012, y + h - 0.005, z, Mat::Glass));
 }
 
 /// The cooking pot's broth surface, in its own frame.
@@ -314,11 +336,30 @@ pub fn tool(kind: StationKind) -> Option<Tool> {
             vec![b(0.13, 0.04, 0.13, -0.3, 0.22, 0.0, Brass), b(0.11, 0.03, 0.03, -0.3, 0.255, 0.0, Groove), b(0.03, 0.035, 0.03, -0.3, 0.255, 0.05, Crystal)],
             ToolUse::Turn(Vec3::Y),
         ),
+        // The burner's knob on its valve at +x: turning it up is the work.
+        StationKind::AlchemyStation => (
+            ALCHEMY_KNOB,
+            vec![
+                b(0.03, 0.1, 0.1, ALCHEMY_KNOB.x, ALCHEMY_KNOB.y, 0.0, Brass),
+                b(0.035, 0.08, 0.025, ALCHEMY_KNOB.x + 0.01, ALCHEMY_KNOB.y, 0.0, WoodDark),
+            ],
+            ToolUse::Turn(Vec3::X),
+        ),
         _ => return None,
     };
     let parts = parts.into_iter().map(|p| Part { at: p.at - rest, ..p }).collect();
     Some(Tool { rest, rest_turn: Quat::IDENTITY, parts, how })
 }
+
+/// The alchemy station: where its burner knob turns, where the beaker stands
+/// (the middle of its floor) and its size.
+pub const ALCHEMY_KNOB: Vec3 = Vec3::new(0.32, 0.1, 0.0);
+pub const BEAKER_AT: Vec3 = Vec3::new(0.0, 0.33, 0.0);
+pub const BEAKER_WIDTH: f32 = 0.22;
+pub const BEAKER_HEIGHT: f32 = 0.24;
+/// The burner's flame, which grows as the knob is turned up (`board::burner_flame`).
+pub const FLAME_AT: Vec3 = Vec3::new(0.0, 0.2, 0.0);
+pub const FLAME_SIZE: Vec3 = Vec3::new(0.07, 0.08, 0.07);
 
 /// Marks around the urn's belly.
 pub const MARKS: u32 = 10;
@@ -346,6 +387,7 @@ pub fn half(kind: StationKind) -> Vec3 {
         StationKind::Bedframe => Vec3::new(0.5, 0.15, 1.0),
         StationKind::Golem => Vec3::new(0.45, 0.8, 0.3),
         StationKind::MapTable => Vec3::new(0.7, 0.45, 0.45),
+        StationKind::AlchemyStation => Vec3::new(0.38, 0.3, 0.24),
         k => half(k.base()),
     }
 }
@@ -620,6 +662,31 @@ pub fn parts(kind: StationKind, has: &dyn Fn(&str) -> bool, lit: u32) -> Vec<Par
                 b(0.3, 0.03, 0.24, -0.45, 0.015, 0.0, Fire),
                 b(0.2, 0.08, 0.34, 0.62, 0.04, 0.0, StoneDark),
             ]);
+        }
+        StationKind::AlchemyStation => {
+            // A stone slab with a brass burner in the middle and an iron ring
+            // stand over it; a clear glass beaker stands on the ring. A pipe runs
+            // from the burner to the valve whose knob (`tool`) turns up the fire.
+            v.extend([
+                b(0.72, 0.05, 0.46, 0.0, 0.025, 0.0, StoneDark),
+                b(0.16, 0.08, 0.16, 0.0, 0.09, 0.0, Brass),
+                b(0.1, 0.03, 0.1, 0.0, 0.145, 0.0, Iron),
+                b(0.2, 0.025, 0.025, 0.17, 0.1, 0.0, Brass),
+                b(0.06, 0.07, 0.07, 0.28, 0.1, 0.0, Iron),
+            ]);
+            // The flame is its own part, last, so `board` can find and grow it.
+            let ring = BEAKER_AT.y - 0.015;
+            for (x, z) in [(-0.13, -0.13), (0.13, -0.13), (-0.13, 0.13), (0.13, 0.13)] {
+                v.push(b(0.025, ring - 0.05, 0.025, x, 0.05 + (ring - 0.05) / 2.0, z, Iron));
+            }
+            for z in [-0.13, 0.13] {
+                v.push(b(0.285, 0.02, 0.025, 0.0, ring, z, Iron));
+            }
+            for x in [-0.13, 0.13] {
+                v.push(b(0.025, 0.02, 0.26, x, ring, 0.0, Iron));
+            }
+            glass_beaker(&mut v, BEAKER_AT, BEAKER_WIDTH, BEAKER_HEIGHT);
+            v.push(b(FLAME_SIZE.x, FLAME_SIZE.y, FLAME_SIZE.z, FLAME_AT.x, FLAME_AT.y, FLAME_AT.z, Fire));
         }
         StationKind::GolemFrame => {
             v.extend([

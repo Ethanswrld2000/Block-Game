@@ -89,6 +89,7 @@
         (name: "carpentry_station", title: "Carpentry Station", kind: Station("carpentry_bench"), mass: 10.0, size: (2, 2), stack: 1),
         (name: "cooking_pot", title: "Cooking Pot", kind: Station("cooking_pot"), mass: 6.0, size: (2, 2), stack: 1),
         (name: "map_table", title: "Map Table", kind: Station("map_table"), mass: 10.0, size: (2, 2), stack: 1),
+        (name: "alchemy_station", title: "Alchemy Station", kind: Station("alchemy_station"), mass: 4.0, size: (2, 2), stack: 1),
         // Food. Tier 1 is a quick buff, tier 4 can pull you back from a mortal wound.
         (name: "marsh_berries", title: "Marsh Berries", kind: Food(tier: 1, satiety: 6.0), mass: 0.2),
         (name: "swamp_reed", title: "Swamp Reed Hearts", kind: Food(tier: 1, satiety: 8.0), mass: 0.3),

@@ -897,8 +897,8 @@ This is not a Minecraft clone: original names, art, creatures and systems only.
   one at `HOUSE_CHANCE` (0.18): 7x7 walls in the theme (corner pillars, tops broken, windows), plank floor with gaps, a roof
   with holes and one back corner fallen in, door towards the start island (`Area::house`, `houses_near`). Its chest
   (`House::chest`, `Area::house_chest`) rolls loot.ron `astral_house` (brewing things, draughts, coin), afresh every visit
-  (`astral::Trip::forget` drops astral chests). Its cauldron is a station put there by `station::house_cauldrons` (within 3
-  cells of you, not saved) and brews the draughts with no unlock (benches.ron `station: "cauldron"`).
+  (`astral::Trip::forget` drops astral chests). Its alchemy station is put there by `station::house_alchemy` (at
+  `House::alchemy`, within 3 cells of you, not saved).
 - Spirit jaguars: foes.ron `spirit_jaguar`, a four-legged (`body: Small`) ghost that keeps its own purple and green
   (`glow: Some(..)`, `combat::Ghost.glow`) and swipes with its right front paw (`Drive.swipe`, `body::swipe_pose`). They
   join every astral place's waves (astral.ron `foes`), see you from 34 blocks, chase up to 220 from where they came in,
@@ -973,6 +973,18 @@ This is not a Minecraft clone: original names, art, creatures and systems only.
   opens when spirit realm area N-1 is cleared (`station::tier_key`, `sync_learned`). Clicking a recipe in the bench's
   book lays its parts out from your pockets (`board::lay_out`); the book's last page lists the upgrade tiers. Every
   item's source: the "Every item" tab of the Claude Doc "Block Game: Gear Progression Plan". Urns themselves go next.
+- Alchemy station (`StationKind::AlchemyStation`, item `alchemy_station`, made at the carpentry station from 2 glass,
+  2 wood slats, 2 small rocks; set down by hand like the three stations): a glass beaker on an iron ring over a brass
+  burner. One slot, `beaker` (`bench::ALCHEMY_SLOTS`, 4), so one kind of thing: recipes in benches.ron take 2-4 of it
+  (`slots: { "beaker": (item, n) }`), no unlock. The burner knob is the tool (`ToolUse::Turn`): "Turn up the fire", and
+  the flame grows with each turn (`board::burner_flame`, `models::FLAME_*`). Glass is `Mat::Glass` (see-through).
+- Potion bottles: `game::potion`. Draughts (potions.ron, with `color`) are glass flasks with a cork, in either hand,
+  in third person and dropped (`potion::spawn_bottle`, from `hands::update_held` and `world_items`). The liquid
+  (`Liquid`) is the flask's box cut by a level surface (`potion::slosh::liquid`, pure, keeps its volume however the
+  bottle tips) whose facing springs towards felt gravity (gravity minus the bottle's own acceleration), so it sloshes
+  as you walk, stop and turn. Drinking (`survival::eat` on a tier-0 food) raises the flask to your mouth and tips it back
+  (`potion::drink_pose` in `hands::pose_hands`) while it drains (`drained`). `BLOCKGAME_DRINK=light_draught[:0.6]`
+  puts two in your left hand and holds the drink that far through.
 - Ore veins: `worldgen::ores` (pure) + `assets/data/ores.ron`: each kind has a y band, the rocks it grows in, a chance per
   16-block cell, vein length and thickness, and fill. Veins are capsules worked out from world cells after the terrain and
   caves are filled, so they cross chunk edges and show on cave walls. Ores: coal and copper shallow, iron mid, silver from

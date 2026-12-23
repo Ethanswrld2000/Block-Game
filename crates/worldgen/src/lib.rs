@@ -951,7 +951,7 @@ mod tests {
     }
 
     #[test]
-    fn abandoned_houses_have_a_chest_a_door_and_room_for_the_cauldron() {
+    fn abandoned_houses_have_a_chest_a_door_and_room_for_the_alchemy_station() {
         let g = wg();
         let theme = g.delves.theme_named("flooded_crypt").unwrap();
         let area = Area::new(g.seed(), 2, 1, theme);
@@ -967,11 +967,11 @@ mod tests {
             assert_eq!(at(cx, cy, cz), g.ids.chest, "{h:?}");
             let (dx, dz) = h.at(0, -astral::HOUSE_HALF);
             assert!(at(dx, h.top + 1, dz).is_air() && at(dx, h.top + 2, dz).is_air(), "doorway open");
-            let k = h.cauldron();
+            let k = h.alchemy();
             for (ox, oz) in [(-0.7, -0.7), (0.7, 0.7), (-0.7, 0.7), (0.7, -0.7)] {
                 let (x, z) = ((k[0] + ox).floor() as i32, (k[2] + oz).floor() as i32);
-                assert!(at(x, h.top + 1, z).is_air(), "cauldron's room at {x} {z}");
-                assert!(!at(x, h.top, z).is_air(), "floor under the cauldron");
+                assert!(at(x, h.top + 1, z).is_air(), "alchemy station's room at {x} {z}");
+                assert!(!at(x, h.top, z).is_air(), "floor under the alchemy station");
             }
         }
     }

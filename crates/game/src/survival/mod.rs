@@ -192,6 +192,12 @@ fn eat(
         ItemKind::Food { tier, satiety } => Some((i, tier, satiety)),
         _ => None,
     });
+    // Screenshots: hold a draught that far through being drunk (`potion`).
+    if let (Some(t), Some(_)) = (crate::potion::frozen_drink(), food) {
+        anim.eat = t;
+        anim.eat_hand = hand;
+        return;
+    }
     let (Some((id, tier, satiety)), true, false) = (food, mouse.pressed(MouseButton::Right), body.frozen || menus.open) else {
         s.eating = 0.0;
         anim.eat = 0.0;

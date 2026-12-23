@@ -17,7 +17,7 @@
 //!   `SURE_FLAME_RING`). Standing within `FLAME_RADIUS` of one lifts you and
 //!   takes you back to Brindlespheimer (`game::astral::flames`).
 //! - Some plain islands (`HOUSE_CHANCE`) hold an abandoned house (`House`): broken
-//!   walls, a fallen-in roof, a cauldron to brew draughts in and a chest of loot.
+//!   walls, a fallen-in roof, an alchemy station to brew draughts at and a chest of loot.
 
 use voxel::chunk::CHUNK_VOLUME;
 use voxel::{BlockId, Chunk, ChunkPos, CHUNK_SIZE_I32};
@@ -86,8 +86,8 @@ impl House {
         [x, self.top + 1, z]
     }
 
-    /// The cauldron's foot (middle of its bottom), towards the back right.
-    pub fn cauldron(&self) -> [f32; 3] {
+    /// The alchemy station's foot (middle of its bottom), towards the back right.
+    pub fn alchemy(&self) -> [f32; 3] {
         let (a, b) = turn(self.turns, 1.0, 1.0);
         [self.x as f32 + 0.5 + a, (self.top + 1) as f32, self.z as f32 + 0.5 + b]
     }
@@ -529,8 +529,8 @@ impl WorldGen {
     }
 
     /// An abandoned house: planked floor with gaps, walls broken at the top, windows,
-    /// a roof fallen in, and a chest in the back corner. The cauldron is a station, put
-    /// there by the game (`House::cauldron`); its corner is kept clear.
+    /// a roof fallen in, and a chest in the back corner. The alchemy station is a station, put
+    /// there by the game (`House::alchemy`); its corner is kept clear.
     fn draw_house(&self, c: &mut Canvas, area: &Area, theme: &crate::delve::Theme, house: &House) {
         let n = HOUSE_HALF;
         let top = house.top;
@@ -563,7 +563,7 @@ impl WorldGen {
                         c.put(x, y, z, if corner { theme.pillar } else { theme.wall });
                     }
                 } else if !clear(u, v) && h(u, v, 7) < 0.12 && (u, v) != (-(n - 1), n - 1) && v > -n + 1 {
-                    // Fallen roof planks on the floor (never in the doorway, the chest or the cauldron's corner).
+                    // Fallen roof planks on the floor (never in the doorway, the chest or the alchemy station's corner).
                     c.put(x, top + 1, z, self.ids.planks);
                 }
                 // The roof, with holes, and one back corner fallen in.
@@ -749,8 +749,8 @@ mod tests {
             let c = h.chest();
             assert!(a.house_chest(c[0], c[1], c[2]));
             assert!(!a.house_chest(c[0], c[1] + 1, c[2]));
-            // The cauldron stands inside, clear of the chest.
-            let k = h.cauldron();
+            // The alchemy station stands inside, clear of the chest.
+            let k = h.alchemy();
             assert!((k[0] - h.x as f32 - 0.5).abs() < 2.0 && (k[2] - h.z as f32 - 0.5).abs() < 2.0);
             assert!((k[0] - c[0] as f32 - 0.5).hypot(k[2] - c[2] as f32 - 0.5) > 2.0);
         }
