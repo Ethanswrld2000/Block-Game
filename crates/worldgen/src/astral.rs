@@ -136,6 +136,12 @@ impl Area {
         Area { seed, theme, sure_boss, sure_flame }
     }
 
+    /// A steady 0..1 roll for a cell, different per `salt` (the game picks
+    /// things like cultist islands with it).
+    pub fn roll(&self, cell: (i32, i32), salt: u64) -> f32 {
+        unit(hash2(self.seed ^ salt, cell.0, cell.1))
+    }
+
     /// The island in a cell (none past `MAX_RING`).
     pub fn isle(&self, cx: i32, cz: i32) -> Option<Isle> {
         let ring = cx.abs().max(cz.abs());

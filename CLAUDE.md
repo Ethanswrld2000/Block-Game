@@ -883,6 +883,13 @@ This is not a Minecraft clone: original names, art, creatures and systems only.
   Colours (Ethan): blue, purple and green are the plane's general palette; the sky and haze stay violet (`zenith`,
   `horizon` in astral_weather.ron); motes are `BurstKind::AstralMote` (blue, purple or green stars), rift
   lightning is green (`lightning::RIFT`), and the dial's disc and ring use the same three.
+- Astral cultists: `astral::cult`. Some plain astral islands (ring 2+, astral.ron `cult`: chance, group size, `near`,
+  sphere `margin`) hold a group of `astral_cultist`s (foes.ron: hooded, blue bolts, dagger up close). Within `near` they're
+  set out round the island hidden but for glowing blue eyes, still and watching you (`combat::Lurking` keeps them out of
+  `think`; `Veiled` lists the hidden parts). Stepping onto the island, or hitting one, makes the group cast: bodies show and
+  a blue sphere (`rules::Cult::sphere`, island radius + margin) closes round the island; `contain` keeps you inside
+  (`rules::keep_inside`) until every cultist of that island is down (fallen into the void counts), then it fades. Tags:
+  `astral::cult_tag(cell)`; they don't count as wave foes.
 - Vision crystals: places 3-5 in astral.ron (Root-choked Hall, Collapsed Mine, Castle Vault) also need a `crystal` given to
   Brindlespheimer (reply "I brought a crystal.", service `crystal` in `cast::services`; story flag `crystal:<chain>`,
   `astral::rules::{crystal_for, crystal_given}`); sealed ones say so in the vision. 3 and 4 take a `vision_crystal`: from

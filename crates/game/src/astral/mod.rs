@@ -26,6 +26,7 @@
 //! the islands of story place 2 (`=2:boss` beside a boss island).
 
 pub mod flames;
+pub mod cult;
 pub mod rules;
 pub mod vision;
 pub mod weather;
@@ -60,7 +61,7 @@ impl Plugin for AstralPlugin {
         app.insert_resource(Data(data))
             .init_resource::<Astral>()
             .init_resource::<Arrive>()
-            .add_plugins((vision::VisionPlugin, weather::plugin))
+            .add_plugins((vision::VisionPlugin, weather::plugin, cult::plugin))
             .add_systems(crate::menu::GamePostStartup, start_here.after(crate::world::setup_generator).after(crate::delve::DelveStartup))
             .add_systems(
                 crate::menu::GameUpdate,
@@ -81,13 +82,31 @@ pub struct Arrive(pub Option<u8>);
 /// `BOSS` and its island's cell below.
 pub const TAG: u32 = 0xA500_0000;
 const BOSS: u32 = 0x0080_0000;
+/// A cultist (`cult`), with its island's cell below.
+const CULT: u32 = 0x0040_0000;
+
+fn cell_bits(cell: (i32, i32)) -> u32 {
+    (((cell.0 + 64) as u32 & 0x7F) << 8) | ((cell.1 + 64) as u32 & 0x7F)
+}
+
+fn bits_cell(t: u32) -> (i32, i32) {
+    (((t >> 8) & 0x7F) as i32 - 64, (t & 0x7F) as i32 - 64)
+}
+
+pub(crate) fn cult_tag(cell: (i32, i32)) -> u32 {
+    TAG | CULT | cell_bits(cell)
+}
+
+pub(crate) fn cult_cell(t: u32) -> Option<(i32, i32)> {
+    (t & 0xFF00_0000 == TAG && t & CULT != 0 && t & BOSS == 0).then(|| bits_cell(t))
+}
 
 fn boss_tag(cell: (i32, i32)) -> u32 {
-    TAG | BOSS | (((cell.0 + 64) as u32 & 0x7F) << 8) | ((cell.1 + 64) as u32 & 0x7F)
+    TAG | BOSS | cell_bits(cell)
 }
 
 fn tag_cell(t: u32) -> Option<(i32, i32)> {
-    (t & 0xFF00_0000 == TAG && t & BOSS != 0).then(|| (((t >> 8) & 0x7F) as i32 - 64, (t & 0x7F) as i32 - 64))
+    (t & 0xFF00_0000 == TAG && t & BOSS != 0).then(|| bits_cell(t))
 }
 
 pub fn is_astral(t: u32) -> bool {
@@ -324,7 +343,8 @@ fn run_visit(
     // Foes left far behind go (so new waves can come).
     let mut live = 0;
     for (e, f) in &trip.foes {
-        if !is_astral(f.tag) || tag_cell(f.tag).is_some() {
+        // Bosses and cultists keep to their islands; they don't count as a wave.
+        if !is_astral(f.tag) || tag_cell(f.tag).is_some() || cult_cell(f.tag).is_some() {
             continue;
         }
         live += 1;
@@ -493,6 +513,16 @@ fn motes(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn cult_tags_carry_their_island() {
+        for cell in [(0, 0), (-14, 14), (3, -7)] {
+            assert_eq!(cult_cell(cult_tag(cell)), Some(cell));
+            assert_eq!(tag_cell(cult_tag(cell)), None);
+            assert_eq!(cult_cell(boss_tag(cell)), None);
+            assert!(is_astral(cult_tag(cell)));
+        }
+    }
 
     #[test]
     fn boss_tags_carry_their_island() {
