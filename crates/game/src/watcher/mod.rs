@@ -18,6 +18,7 @@ pub mod rules;
 use bevy::prelude::*;
 use voxel::BlockPos;
 
+use crate::portal::{Emerging, Lie, OpenPortal};
 use crate::blocks::Blocks;
 use crate::camera::FlyCamera;
 use crate::combat::feel::{Impact, SlowMo};
@@ -220,14 +221,19 @@ fn build(commands: &mut Commands, kit: &Kit, materials: &mut Assets<StandardMate
     e
 }
 
-fn spawn(mut commands: Commands, mut msgs: MessageReader<SpawnWatchers>, book: Res<WatcherBook>, kit: Option<Res<Kit>>, astral: Res<crate::astral::Astral>, mut dice: ResMut<WatcherDice>, mut materials: ResMut<Assets<StandardMaterial>>) {
+#[allow(clippy::too_many_arguments)]
+fn spawn(mut commands: Commands, mut msgs: MessageReader<SpawnWatchers>, book: Res<WatcherBook>, kit: Option<Res<Kit>>, astral: Res<crate::astral::Astral>, mut dice: ResMut<WatcherDice>, mut materials: ResMut<Assets<StandardMaterial>>, mut open: MessageWriter<OpenPortal>) {
     let Some(kit) = kit else { return };
     let k = &book.kind;
     for m in msgs.read() {
         let start = dice.0.unit() * std::f32::consts::TAU;
         for (off, orbit) in rules::seats(m.count, start) {
             let w = Watcher::new(k, m.at + off, m.boost, orbit);
-            build(&mut commands, &kit, &mut materials, k, w, m.astral.then_some(astral.visits));
+            let at = w.pos;
+            let e = build(&mut commands, &kit, &mut materials, k, w, m.astral.then_some(astral.visits));
+            // In the air: each comes up through a flat portal of its own.
+            open.write(OpenPortal { centre: at, lie: Lie::Flat, size: Vec2::splat(k.size * 1.6), hold: crate::portal::rules::spawn_hold() });
+            commands.entity(e).insert(Emerging::new(at, k.size * 1.05));
         }
     }
 }
@@ -446,7 +452,7 @@ fn think(
     cam: Single<&Transform, With<FlyCamera>>,
     (mut guard, items, mut survival): (ResMut<Guard>, Res<Items>, ResMut<Survival>),
     mut dice: ResMut<WatcherDice>,
-    mut eyes: Query<(Entity, &mut Eye)>,
+    mut eyes: Query<(Entity, &mut Eye), Without<Emerging>>,
     (mut sound, mut bursts, mut hits, mut slow): (MessageWriter<PlaySound>, MessageWriter<Burst>, MessageWriter<Damage>, MessageWriter<SlowMo>),
     posed: Option<Res<Posed>>,
 ) {
@@ -520,7 +526,7 @@ fn think(
 fn draw(
     time: Res<Time>,
     book: Res<WatcherBook>,
-    mut eyes: Query<(&mut Eye, &mut Transform), (Without<Iris>, Without<Lid>, Without<Wing>, Without<Halo>)>,
+    mut eyes: Query<(&mut Eye, &mut Transform), (Without<Iris>, Without<Lid>, Without<Wing>, Without<Halo>, Without<Emerging>)>,
     mut irises: Query<(&Iris, &mut Transform), (Without<Lid>, Without<Wing>, Without<Halo>)>,
     mut lids: Query<(&Lid, &mut Transform, &mut Visibility), (Without<Iris>, Without<Wing>, Without<Halo>)>,
     mut wings: Query<(&Wing, &mut Transform), (Without<Iris>, Without<Lid>, Without<Halo>)>,

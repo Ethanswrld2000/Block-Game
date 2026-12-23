@@ -1011,6 +1011,8 @@ This is not a Minecraft clone: original names, art, creatures and systems only.
   stops against walls, joints on underdamped springs jolted on landing; `npc::body::go_limp`; creature legs via `LooseBox`); once
   still an upright portal opens over it and draws it in. Bodies falling into the void are removed. Timings in `portal::rules`.
   Screenshots: `BLOCKGAME_PORTAL=rise:0.9` / `=fall:0.6`.
+  Watcher angels and void prisms rise through flat portals too (`Emerging`, kept out of their `think`/`draw` until out);
+  the bone serpent opens its own; astral cultists come in without one (`portal: false`), since they start hidden.
 - Next: see `docs/GAMEPLAY_LOOP.md`.
 
 ## Testing without a screen

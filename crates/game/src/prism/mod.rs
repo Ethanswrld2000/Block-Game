@@ -19,6 +19,7 @@ use bevy::mesh::{Indices, PrimitiveTopology};
 use bevy::prelude::*;
 use voxel::BlockPos;
 
+use crate::portal::{Emerging, Lie, OpenPortal};
 use crate::blocks::Blocks;
 use crate::camera::FlyCamera;
 use crate::combat::ahead_of;
@@ -227,12 +228,17 @@ fn build(commands: &mut Commands, kit: &Kit, materials: &mut Assets<StandardMate
     e
 }
 
-fn spawn(mut commands: Commands, mut msgs: MessageReader<SpawnPrism>, book: Res<PrismBook>, kit: Option<Res<Kit>>, astral: Res<crate::astral::Astral>, mut dice: ResMut<PrismDice>, mut materials: ResMut<Assets<StandardMaterial>>) {
+#[allow(clippy::too_many_arguments)]
+fn spawn(mut commands: Commands, mut msgs: MessageReader<SpawnPrism>, book: Res<PrismBook>, kit: Option<Res<Kit>>, astral: Res<crate::astral::Astral>, mut dice: ResMut<PrismDice>, mut materials: ResMut<Assets<StandardMaterial>>, mut open: MessageWriter<OpenPortal>) {
     let Some(kit) = kit else { return };
     let k = &book.kind;
     for m in msgs.read() {
         let p = Prism::new(k, m.at, m.boost, dice.0.unit() * std::f32::consts::TAU);
-        build(&mut commands, &kit, &mut materials, k, p, m.astral.then_some(astral.visits));
+        let at = p.pos;
+        let e = build(&mut commands, &kit, &mut materials, k, p, m.astral.then_some(astral.visits));
+        // In the air: it comes up through a flat portal.
+        open.write(OpenPortal { centre: at, lie: Lie::Flat, size: Vec2::splat(k.width.max(k.height) * 1.3), hold: crate::portal::rules::spawn_hold() });
+        commands.entity(e).insert(Emerging::new(at, k.height * 1.05));
     }
 }
 
@@ -434,7 +440,7 @@ fn think(
     mode: Res<MoveMode>,
     astral: Res<crate::astral::Astral>,
     survival: Res<Survival>,
-    mut prisms: Query<(Entity, &mut Pyramid)>,
+    mut prisms: Query<(Entity, &mut Pyramid), Without<Emerging>>,
     orbs: Query<(Entity, &Orb)>,
     shines: Query<(Entity, &Shine)>,
     (mut sound, mut bursts, mut hits): (MessageWriter<PlaySound>, MessageWriter<Burst>, MessageWriter<Damage>),
@@ -498,7 +504,7 @@ fn dice_roll(age: f32) -> bool {
 fn draw(
     time: Res<Time>,
     book: Res<PrismBook>,
-    mut prisms: Query<(&mut Pyramid, &mut Transform), (Without<Orb>, Without<Shine>)>,
+    mut prisms: Query<(&mut Pyramid, &mut Transform), (Without<Orb>, Without<Shine>, Without<Emerging>)>,
     mut orbs: Query<(&Orb, &mut Transform), (Without<Pyramid>, Without<Shine>)>,
     mut shines: Query<(&Shine, &mut Transform, &mut PointLight), (Without<Pyramid>, Without<Orb>)>,
     mut parts: Query<(&mut Transform, &mut Visibility), (Without<Pyramid>, Without<Orb>, Without<Shine>)>,
