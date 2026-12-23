@@ -938,7 +938,7 @@ mod tests {
             let o = b.chunk().origin();
             g.generate_astral(b.chunk(), Some(&area)).get((b.x - o.x) as usize, (b.y - o.y) as usize, (b.z - o.z) as usize)
         };
-        for p in [area.entry(), area.exit()] {
+        for p in [area.entry(), Area::flame(&area.start()).expect("the start flame")] {
             assert!(!at(p, -1).is_air() && at(p, 0).is_air() && at(p, 1).is_air(), "{p:?}");
         }
         // A bridge leads off the start island.

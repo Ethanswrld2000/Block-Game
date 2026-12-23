@@ -13,13 +13,19 @@
 //! bigger and tougher the longer you stay (`rules::pressure`). Boss islands are
 //! rare; setting foot on one wakes its boss. The first boss you put down there
 //! frees the place's prisoner (chained at the island's far side), counts as
-//! clearing that story dungeon (story beats, `Delve`) and drops its urn. The
-//! circle of lights on the start island takes you back to the stones; so does
-//! falling off, or your spirit falling (`dungeon::spirit`).
+//! clearing that story dungeon (story beats, `Delve`) and drops its urn.
+//!
+//! You fall in the way you used to fall into a dungeon (cutscene `D_enter`
+//! after the warp). The ways out are blue flames (`flames`): one in the start
+//! island's circle of posts and a few on islands further out; stand within the
+//! ring round one and it lifts you, and after `flames::HOLD` seconds you're back
+//! with Brindlespheimer. Falling off, or your spirit falling
+//! (`dungeon::spirit`), also wakes you at the stones.
 //!
 //! Screenshots: `BLOCKGAME_VISION=1` opens the vision, `BLOCKGAME_ASTRAL=2` starts on
 //! the islands of story place 2 (`=2:boss` beside a boss island).
 
+pub mod flames;
 pub mod rules;
 pub mod vision;
 pub mod weather;
@@ -56,8 +62,11 @@ impl Plugin for AstralPlugin {
             .init_resource::<Arrive>()
             .add_plugins((vision::VisionPlugin, weather::plugin))
             .add_systems(crate::menu::GamePostStartup, start_here.after(crate::world::setup_generator).after(crate::delve::DelveStartup))
-            .add_systems(crate::menu::GameUpdate, (arrive, run_visit, slain, rewake).chain().after(crate::delve::DelveSet))
-            .add_systems(crate::menu::GameUpdate, motes);
+            .add_systems(
+                crate::menu::GameUpdate,
+                (arrive, flames::rise, run_visit, slain, rewake).chain().after(crate::delve::DelveSet),
+            )
+            .add_systems(crate::menu::GameUpdate, (motes, flames::draw));
     }
 }
 
@@ -96,8 +105,6 @@ pub struct Visit {
     /// Boss islands whose boss has woken / fallen.
     woke: HashSet<(i32, i32)>,
     down: HashSet<(i32, i32)>,
-    /// You've stepped out of the return circle (it only takes you once you have).
-    armed: bool,
     /// The prisoner has been chained on a boss island this visit.
     chained: bool,
     /// The threat level last told (`rules::threat`).
@@ -165,9 +172,10 @@ impl Trip<'_, '_> {
         let area = Arc::new(Area::new(g.seed() ^ salt as u64, chain, self.astral.visits, d.theme));
         self.forget();
         self.area.0 = Some(area.clone());
+        // Facing the start island's flame: the way back out.
         let exit = Vec3::from_array(area.exit());
-        put_at(&mut self.player, &mut self.cam, Vec3::from_array(area.entry()), Some(exit + (Vec3::from_array(area.entry()) - exit) * 3.0));
-        self.astral.visit = Some(Visit { chain, dungeon: d, area, seconds: 0.0, next_wave: rules::FIRST_WAVE, woke: HashSet::new(), down: HashSet::new(), armed: false, chained: false, threat: 1 });
+        put_at(&mut self.player, &mut self.cam, Vec3::from_array(area.entry()), Some(exit));
+        self.astral.visit = Some(Visit { chain, dungeon: d, area, seconds: 0.0, next_wave: rules::FIRST_WAVE, woke: HashSet::new(), down: HashSet::new(), chained: false, threat: 1 });
         self.data.0.areas.iter().find(|a| a.chain == chain).map(|a| a.title.clone())
     }
 
@@ -228,12 +236,14 @@ fn start_here(mut trip: Trip, below: Res<Below>, mut spirit: ResMut<Spirit>, mut
     }
 }
 
-/// The warp has landed you: lay the field out and stand you on it.
-fn arrive(mut trip: Trip, mut arrive: ResMut<Arrive>, mut toast: MessageWriter<Notice>) {
+/// The warp has landed you: lay the field out, stand you on it and drop you in
+/// (the old dungeon fall, cutscene `D_enter`; it waits for the ground to load).
+fn arrive(mut trip: Trip, mut arrive: ResMut<Arrive>, mut toast: MessageWriter<Notice>, mut cutscene: MessageWriter<crate::cutscene::StartCutscene>) {
     let Some(n) = arrive.0.take() else { return };
     if let Some(title) = trip.begin(n) {
+        cutscene.write(crate::cutscene::StartCutscene(crate::delve::warp::ENTER_CUTSCENE.into()));
         toast.write(Notice::place(title, "The Astral Plane"));
-        toast.write(Notice::info("The circle of lights takes you back. The longer you stay, the more come"));
+        toast.write(Notice::info("Stand by a blue flame to go back. The longer you stay, the more come"));
     }
 }
 
@@ -245,7 +255,6 @@ fn run_visit(
     below: Res<Below>,
     warp: Res<crate::delve::warp::Warp>,
     book: Res<FoeBook>,
-    mode: Res<crate::player::MoveMode>,
     mut spawn: MessageWriter<SpawnFoe>,
     mut toast: MessageWriter<Notice>,
     mut dice: Local<u32>,
@@ -293,17 +302,6 @@ fn run_visit(
     if level > v.threat {
         v.threat = level;
         toast.write(Notice::warn(format!("Threat level {level}: {}", rules::threat_name(level))).detail("More come, and they hit harder"));
-    }
-    // The circle of lights on the start island.
-    let exit = Vec3::from_array(area.exit());
-    let flat = Vec2::new(pos.x - exit.x, pos.z - exit.z).length();
-    if flat > worldgen::astral::CIRCLE as f32 + 2.0 {
-        v.armed = true;
-    }
-    if v.armed && flat < 1.6 && (pos.y - exit.y).abs() < 2.0 && *mode == crate::player::MoveMode::Walk {
-        trip.end(Some(to));
-        toast.write(Notice::info("The vision lets you go. You wake by the stones"));
-        return;
     }
     let theme = &trip.generator.0.delves.themes[v.dungeon.theme].def;
     let find = |name: &str| book.kinds.iter().position(|k| k.name == name);

@@ -7,7 +7,8 @@
 //! room; once the ground there has loaded, cutscene `D_enter` (cutscenes.ron)
 //! drops you from near the room's ceiling to the floor and looks round the room
 //! while the glare fades. The dungeon's title card shows when it ends.
-//! Every run starts this way.
+//! Every run starts this way, and so does every astral plane visit
+//! (`astral::arrive` starts the cutscene there).
 
 use std::f32::consts::TAU;
 use std::sync::Arc;
@@ -222,11 +223,11 @@ pub(super) fn run(
                 }
                 spirit.hold = false;
                 if let Some(n) = warp.astral {
-                    // Out onto the islands (`astral` lays them out); no drop-in cutscene.
+                    // Out onto the islands: `astral` lays them out, stands you on the
+                    // start island and starts the same drop-in cutscene.
                     arrive.0 = Some(n);
-                    warp.stage = Some(Stage::Reveal);
+                    warp.stage = Some(Stage::Arrive);
                     warp.t = 0.0;
-                    sounds.write(PlaySound::new("spell_off").gain(0.7).speed(0.6));
                 } else {
                     if let Some(d) = warp.dungeon.clone() {
                         t.begin(d, None, &inv, &items);
