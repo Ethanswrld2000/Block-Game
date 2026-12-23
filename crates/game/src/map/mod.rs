@@ -478,7 +478,7 @@ fn click_map(
 /// Set by Bram's map cutscene (`G_maptable`): mark the Rotting Gate and open his map.
 pub const SHOW_GATE: &str = "bram_map";
 /// Set once that's done.
-const GATE_SHOWN: &str = "bram_map_marked";
+pub const GATE_SHOWN: &str = "bram_map_marked";
 
 /// After Bram shows you his map table: a marker on Brindlespheimer's stones (the way into the
 /// Rotting Gate; gates in the world are only scenery), and his map open. After Messler's

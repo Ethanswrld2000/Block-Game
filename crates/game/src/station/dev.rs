@@ -15,7 +15,9 @@
 //!   data, so new kinds show up by themselves. Click one and it appears a few
 //!   blocks ahead of you (`creatures::SpawnCreature`, `combat::SpawnFoe`).
 //! - World: jump to a season; Build house puts a plank cube (5 x 3 x 5 inside,
-//!   door facing you, torch inside: a proper home) a few blocks ahead.
+//!   door facing you, torch inside: a proper home) a few blocks ahead; Skip
+//!   tutorial finishes the guide up to the mossy stones (`skip_tutorial`): next
+//!   is Brindlespheimer's vision into the astral plane.
 //!
 //! `BLOCKGAME_DEVMENU=1` (or `=urns|items|npcs|creatures|world`) opens it for screenshots.
 
@@ -170,6 +172,7 @@ enum Press {
     Prism,
     Season(usize),
     House,
+    SkipTutorial,
 }
 
 /// How a button is drawn: plain, hovered, and when it is the chosen one (or held down).
@@ -292,6 +295,7 @@ pub(super) fn dev_click(
     (mut world, blocks): (ResMut<crate::world::World>, Res<crate::blocks::Blocks>),
     (creatures, foes, mut spawn_creature, mut spawn_foe): (Option<Res<Kinds>>, Res<FoeBook>, MessageWriter<SpawnCreature>, MessageWriter<SpawnFoe>),
     (mut spawn_worm, mut spawn_serpent, mut spawn_watchers, mut spawn_prism): (MessageWriter<SpawnWorm>, MessageWriter<SpawnSerpent>, MessageWriter<crate::watcher::SpawnWatchers>, MessageWriter<SpawnPrism>),
+    mut skip: Skip,
 ) {
     let scrolled: f32 = wheel.read().map(|w| w.y).sum();
     let Some(book) = book else { return };
@@ -443,6 +447,11 @@ pub(super) fn dev_click(
                 Err(missing) => format!("Dev: can't build a house, no block \"{missing}\""),
             };
             toast.write(Notice::info(line));
+        }
+        Press::SkipTutorial => {
+            skip_tutorial(&mut skip, &mut world, &blocks, &mut urns, &npcs, player.pos, cam.forward().as_vec3());
+            give(&mut inv, "rough_axe", 1);
+            toast.write(Notice::info("Dev: tutorial done up to the mossy stones. Talk to Brindlespheimer to go to the astral plane"));
         }
         Press::Urn(i, act) => urn_act(i, act, &book, &mut urns, &mut inv, &mut give, &player, &cam, &mut done, &mut toast),
     }
@@ -696,6 +705,103 @@ fn world_tab(c: &mut ChildSpawnerCommands, theme: &Theme, seasons: &Seasons, clo
     });
     c.spawn(text("Build house: a plank cube with a door facing you and a torch inside, a few blocks ahead.", sizes::SMALL, colors::MUTED));
     labelled(c, theme, button(Press::House, Look::Button, false), "Build house", 200.0);
+    c.spawn(text("Skip tutorial: finishes the guide up to the mossy stones (camp, stations, Bram, flags). Next is the astral plane.", sizes::SMALL, colors::MUTED));
+    labelled(c, theme, button(Press::SkipTutorial, Look::Button, false), "Skip tutorial", 200.0);
+}
+
+/// What Skip tutorial changes besides the urns and the world.
+#[derive(bevy::ecs::system::SystemParam)]
+pub(super) struct Skip<'w, 's> {
+    story: ResMut<'w, crate::cutscene::Story>,
+    camp: ResMut<'w, crate::survival::camp::Camp>,
+    homes: ResMut<'w, crate::npc::homes::Homes>,
+    guide: Res<'w, crate::guide::GuideBook>,
+    places: Res<'w, crate::cutscene::Places>,
+    waypoints: ResMut<'w, crate::map::Waypoints>,
+    people: Query<'w, 's, &'static crate::npc::Npc>,
+}
+
+/// The stations the guide has you make and set down, before the astral plane.
+const TUTORIAL_STATIONS: [&str; 4] = ["camp_mat", "carpentry_bench", "map_table", "cooking_pot"];
+
+/// Finish the guide up to and including the mossy stones step (`guide::rules::WALK_UNTIL`), as if
+/// played: the opening and every step's cutscene count as played, the bedroll is laid out ahead of
+/// you (unless it is already), the stations it has you make stand by it, a campfire burns beside it,
+/// Brindlespheimer is met and his stones are marked, and Bram heads for the ancestral urn to live there.
+fn skip_tutorial(
+    skip: &mut Skip,
+    world: &mut crate::world::World,
+    blocks: &crate::blocks::Blocks,
+    urns: &mut Urns,
+    npcs: &NpcBook,
+    feet: Vec3,
+    forward: Vec3,
+) {
+    use crate::guide::rules;
+    let story = &mut *skip.story;
+    for step in &skip.guide.0.steps {
+        story.flags.insert(rules::flag(&step.id));
+        if let Some(c) = &step.cutscene {
+            story.played.insert(c.clone());
+        }
+        if step.id == rules::WALK_UNTIL {
+            break;
+        }
+    }
+    for f in [rules::ON, "met_bram", "world_begun", crate::map::SHOW_GATE, crate::map::GATE_SHOWN, "met_brindlespheimer", crate::survival::camp::SLEPT] {
+        story.flags.insert(f.to_string());
+    }
+    for c in ["C01", "G_maptable", "C03"] {
+        story.played.insert(c.to_string());
+    }
+    for m in ["bram", "brindlespheimer"] {
+        story.met.insert(m.to_string());
+    }
+    for m in ["rough_axe", "campfire", "wood_slats"] {
+        story.made.insert(m.to_string());
+    }
+    if !story.clues.iter().any(|c| c == "rotting_gate_east") {
+        story.clues.push("rotting_gate_east".to_string());
+    }
+    if let Some(stones) = skip.places.0.get("stones").copied()
+        && !skip.waypoints.list.iter().any(|w| w.icon == crate::map::Icon::Dungeon && Vec2::new(w.pos[0] - stones.x, w.pos[2] - stones.z).length() < 8.0)
+    {
+        skip.waypoints.list.push(crate::map::Waypoint { name: "The mossy stones".into(), pos: stones.to_array(), icon: crate::map::Icon::Dungeon });
+    }
+
+    // Camp: the bedroll a few blocks ahead (the ancestral urn stands by it).
+    let flat = Vec3::new(forward.x, 0.0, forward.z).normalize_or(Vec3::Z);
+    let bed = *skip.camp.bedroll.get_or_insert_with(|| {
+        let at = super::ground(world, blocks, feet + flat * 4.0);
+        crate::survival::camp::Bedroll { pos: (at.x.round(), at.y, at.z.round()), along_x: flat.x.abs() > flat.z.abs() }
+    });
+    let (along, side) = if bed.along_x { (Vec3::X, Vec3::Z) } else { (Vec3::Z, Vec3::X) };
+    // The ancestral urn and its stations are on the -side; these go on the other.
+    for (k, name) in TUTORIAL_STATIONS.iter().enumerate() {
+        if urns.stations.iter().any(|s| s.kind == *name) {
+            continue;
+        }
+        let spot = bed.center() + side * 3.0 + along * (k as f32 - 1.5) * 2.6;
+        let at = super::ground(world, blocks, spot);
+        urns.stations.push(super::SetDown { kind: name.to_string(), pos: (at.x, at.y, at.z), turns: u8::from(bed.along_x) * 2 });
+    }
+    // The campfire, at the foot of the bedroll.
+    if let Some(fire) = blocks.registry.id("campfire") {
+        let at = super::ground(world, blocks, bed.center() + along * 2.5);
+        let cell = BlockPos::new(at.x.floor() as i32, at.y.floor() as i32, at.z.floor() as i32);
+        let free = world.block(cell).is_some_and(|b| b == BlockId::AIR || blocks.registry.get(b).shape.is_detail());
+        if free {
+            world.set_block(cell, fire);
+        }
+    }
+
+    // Bram: walking with you, he heads home by himself now the stones step is done; otherwise he turns up there.
+    let bram = npcs.kinds.iter().position(|k| k.dialogue == crate::npc::homes::GUIDE);
+    if let Some(b) = bram
+        && !skip.people.iter().any(|n| n.kind == b)
+    {
+        skip.homes.waiting.entry(crate::npc::homes::GUIDE.to_string()).or_default();
+    }
 }
 
 /// What goes in one cell of the dev house.
