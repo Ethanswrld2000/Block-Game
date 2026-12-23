@@ -203,14 +203,14 @@ pub struct FoeSlain {
     pub at: Vec3,
 }
 
-/// A ranged foe looses a bolt.
+/// A ranged foe (or the bone serpent) looses a bolt.
 #[derive(Message, Debug, Clone, Copy)]
-struct Shoot {
-    from: Vec3,
-    vel: Vec3,
-    damage: f32,
-    cause: crate::creatures::data::Cause,
-    color: (f32, f32, f32),
+pub(crate) struct Shoot {
+    pub from: Vec3,
+    pub vel: Vec3,
+    pub damage: f32,
+    pub cause: crate::creatures::data::Cause,
+    pub color: (f32, f32, f32),
 }
 
 /// A bolt in flight: hits you (or your raised blade) or the first wall.

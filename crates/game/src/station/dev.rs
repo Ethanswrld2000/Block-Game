@@ -38,6 +38,7 @@ use crate::creatures::data::{Kinds, Temper};
 use crate::npc::{NpcBook, SpawnKind};
 use crate::notice::Notice;
 use crate::theme::{colors, sizes, text, Theme};
+use crate::serpent::SpawnSerpent;
 use crate::worm::SpawnWorm;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
@@ -57,6 +58,8 @@ const SPAWN_AHEAD: f32 = 5.0;
 
 /// The giant worm starts further off.
 const WORM_AHEAD: f32 = 12.0;
+/// The bone serpent comes in from further still.
+const SERPENT_AHEAD: f32 = 30.0;
 
 /// Which items the Items tab shows.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
@@ -162,6 +165,7 @@ enum Press {
     Foe(usize),
     Worm,
     Watchers,
+    Serpent,
     Season(usize),
     House,
 }
@@ -284,8 +288,8 @@ pub(super) fn dev_click(
     (mut done, mut spill, mut toast, mut npc): (MessageWriter<StepDone>, MessageWriter<Spill>, MessageWriter<Notice>, MessageWriter<SpawnKind>),
     (npcs, seasons, mut clock): (Res<NpcBook>, Res<Seasons>, ResMut<WorldClock>),
     (mut world, blocks): (ResMut<crate::world::World>, Res<crate::blocks::Blocks>),
-    (creatures, foes, mut spawn_creature, mut spawn_foe, mut spawn_worm): (Option<Res<Kinds>>, Res<FoeBook>, MessageWriter<SpawnCreature>, MessageWriter<SpawnFoe>, MessageWriter<SpawnWorm>),
-    mut spawn_watchers: MessageWriter<crate::watcher::SpawnWatchers>,
+    (creatures, foes, mut spawn_creature, mut spawn_foe): (Option<Res<Kinds>>, Res<FoeBook>, MessageWriter<SpawnCreature>, MessageWriter<SpawnFoe>),
+    (mut spawn_worm, mut spawn_serpent, mut spawn_watchers): (MessageWriter<SpawnWorm>, MessageWriter<SpawnSerpent>, MessageWriter<crate::watcher::SpawnWatchers>),
 ) {
     let scrolled: f32 = wheel.read().map(|w| w.y).sum();
     let Some(book) = book else { return };
@@ -416,6 +420,11 @@ pub(super) fn dev_click(
         Press::Watchers => {
             spawn_watchers.write(crate::watcher::ahead(&cam, 10.0, 3));
             toast.write(Notice::info("Dev: three watcher angels are ahead of you"));
+        }
+        Press::Serpent => {
+            let fwd = cam.forward().as_vec3();
+            spawn_serpent.write(SpawnSerpent { at: player.pos + Vec3::new(fwd.x, 0.0, fwd.z).normalize_or(Vec3::NEG_Z) * SERPENT_AHEAD + Vec3::Y * 10.0, astral: false });
+            toast.write(Notice::info("Dev: a bone serpent is in the sky ahead of you"));
         }
         Press::Season(k) => {
             clock.day = seasons.next_start(clock.day, k);
@@ -668,7 +677,7 @@ fn creatures_tab(c: &mut ChildSpawnerCommands, theme: &Theme, creatures: Option<
     let (bosses, rest): (Vec<_>, Vec<_>) = foes.kinds.iter().enumerate().partition(|(_, k)| k.boss.is_some());
     spawn_group(c, theme, "Foes", rest.into_iter().map(|(i, k)| (Press::Foe(i), k.title.clone())).collect());
     spawn_group(c, theme, "Bosses", bosses.into_iter().map(|(i, k)| (Press::Foe(i), k.title.clone())).collect());
-    spawn_group(c, theme, "Giants", vec![(Press::Worm, "Giant worm".to_string()), (Press::Watchers, "Watcher angels".to_string())]);
+    spawn_group(c, theme, "Giants", vec![(Press::Worm, "Giant worm".to_string()), (Press::Watchers, "Watcher angels".to_string()), (Press::Serpent, "Bone serpent".to_string())]);
 }
 
 fn world_tab(c: &mut ChildSpawnerCommands, theme: &Theme, seasons: &Seasons, clock: &WorldClock) {
