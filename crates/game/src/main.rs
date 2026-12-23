@@ -26,6 +26,7 @@ mod notice;
 mod npc;
 mod pickups;
 mod places;
+mod portal;
 mod player;
 mod pov;
 mod precipitation;
@@ -133,7 +134,7 @@ fn main() {
             inventory::InventoryPlugin,
         ))
         .add_plugins((creatures::CreaturesPlugin, places::PlacesPlugin, progress::ProgressPlugin, station::StationPlugin, airship::AirshipPlugin, settings::SettingsPlugin, sound::SoundPlugin, bench::BenchPlugin, npc::NpcPlugin, avatar::AvatarPlugin, combat::CombatPlugin, dungeon::DungeonPlugin))
-        .add_plugins((astral::AstralPlugin, worm::WormPlugin, watcher::WatcherPlugin))
+        .add_plugins((astral::AstralPlugin, worm::WormPlugin, watcher::WatcherPlugin, portal::PortalPlugin))
         .add_plugins((delve::DelvePlugin, cast::CastPlugin, lines::LinesPlugin, encounter::EncounterPlugin, cutscene::CutscenePlugin, story::StoryPlugin, map::MapPlugin, farming::FarmingPlugin, book::BookPlugin, journey::JourneyPlugin, guide::GuidePlugin, shrine::ShrinePlugin, pickups::PickupsPlugin, waystone::WaystonePlugin, notice::NoticePlugin))
         .run();
     menu::relaunch_to_title();

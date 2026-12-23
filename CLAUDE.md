@@ -961,6 +961,15 @@ This is not a Minecraft clone: original names, art, creatures and systems only.
   added by each plugin; foes by `combat::lose_fallen`, which writes `FoeLost`, no drops). An astral boss lost that way can be
   woken again on its island (`astral::rewake`). NPCs are never removed: one that falls out is set down beside you
   (`lost::catch_people`).
+- Portals and ragdolls: `game::portal`. Fresh spawns (`SpawnFoe.portal`, true unless loaded from a save or dropped from an
+  encounter airship; wild creatures from `spawn_around`/`spawn_asked`/wights, not critters or spirits) come in through a blue flame
+  portal (`portal::arrive`/`arrive_scaled`, `OpenPortal`, shader `assets/shaders/portal.wesl`): ground within 4 blocks below = an
+  upright ring and they rise out of the ground through it, else a flat ring in the air they rise through (`Emerging`: no thinking,
+  moving or boss attacks; foes' eyes shut via `Rig.shut`, hostile creatures' `eye*` boxes hidden, until `rules::awake`). Deaths:
+  foes (not ghosts) and creatures become a `Ragdoll` (`portal::ragdoll::Fall`, pure: topples about the feet the way it was hit,
+  stops against walls, joints on underdamped springs jolted on landing; `npc::body::go_limp`; creature legs via `LooseBox`); once
+  still an upright portal opens over it and draws it in. Bodies falling into the void are removed. Timings in `portal::rules`.
+  Screenshots: `BLOCKGAME_PORTAL=rise:0.9` / `=fall:0.6`.
 - Next: see `docs/GAMEPLAY_LOOP.md`.
 
 ## Testing without a screen

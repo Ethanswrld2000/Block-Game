@@ -58,7 +58,7 @@ pub(super) fn attacks(
     time: Res<Time>,
     book: Res<FoeBook>,
     player: Res<Player>,
-    mut foes: Query<(Entity, &Transform, &mut Foe, Option<&mut BossState>)>,
+    mut foes: Query<(Entity, &Transform, &mut Foe, Option<&mut BossState>), Without<crate::portal::Emerging>>,
     (mut hits, mut shots, mut spawn): (MessageWriter<Damage>, MessageWriter<Shoot>, MessageWriter<SpawnFoe>),
     (mut sound, mut bursts, mut toast): (MessageWriter<PlaySound>, MessageWriter<Burst>, MessageWriter<Notice>),
     mut ring: Local<f32>,

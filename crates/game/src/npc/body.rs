@@ -109,6 +109,8 @@ pub struct Rig {
     weight: [Spring; 2],
     /// Lying asleep, 0..1 (eased): laid on its back, eyes shut (`npc::routine`).
     sleep: Spring,
+    /// Eyes held shut (a foe rising out of its portal, `portal`).
+    pub shut: bool,
 }
 
 impl Rig {
@@ -425,6 +427,7 @@ pub fn build(c: &mut Commands, meshes: &mut Assets<Mesh>, materials: &mut Assets
         went: Vec2::ZERO,
         weight: [Spring::default(); 2],
         sleep: Spring::new(0.0),
+        shut: false,
     };
     (root, rig)
 }
@@ -841,7 +844,7 @@ pub fn drive(tf: &mut Transform, rig: &mut Rig, parts: &mut Parts, dt: f32, d: &
         set!(e, |t| t.translation = p);
     }
     // Lids: also half-lower when looking down.
-    let lid = (look.blink + (-look.pupil[1]).max(0.0) * 0.25).clamp(0.0, 1.0).max(rig.sleep.x.clamp(0.0, 1.0));
+    let lid = if rig.shut { 1.0 } else { (look.blink + (-look.pupil[1]).max(0.0) * 0.25).clamp(0.0, 1.0).max(rig.sleep.x.clamp(0.0, 1.0)) };
     for e in rig.lids {
         if let Ok((mut t, mut v)) = parts.get_mut(e) {
             t.scale.y = lid.max(0.02);
@@ -969,6 +972,64 @@ fn step_act(rig: &mut Rig, asked: Option<(Anim, u32)>, dt: f32) -> Pose {
         return Pose::default();
     }
     motion::act(a, rig.act_t, rig.frame.hip_y).scale(rig.act_w.x)
+}
+
+/// A limp body's joints (radians), from `portal::ragdoll`: [left, right]
+/// where there are two.
+#[derive(Debug, Clone, Copy, Default)]
+pub struct Limp {
+    /// Legs swung forward (+) or back, and spread out to the side.
+    pub leg: [f32; 2],
+    pub spread: [f32; 2],
+    pub knee: [f32; 2],
+    /// Arms raised forward (+) or back, and out to the side.
+    pub shoulder: [f32; 2],
+    pub arm_out: [f32; 2],
+    pub elbow: [f32; 2],
+    /// The head dropped forward (+) or back, and turned to one side.
+    pub head_pitch: f32,
+    pub head_turn: f32,
+    /// The chest bent forward (+).
+    pub torso: f32,
+}
+
+/// Lay a body's joints out limp (a ragdoll: `drive` no longer runs on it).
+/// Eyes shut, jaw slack. Four-legged bodies use the legs and arms as their
+/// hind and front legs.
+pub fn go_limp(rig: &mut Rig, parts: &mut Parts, l: &Limp) {
+    macro_rules! set {
+        ($e:expr, |$t:ident| $body:expr) => {
+            if let Ok((mut $t, _)) = parts.get_mut($e) {
+                $body;
+            }
+        };
+    }
+    let f = rig.frame;
+    set!(rig.hips, |t| {
+        t.translation = Vec3::new(0.0, f.hip_y, 0.0);
+        t.rotation = Quat::IDENTITY;
+    });
+    for i in 0..2 {
+        let side = if i == 0 { -1.0 } else { 1.0 };
+        set!(rig.legs[i], |t| t.rotation = Quat::from_rotation_z(l.spread[i] * side) * Quat::from_rotation_x(l.leg[i]));
+        set!(rig.knees[i], |t| t.rotation = Quat::from_rotation_x(-l.knee[i]));
+        set!(rig.shoulders[i], |t| t.rotation = Quat::from_rotation_z(l.arm_out[i] * side) * Quat::from_rotation_x(l.shoulder[i]));
+        set!(rig.elbows[i], |t| t.rotation = Quat::from_rotation_x(l.elbow[i]));
+    }
+    set!(rig.torso, |t| t.rotation = Quat::from_rotation_x(-l.torso));
+    set!(rig.head, |t| t.rotation = Quat::from_rotation_y(l.head_turn) * Quat::from_rotation_x(l.head_pitch));
+    if let Some(tail) = rig.tail {
+        set!(tail, |t| t.rotation = Quat::from_rotation_y(l.head_turn * 0.8));
+    }
+    for e in rig.lids {
+        if let Ok((mut t, mut v)) = parts.get_mut(e) {
+            t.scale.y = 1.0;
+            *v = Visibility::Inherited;
+        }
+    }
+    let h = (MOUTH_SHUT + (MOUTH_OPEN - MOUTH_SHUT) * 0.35) * f.face_size;
+    set!(rig.hole, |t| t.scale.y = h);
+    set!(rig.jaw, |t| t.translation.y = -h);
 }
 
 /// Feet position and the box you aim at to talk (for `talk`).
