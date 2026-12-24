@@ -1,8 +1,8 @@
 //! Fighting tires you: light cuts, heavy cuts, kicks and blows caught on your
 //! blade come out of the Fatigue bar (the same bar sprinting wears down,
 //! `survival::vitals`), never below `FLOOR`, like sprinting. Worn down to the
-//! floor you're winded: no cuts, no kicks, and a blow on your guard breaks
-//! it. Pure rules on `Health`, tested.
+//! floor, a blow on your guard breaks it; cuts and kicks still go (being
+//! locked out of swinging felt like a bug). Pure rules on `Health`, tested.
 
 use crate::survival::health::{Health, Layer};
 
@@ -27,21 +27,12 @@ fn free(h: &Health) -> bool {
     h.mortal().is_some()
 }
 
-/// Can you fight at all (not worn down to the floor)?
-pub fn ready(h: &Health) -> bool {
-    free(h) || spare(h) > 0.0
-}
-
-/// Pay for an action. False (nothing spent) when winded; with less than the
-/// cost left it still goes, down to the floor.
-pub fn spend(h: &mut Health, cost: f32) -> bool {
-    if !ready(h) {
-        return false;
-    }
+/// Pay for an action: it always goes, wearing Fatigue down to the floor
+/// and no further.
+pub fn spend(h: &mut Health, cost: f32) {
     if !free(h) {
-        h.hit(Layer::Fatigue, cost.min(spare(h)));
+        h.hit(Layer::Fatigue, cost.min(spare(h).max(0.0)));
     }
-    true
 }
 
 /// A cut caught on your guard, costing `cost` (`BLOCK_HIT` on a blade; less
@@ -63,16 +54,14 @@ mod tests {
     #[test]
     fn fighting_wears_fatigue_down_to_the_floor_and_no_further() {
         let mut h = Health::default();
-        assert!(spend(&mut h, LIGHT));
+        spend(&mut h, LIGHT);
         assert_eq!(h.get(Layer::Fatigue), 100.0 - LIGHT);
-        let mut n = 1;
-        while spend(&mut h, HEAVY) {
-            n += 1;
+        for _ in 0..40 {
+            spend(&mut h, HEAVY);
         }
-        // About a dozen heavy cuts from rested.
-        assert!((10..=14).contains(&n), "{n}");
         assert_eq!(h.get(Layer::Fatigue), FLOOR);
-        assert!(!ready(&h) && !spend(&mut h, LIGHT));
+        spend(&mut h, LIGHT);
+        assert_eq!(h.get(Layer::Fatigue), FLOOR);
         assert_eq!(h.get(Layer::Damage), 100.0, "never spills into another bar");
     }
 
@@ -91,7 +80,8 @@ mod tests {
         h.hit(Layer::Blood, 60.0);
         assert!(h.mortal().is_some());
         let before = h.get(Layer::Blood);
-        assert!(spend(&mut h, HEAVY) && block(&mut h, BLOCK_HIT));
+        spend(&mut h, HEAVY);
+        assert!(block(&mut h, BLOCK_HIT));
         assert_eq!(h.get(Layer::Blood), before);
     }
 }

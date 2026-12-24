@@ -124,8 +124,8 @@ pub(super) fn bash(
         && *cooldown <= 0.0
         && mouse.just_pressed(MouseButton::Left)
         && !menus.open
-        && stamina::spend(&mut survival.vitals.health, BASH_COST * items.get(shield.0).stamina)
     {
+        stamina::spend(&mut survival.vitals.health, BASH_COST * items.get(shield.0).stamina);
         guard.bash = Some(0.0);
         *cooldown = COOLDOWN;
         sound.write(PlaySound::new("swing").speed(0.7));

@@ -339,7 +339,6 @@ fn guard_input(
     off: Res<crate::interact::OffHand>,
     items: Res<Items>,
     anim: Res<HandAnim>,
-    survival: Res<crate::survival::Survival>,
     mut guard: ResMut<Guard>,
 ) {
     let dt = time.delta_secs();
@@ -349,9 +348,9 @@ fn guard_input(
     let shield = off.0.filter(|i| items.get(*i).shield.is_some() && !busy_right);
     guard.blade = blade;
     guard.shield = shield;
-    // Not mid-cut (finish the swing first; a shield comes up anyway), and not winded.
+    // Not mid-cut (finish the swing first; a shield comes up anyway).
     let free = shield.is_some() || anim.arm(Hand::Right).t.is_none();
-    let up = (blade.is_some() || shield.is_some()) && !menus.open && mouse.pressed(MouseButton::Right) && free && stamina::ready(&survival.vitals.health);
+    let up = (blade.is_some() || shield.is_some()) && !menus.open && mouse.pressed(MouseButton::Right) && free;
     guard.held = if up { guard.held + dt } else { 0.0 };
     guard.up = up;
     let want = if up { 1.0 } else { 0.0 };

@@ -1,6 +1,6 @@
 //! The kick (Q): one foe close in front is booted back hard, reeling with its
 //! guard broken. Kicked into a wall it slams and goes down for longer and
-//! takes a knock. It wears Fatigue down (`stamina`); winded, you can't kick.
+//! takes a knock. It wears Fatigue down (`stamina`); it never stops you kicking.
 //!
 //! In first person a leg swings up into view (`LegView`); in third person your
 //! body's right leg kicks (`Drive::kick`, from `leg_body`). The poses are pure
@@ -144,8 +144,8 @@ pub(super) fn kick(
         && !menus.open
         && !menus.still
         && *mode == MoveMode::Walk
-        && stamina::spend(&mut survival.vitals.health, stamina::KICK)
     {
+        stamina::spend(&mut survival.vitals.health, stamina::KICK);
         kicking.t = Some(0.0);
         kicking.cooldown = COOLDOWN;
         sound.write(PlaySound::new("swing").speed(0.6));
