@@ -1056,7 +1056,7 @@ pub struct Wield<'a> {
 
 /// A weapon in hand: tap for a light move (they chain into a combo), hold to
 /// charge the heavy one, let go to swing it. Each wears Fatigue down
-/// (`combat::stamina`); winded, nothing swings.
+/// (`combat::stamina`), but never stops it.
 pub fn sword(anim: &mut HandAnim, input: SwordInput, wield: Wield, health: &mut crate::survival::health::Health, dt: f32) {
     use crate::combat::stamina::{self, HEAVY, LIGHT};
     anim.charging = wield.moves.heavy;
@@ -1084,7 +1084,8 @@ pub fn sword(anim: &mut HandAnim, input: SwordInput, wield: Wield, health: &mut 
             anim.charge = None;
             if c < TAP {
                 anim.queued = true;
-            } else if !busy && stamina::spend(health, HEAVY * wield.stamina) {
+            } else if !busy {
+                stamina::spend(health, HEAVY * wield.stamina);
                 let raised = ((c - TAP) / RAISE).min(1.0);
                 let power = ((c - TAP) / CHARGE).min(1.0);
                 let heavy = wield.moves.heavy;
@@ -1097,12 +1098,11 @@ pub fn sword(anim: &mut HandAnim, input: SwordInput, wield: Wield, health: &mut 
     }
     if anim.queued && !busy {
         anim.queued = false;
-        if stamina::spend(health, LIGHT * wield.stamina) {
-            let (step, style, mult) = combo_cut(&wield.moves.light, anim.combo, anim.combo_window > 0.0);
-            anim.combo = step;
-            anim.right = Arm::fight(0.0, style, false, mult, wield.speed);
-            anim.step_in(style, false);
-        }
+        stamina::spend(health, LIGHT * wield.stamina);
+        let (step, style, mult) = combo_cut(&wield.moves.light, anim.combo, anim.combo_window > 0.0);
+        anim.combo = step;
+        anim.right = Arm::fight(0.0, style, false, mult, wield.speed);
+        anim.step_in(style, false);
     }
 }
 
@@ -1282,11 +1282,12 @@ mod tests {
     }
 
     #[test]
-    fn nothing_swings_while_winded_or_guarding() {
+    fn worn_out_still_swings_but_guarding_does_not() {
         let (mut anim, mut st) = (HandAnim::default(), Stamina::default());
         stamina::spend(&mut st, 100.0);
         click(&mut anim, &mut st, 0.1);
-        assert!(anim.right.t.is_none());
+        assert!(anim.right.t.is_some(), "a worn-out cut still goes");
+        finish(&mut anim, &mut st);
         let mut st = Stamina::default();
         sword(&mut anim, SwordInput { pressed: true, just: true, guard: true }, &mut st, DT);
         sword(&mut anim, SwordInput::default(), &mut st, DT);
