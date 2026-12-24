@@ -121,7 +121,17 @@ impl Plugin for SkyPlugin {
             .insert_resource(ClearColor(Color::srgb(0.46, 0.53, 0.47)))
             .insert_resource(GlobalAmbientLight { color: Color::WHITE, brightness: 400.0, ..default() })
             .add_systems(crate::menu::GameStartup, spawn_sky)
-            .add_systems(crate::menu::GameUpdate, (update_sky, follow_camera, season_tint, night_glow));
+            .add_systems(crate::menu::GameUpdate, (
+                    // After the weather: on the astral plane `astral::weather::conditions`
+                    // overwrites the overworld's blend in that set. Unordered, some frames
+                    // read the overworld's clouds and visibility and others the plane's,
+                    // so the dome's stars and fog veil flickered.
+                    update_sky.after(crate::weather::WeatherSet),
+                    follow_camera,
+                    season_tint,
+                    night_glow,
+                ),
+            );
     }
 }
 
