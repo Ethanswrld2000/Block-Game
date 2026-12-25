@@ -1032,6 +1032,12 @@ This is not a Minecraft clone: original names, art, creatures and systems only.
   Screenshots: `BLOCKGAME_PORTAL=rise:0.9` / `=fall:0.6`.
   Watcher angels and void prisms rise through flat portals too (`Emerging`, kept out of their `think`/`draw` until out);
   the bone serpent opens its own; astral cultists come in without one (`portal: false`), since they start hidden.
+- Collision by real shape: `game::collide` (pure sweep/slide/step-up over a cell-box lister; `world_boxes` reads the
+  world). Solid models collide with their drawn boxes (`chunk_mesh::model_boxes`: chairs, tables, doors, chests, barrels;
+  an open door's panel too), notched logs and chipped stone with what's left, firm dug layers by level
+  (`player::stand_height`), other solid blocks whole; snow layers, puddles, plants, torches and chains are passed through.
+  Used by the player, NPCs, foes, creatures (ledges up to `creatures::STEP_UP` 0.5 walked up) and dropped items
+  (rest on table tops and seats; lifted out if a block is put over them).
 - Next: see `docs/GAMEPLAY_LOOP.md`.
 
 ## Testing without a screen
