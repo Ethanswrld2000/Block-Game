@@ -33,6 +33,7 @@ pub struct BodyPlugin;
 impl Plugin for BodyPlugin {
     fn build(&self, app: &mut App) {
         app.add_message::<SpawnNpc>()
+            .init_resource::<LookAt>()
             .add_systems(crate::menu::GameUpdate, (spawn, animate, match_light).chain().after(super::NpcSet).after(super::talk::TalkSet));
     }
 }
@@ -687,15 +688,32 @@ pub struct Drive {
     pub swipe: Option<f32>,
 }
 
-fn animate(real: Res<Time<Real>>, game: Res<Time>, book: Res<NpcBook>, cam: Single<&GlobalTransform, With<FlyCamera>>, mut npcs: Query<(&mut Transform, &Npc, &mut Rig)>, mut parts: Parts) {
+/// Points a body should look at this frame instead of at you (a cutscene's
+/// speakers and listeners looking at each other). Refilled every frame.
+#[derive(Resource, Default)]
+pub struct LookAt(pub std::collections::HashMap<Entity, Vec3>);
+
+#[allow(clippy::too_many_arguments)]
+fn animate(
+    real: Res<Time<Real>>,
+    game: Res<Time>,
+    book: Res<NpcBook>,
+    cam: Single<&GlobalTransform, With<FlyCamera>>,
+    player: Option<Res<crate::player::Player>>,
+    look_at: Res<LookAt>,
+    mut npcs: Query<(Entity, &mut Transform, &Npc, &mut Rig)>,
+    mut parts: Parts,
+) {
     let dt = real.delta_secs().min(0.05);
     let gdt = game.delta_secs().min(0.05);
-    let eye = cam.translation();
-    for (mut tf, npc, mut rig) in &mut npcs {
-        // Where to look: at you when near or talking, else idle glances.
-        let head_at = tf.translation + Vec3::Y * EYES;
-        let d = eye - head_at;
-        let near = npc.talking || d.length() < 10.0;
+    // Your head, not the camera: a pulled-back or cutscene camera isn't you.
+    let eye = player.map_or(cam.translation(), |p| p.pos + Vec3::Y * p.eye);
+    for (e, mut tf, npc, mut rig) in &mut npcs {
+        // Where to look: what a cutscene says, else at you when near or talking, else idle glances.
+        let head_at = tf.translation + Vec3::Y * EYES * tf.scale.y;
+        let told = look_at.0.get(&e).copied();
+        let d = told.unwrap_or(eye) - head_at;
+        let near = told.is_some() || npc.talking || d.length() < 10.0;
         let yaw = rig.yaw.x;
         rig.sleep.step(if npc.asleep { 1.0 } else { 0.0 }, 0.5, dt);
         let focus = if npc.asleep {
