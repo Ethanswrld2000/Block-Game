@@ -148,6 +148,7 @@ struct Atmos {
     glow: vec4<f32>,
     sun: vec4<f32>,
     mist: vec4<f32>,
+    light: vec4<f32>,
 }
 
 // The sky's colour at the horizon, looking along `dir`.
@@ -179,13 +180,17 @@ fn apply_atmosphere(a: Atmos, color: vec3<f32>, world: vec3<f32>, cam: vec3<f32>
 }
 // --- end of shared fog
 
-// `apply_atmosphere`, with the haze and mist colour dimmed to `lit` (the
-// sky light here): mist in a sealed cave is dark, not sky-coloured.
+// `apply_atmosphere`, with the haze and mist colour dimmed when the sky
+// can't reach it: mist in a sealed cave is dark, not sky-coloured. The fog
+// lies along the whole ray, so it is dark only if both ends are shut off
+// (`lit` = sky light at the surface, `a.light.x` = at the camera); seen from
+// outside, a far cave or overhang fades into bright fog like everything else.
 fn apply_atmosphere_lit(a: Atmos, color: vec3<f32>, world: vec3<f32>, cam: vec3<f32>, lit: f32) -> vec3<f32> {
     let fogged = apply_atmosphere(a, color, world, cam);
     let clear = apply_atmosphere(a, vec3<f32>(0.0), world, cam);
+    let fog_lit = max(lit, a.light.x);
     // `clear` is horizon * amount; take back the part the sky can't reach.
-    return fogged - clear * (1.0 - lit);
+    return fogged - clear * (1.0 - fog_lit);
 }
 
 // Water surface. Only the lighting normal moves (greedy quads have too few
