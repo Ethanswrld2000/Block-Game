@@ -21,6 +21,8 @@
 //   cutscene: played when the step comes up and no menu is open (cutscenes.ron): Bram, who walks with you
 //             until the guide is done, tells you what's next. Every step after the opening has one.
 //   place: a waypoint to a named place while the step is under way ("gate", "sporrow", "castle", ...)
+//   tip: (text, until: (item, n)): a notice on screen while the step is under way (after its cutscene), no menu
+//        is open and you have fewer than n of the item; `{inventory}` = the inventory key
 //
 // Day one: Bram finds you as you wake (C01), hands you the Ancestral Urn, stays with you and walks you through
 // making camp: a bedroll you weave, the camp mat, an axe, a campfire, raw wood and the block
@@ -69,6 +71,7 @@
             text: "Open your pockets (Tab) and weave a Crafting Mat from 6 plant fiber and 2 sticks. Hold it and right click the ground by your bedroll to set it down. You make most things on it.",
             goal: Step("camp_mat"),
             cutscene: "G_bed",
+            tip: (text: "Press {inventory} to open your inventory and weave the Crafting Mat", until: ("crafting_mat", 1)),
         ),
         (
             id: "axe",
