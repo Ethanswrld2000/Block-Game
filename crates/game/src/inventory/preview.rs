@@ -206,6 +206,7 @@ fn drive_preview(
         act: None,
         kick: None,
         swipe: None,
+        brace: (0.0, 0),
     };
     body::drive(&mut tf, &mut rig, &mut parts, dt, &drive);
 }

@@ -252,6 +252,24 @@ pub fn idle(t: f32) -> Pose {
     }
 }
 
+/// A fighting stance blended `k` (0..1) over `stance`: the leading leg
+/// forward, the other back, both knees bent so the hips sink and both feet
+/// stay on the ground, weight even (no resting on one leg), leaning in.
+/// `hip_y` scales the drop to the body (a person's hips are 0.76 up).
+pub fn brace(stance: Pose, lead: usize, hip_y: f32, k: f32) -> Pose {
+    let back = 1 - lead.min(1);
+    let mut b = stance;
+    b.bob = -0.065 * hip_y / 0.76;
+    b.shift = 0.0;
+    b.roll = 0.0;
+    b.lean = stance.lean + 0.1;
+    b.hip[lead] = 0.42;
+    b.knee[lead] = 0.8;
+    b.hip[back] = -0.12;
+    b.knee[back] = 0.5;
+    stance.lerp(b, k.clamp(0.0, 1.0))
+}
+
 /// How quickly each joint follows the stance (seconds; `Pose` order), so
 /// the body moves with overlap like motion capture: hips and legs first, the
 /// chest after them, upper arms behind the chest and forearms last, trailing
@@ -545,6 +563,21 @@ mod tests {
 
     /// Hip to sole, blocks (the body's leg length).
     const LEG: f32 = 0.76;
+
+    #[test]
+    fn brace_keeps_both_feet_down() {
+        // A person's thigh (hip to knee) and shin (knee to sole).
+        let (thigh, shin) = (0.40, LEG - 0.40);
+        for lead in [0, 1] {
+            let b = brace(Pose::default(), lead, LEG, 1.0);
+            assert!(b.hip[lead] > 0.3 && b.hip[1 - lead] < 0.0, "leading leg forward, the other back");
+            for i in 0..2 {
+                let sole = LEG + b.bob - thigh * b.hip[i].cos() - shin * (b.hip[i] - b.knee[i]).cos();
+                assert!(sole.abs() < 0.015, "leg {i} sole {sole}");
+            }
+        }
+        assert_eq!(brace(Pose::default(), 1, LEG, 0.0), Pose::default());
+    }
 
     #[test]
     fn spring_eases_without_overshoot() {
