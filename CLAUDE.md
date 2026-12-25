@@ -383,8 +383,8 @@ This is not a Minecraft clone: original names, art, creatures and systems only.
   (`World::forget_pocket`); no height cold or thin air, no creatures or critters there.
   Game side: `game::dungeon` (`Nearby` gates) and `dungeon::spirit` (the spirit form, cast by the vision (`act: Vision`): the
   5.6 s cinematic; a spirit that falls wakes at the stones with its body's health back;
-  walking 14+ blocks from the stones ends the form). Nobody walks into a dungeon: `delve::warp` follows the vision's cast: the view stretches and rolls, light streaks rush out, a blue-white glare covers the screen, the run's
-  floor is built, then cutscene `D_enter` (cutscenes.ron) drops you from near the start room's ceiling and looks round it
+  walking 14+ blocks from the stones ends the form). Nobody walks into a dungeon: `delve::warp` follows the vision's cast: the view stretches and rolls, light streaks rush out and melt into a glowing white screen, the run's
+  floor is built, the white holds until the ground round you is loaded and drawn (`World::drawn_around`; the warp marks the player ready), then cutscene `D_enter` (cutscenes.ron) drops you from near the start room's ceiling and looks round it
   (start rooms are big now: rooms.ron `start` half 10-12, height 10-12); the place notice shows after. `game::delve`: the warp starts a run
   (`delve::rules`: `Delve { runs, dungeons: id -> Remembered { cleared, done }, urns }` saved to `delve.ron`; a run starts
   on the first floor whose boss is still up; cleared dungeons start at floor 1 and their last boss and prize never return).
