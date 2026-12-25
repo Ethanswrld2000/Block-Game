@@ -293,7 +293,8 @@ fn fragment(in: VertexOutput, @builtin(front_facing) is_front: bool) -> Fragment
     // Corner shading: 0 in the open, 1 deep in a crease.
     let crease = clamp((fract(in.uv_b.x) - 0.05) / 0.9, 0.0, 1.0);
     // Chunk meshes keep the fraction at 0.05 or more (`chunk_mesh::pack_layer`);
-    // loose blocks (`hands::block_mesh`) leave it at 0.
+    // loose blocks (`hands::block_mesh`) keep it at 0.01 (`LOOSE_LAYER`; a bare 0
+    // can come through as 0.9999 and pick the wrong tile).
     let fixed = fract(in.uv_b.x) < 0.025;
     let texel = sample_tile(layer, in.uv, in.world_position.xyz, in.world_normal, fixed);
     // Cut-out for leaves and plants (alpha 0); water and ice keep their alpha

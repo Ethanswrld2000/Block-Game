@@ -189,6 +189,13 @@ fn spawn_hands(
     }
 }
 
+/// Added to a loose block's texture layer in UV_1.x. A bare whole number
+/// interpolates to just under itself on some pixels (1.9999 for layer 2), which
+/// floors to the tile before it and reads as a deep crease: speckle that
+/// crawls as the block moves. This small fraction keeps the floor right and
+/// still marks the block as loose (`fixed` in voxel.wesl, under 0.025).
+const LOOSE_LAYER: f32 = 0.01;
+
 /// A small cube of a block, textured like the real thing.
 pub(crate) fn block_mesh(def: &BlockDef, size: f32) -> Mesh {
     let (mut pos, mut nor, mut uv, mut layer, mut idx) = (vec![], vec![], vec![], vec![], vec![]);
@@ -207,7 +214,7 @@ pub(crate) fn block_mesh(def: &BlockDef, size: f32) -> Mesh {
             pos.push(c);
             nor.push(n);
             uv.push(if axis == 1 { [du, dv] } else { [du, 1.0 - dv] });
-            layer.push([tex, 0.0]);
+            layer.push([tex + LOOSE_LAYER, 0.0]);
         }
         let flip = (axis == 1) == face.is_positive();
         if flip {
