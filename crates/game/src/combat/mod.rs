@@ -1022,37 +1022,35 @@ fn walk(time: Res<Time>, world: Res<World>, blocks: Res<Blocks>, mut q: Query<(&
         let careful = foe.on_ground && !staggered && foe.kicked <= 0.0;
         let solid_at = |x: i32, y: i32, z: i32| solid(&world, &blocks, BlockPos::new(x, y, z));
         let feet = |p: Vec3| IVec3::new(p.x.floor() as i32, (p.y + 0.01).floor() as i32, p.z.floor() as i32);
+        // Blocks stop it by their real shape (`collide`).
+        let cells = crate::collide::world_boxes(&world, &blocks);
         for axis in [0usize, 2] {
             let mut next = pos;
             next[axis] += foe.vel[axis] * dt;
             if careful && feet(next) != feet(pos) && path::sheer(&solid_at, feet(next)) && !path::sheer(&solid_at, feet(pos)) {
                 edge = true;
                 foe.vel[axis] = 0.0;
-            } else if crate::creatures::blocked(&world, &blocks, next, HALF, HEIGHT) {
-                bumped = true;
-                // Kicked into a wall: `kick` deals the slam.
-                if foe.kicked > 0.0 && foe.vel[axis].abs() > 4.0 {
-                    foe.slam = true;
+            } else if crate::collide::slide(&cells, &mut pos, HALF, HEIGHT, axis, foe.vel[axis] * dt) {
+                // A low ledge (a dug layer's edge) is walked up; anything higher stops it.
+                match crate::collide::step_up(&cells, next, HALF, HEIGHT, crate::creatures::STEP_UP).filter(|_| foe.on_ground && foe.kicked <= 0.0) {
+                    Some(y) => pos = Vec3::new(next.x, y, next.z),
+                    None => {
+                        bumped = true;
+                        // Kicked into a wall: `kick` deals the slam.
+                        if foe.kicked > 0.0 && foe.vel[axis].abs() > 4.0 {
+                            foe.slam = true;
+                        }
+                        foe.vel[axis] = 0.0;
+                    }
                 }
-                foe.vel[axis] = 0.0;
-            } else {
-                pos = next;
             }
         }
-        let mut next = pos;
-        next.y += foe.vel.y * dt;
         foe.on_ground = false;
-        if crate::creatures::blocked(&world, &blocks, next, HALF, HEIGHT) {
+        if crate::collide::slide(&cells, &mut pos, HALF, HEIGHT, 1, foe.vel.y * dt) {
             if foe.vel.y < 0.0 {
-                let snapped = Vec3::new(next.x, next.y.ceil(), next.z);
-                if !crate::creatures::blocked(&world, &blocks, snapped, HALF, HEIGHT) {
-                    pos = snapped;
-                }
                 foe.on_ground = true;
             }
             foe.vel.y = 0.0;
-        } else {
-            pos = next;
         }
         if foe.on_ground && foe.leap.take().is_some() {
             foe.leap_wait = pounce::WAIT;
