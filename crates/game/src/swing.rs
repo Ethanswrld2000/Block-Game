@@ -391,6 +391,10 @@ const BODY_SLAM: [Body; 7] = [
 /// Blocking: the sword arm up and across, blade raised in front of the face.
 const BODY_GUARD: [f32; 10] = [0.3, 0.06, 1.55, 0.12, 0.85, 1.25, 0.4, 0.9, -0.35, -1.45];
 
+/// A foe's sword guard: as `BODY_GUARD`, with the free left fist brought up
+/// before the chest instead of hanging.
+const BODY_FOE_GUARD: [f32; 10] = [0.3, 0.06, 1.55, 0.12, 0.85, 1.25, 0.8, 1.55, -0.35, -1.45];
+
 /// Behind a shield: the left arm up with the forearm across the chest, the
 /// right held back ready.
 const BODY_SHIELD: [f32; 10] = [-0.15, 0.08, 0.35, 0.1, 0.0, 0.9, 1.45, 1.4, 0.0, 0.0];
@@ -415,6 +419,11 @@ impl Limbs {
     /// Arms raised to block with a sword.
     pub fn guard() -> Self {
         Self::from_array(BODY_GUARD)
+    }
+
+    /// A foe raising its sword to block, the free fist up too.
+    pub fn foe_guard() -> Self {
+        Self::from_array(BODY_FOE_GUARD)
     }
 
     /// The left arm up behind a shield.

@@ -189,7 +189,7 @@ impl Frame {
                 neck: Vec3::Y * 0.58,
                 face: -0.21,
                 eye: Vec2::new(0.105, 0.255),
-                brow_y: 0.33,
+                brow_y: 0.315,
                 mouth: Vec2::new(0.10, -0.21),
                 face_size: 1.0,
                 quad: false,
@@ -204,7 +204,7 @@ impl Frame {
                 neck: Vec3::Y * 0.50,
                 face: -0.20,
                 eye: Vec2::new(0.11, 0.22),
-                brow_y: 0.30,
+                brow_y: 0.285,
                 mouth: Vec2::new(0.085, -0.20),
                 face_size: 1.0,
                 quad: false,
@@ -226,7 +226,7 @@ impl Frame {
                     neck: Vec3::new(0.0, h * 0.3, rump - 0.95 * l),
                     face: -hl,
                     eye: Vec2::new(b.head.0 * 0.27, eye_y),
-                    brow_y: eye_y + 0.075 * b.face,
+                    brow_y: eye_y + 0.06 * b.face,
                     mouth: Vec2::new(-hh * 0.5 + b.snout.1 * 0.3, -hl - b.snout.2),
                     face_size: b.face,
                     quad: true,
@@ -242,9 +242,15 @@ const REAR: f32 = 0.22;
 /// Mouth hole height shut and fully open.
 const MOUTH_SHUT: f32 = 0.018;
 const MOUTH_OPEN: f32 = 0.085;
-/// Pupil travel from the eye's centre.
+/// Eye white (wide, not tall), iris and pupil, and the lid that covers the
+/// white (a person's size; scaled by `Frame::face_size`).
+const EYE: Vec2 = Vec2::new(0.13, 0.064);
+const EYE_IRIS: Vec2 = Vec2::new(0.054, 0.054);
+const EYE_PUPIL: Vec2 = Vec2::new(0.028, 0.038);
+const LID: Vec2 = Vec2::new(0.14, 0.072);
+/// Pupil travel from the eye's centre (the iris stays inside the white).
 const PUPIL_X: f32 = 0.03;
-const PUPIL_Y: f32 = 0.018;
+const PUPIL_Y: f32 = 0.005;
 
 struct Kit<'a> {
     meshes: &'a mut Assets<Mesh>,
@@ -366,12 +372,12 @@ pub fn build(c: &mut Commands, meshes: &mut Assets<Mesh>, materials: &mut Assets
     let mut brows = [root; 2];
     for (i, side) in [-1.0f32, 1.0].into_iter().enumerate() {
         let x = eye.x * side;
-        kit.detail(c, head, Vec3::new(0.13 * fs, 0.10 * fs, 0.012), Vec3::new(x, eye.y, face - 0.006), WHITE);
+        kit.detail(c, head, (EYE * fs).extend(0.012), Vec3::new(x, eye.y, face - 0.006), WHITE);
         pupils[i] = joint(c, head, Vec3::new(x, eye.y, face - 0.013));
-        kit.detail(c, pupils[i], Vec3::new(0.06 * fs, 0.07 * fs, 0.004), Vec3::ZERO, IRIS);
-        kit.detail(c, pupils[i], Vec3::new(0.034 * fs, 0.046 * fs, 0.004), Vec3::Z * -0.003, BLACK);
-        lids[i] = joint(c, head, Vec3::new(x, eye.y + 0.053 * fs, face - 0.019));
-        kit.detail(c, lids[i], Vec3::new(0.14 * fs, 0.106 * fs, 0.006), Vec3::Y * -0.053 * fs, SKIN);
+        kit.detail(c, pupils[i], (EYE_IRIS * fs).extend(0.004), Vec3::ZERO, IRIS);
+        kit.detail(c, pupils[i], (EYE_PUPIL * fs).extend(0.004), Vec3::Z * -0.003, BLACK);
+        lids[i] = joint(c, head, Vec3::new(x, eye.y + LID.y * 0.5 * fs, face - 0.019));
+        kit.detail(c, lids[i], (LID * fs).extend(0.006), Vec3::Y * -LID.y * 0.5 * fs, SKIN);
         brows[i] = joint(c, head, Vec3::new(x, f.brow_y, face - 0.009));
         kit.detail(c, brows[i], Vec3::new(0.14 * fs, 0.03 * fs, 0.016), Vec3::ZERO, HAIR);
     }
@@ -685,6 +691,9 @@ pub struct Drive {
     /// A four-legged body's swipe with its right front paw, this far through
     /// (0..1; the blow lands at `Swing::Slash.contact()`).
     pub swipe: Option<f32>,
+    /// A fighting stance (0..1) with this leg leading (0 left, 1 right):
+    /// knees bent, feet apart front and back, leaning in (`motion::brace`).
+    pub brace: (f32, usize),
 }
 
 fn animate(real: Res<Time<Real>>, game: Res<Time>, book: Res<NpcBook>, cam: Single<&GlobalTransform, With<FlyCamera>>, mut npcs: Query<(&mut Transform, &Npc, &mut Rig)>, mut parts: Parts) {
@@ -733,6 +742,7 @@ fn animate(real: Res<Time<Real>>, game: Res<Time>, book: Res<NpcBook>, cam: Sing
             act: npc.act,
             kick: None,
             swipe: None,
+            brace: (0.0, 0),
         };
         drive(&mut tf, &mut rig, &mut parts, dt, &drive_with);
     }
@@ -778,7 +788,11 @@ pub fn drive(tf: &mut Transform, rig: &mut Rig, parts: &mut Parts, dt: f32, d: &
     // hands quieten while an animation has the arms.
     let busy = if rig.shown.is_some() { rig.act_w.x } else { 0.0 };
     let energy = rig.gesture.step(d.gesture, 0.35, dt) * (1.0 - 0.7 * busy);
-    let stance = motion::idle(t + rig.idle_off).lerp(Pose::default(), pace.min(1.0)).add(motion::gesture(t, energy)).add(act);
+    let mut stance = motion::idle(t + rig.idle_off).lerp(Pose::default(), pace.min(1.0)).add(motion::gesture(t, energy)).add(act);
+    // A fighting stance takes the legs (fading while it walks, so the stride stays clean).
+    if d.brace.0 > 0.0 && !rig.frame.quad {
+        stance = motion::brace(stance, d.brace.1, rig.frame.hip_y, d.brace.0 * (1.0 - 0.7 * pace.min(1.0)));
+    }
     let mut arr = stance.to_array();
     for (i, s) in rig.joints.iter_mut().enumerate() {
         arr[i] = s.step(arr[i], motion::EASE[i], dt);
@@ -1101,9 +1115,9 @@ pub(crate) fn clashes(body: Species, worn: &[(String, Bone, Vec3, Vec3)]) -> Vec
     let mut face: Vec<(&str, (Vec3, Vec3))> = Vec::new();
     for side in [-1.0f32, 1.0] {
         let x = f.eye.x * side;
-        face.push(("eye", aabb(Vec3::new(0.13, 0.10, 0.012), Vec3::new(x, f.eye.y, f.face - 0.006))));
-        face.push(("pupil", aabb(Vec3::new(0.06 + 2.0 * PUPIL_X, 0.07 + 2.0 * PUPIL_Y, 0.004), Vec3::new(x, f.eye.y, f.face - 0.013))));
-        face.push(("lid", aabb(Vec3::new(0.14, 0.106, 0.006), Vec3::new(x, f.eye.y, f.face - 0.019))));
+        face.push(("eye", aabb(EYE.extend(0.012), Vec3::new(x, f.eye.y, f.face - 0.006))));
+        face.push(("pupil", aabb(Vec3::new(EYE_IRIS.x + 2.0 * PUPIL_X, EYE_IRIS.y + 2.0 * PUPIL_Y, 0.004), Vec3::new(x, f.eye.y, f.face - 0.013))));
+        face.push(("lid", aabb(LID.extend(0.006), Vec3::new(x, f.eye.y, f.face - 0.019))));
         // Brows lift -0.012..+0.042 (with the left extra) and tilt their ends by ~0.025.
         let (lo, hi) = (f.brow_y - 0.015 - 0.012 - 0.025, f.brow_y + 0.015 + 0.042 + 0.025);
         face.push(("brow", (Vec3::new(x - 0.07, lo, f.face - 0.017), Vec3::new(x + 0.07, hi, f.face - 0.001))));

@@ -126,7 +126,7 @@ pub struct Brain {
     pub swing: f32,
     /// Builds when it is hurt and makes it press harder for a while.
     pub fury: f32,
-    /// The attack under way is a heavy one (unblockable, telegraphed red).
+    /// The attack under way is a heavy one (unblockable).
     pub heavy: bool,
     /// Attacks so far (every `HEAVY_EVERY`th is heavy).
     attacks: u32,
@@ -212,11 +212,6 @@ impl Brain {
     /// Seconds its swing under way takes.
     pub fn swing_time(&self, t: &Traits) -> f32 {
         t.swing * t.haste * if self.heavy { HEAVY_SLOW } else { 1.0 }
-    }
-
-    /// How red a heavy attack's wind-up glows, 0..1 (rising to the blow).
-    pub fn telegraph(&self, t: &Traits) -> f32 {
-        if self.tactic == Tactic::Attack && self.heavy && self.swing < t.contact { (self.swing / t.contact).clamp(0.0, 1.0).sqrt() } else { 0.0 }
     }
 
     fn set(&mut self, tactic: Tactic, timer: f32) {
@@ -647,12 +642,8 @@ mod tests {
             .collect();
         assert_eq!(heavies.iter().filter(|h| **h).count(), 2);
         assert!(heavies[3] && heavies[7]);
-        // A heavy is slower and glows red as it winds up, none once it lands.
+        // A heavy is slower.
         assert!(b.swing_time(&t) > t.swing * 1.3);
-        b.swing = t.contact * 0.5;
-        assert!(b.telegraph(&t) > 0.5);
-        b.swing = t.contact + 0.01;
-        assert_eq!(b.telegraph(&t), 0.0);
         let mut brute = t;
         brute.role = Role::Brute;
         b.attack(&brute);
