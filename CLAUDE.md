@@ -552,7 +552,7 @@ This is not a Minecraft clone: original names, art, creatures and systems only.
   `airship::crew` stands every following crew member on deck at `CREW_SPOTS` while you're at the helm or on deck
   (`Npc.riding`: no walking or gravity of its own, carried with the ship), and steps them off beside you
   (`crew_step_off`) when you leave the ship.
-- Inventory redesign: `inventory::ui` is one window with folder tabs (Items, Equipment, Stats, Abilities; submodules
+- Inventory redesign: `inventory::ui` is one window with folder tabs (Items, Equipment, Stats, Abilities, Journal; submodules
   `ui/equipment.rs`, `ui/stats.rs`, `ui/abilities.rs`); `InvScreen { open, tab }` says which is up. Items: the pockets
   grid with the weapon and hand slots over it, the 1-9 hotbar under it (drop an item on a key to put it there, click a key
   to take it in the right hand, right click clears; `Hover::Hotbar`), side panel Crafting / Chest. Equipment: a live picture of you
@@ -572,6 +572,8 @@ This is not a Minecraft clone: original names, art, creatures and systems only.
   slide, slots lift and settle (`ui::animate`), UI sounds `ui_*` (`gen_placeholder_sounds.py --only ui_`).
   Screenshots: `BLOCKGAME_INVENTORY=items|equipment|stats|abilities`, `BLOCKGAME_SKILLTREE=1` (= abilities),
   `BLOCKGAME_DRAWN=1` starts with the weapon drawn.
+  Journal tab: J opens the inventory on it (J again closes); `story` draws the journal book over `ui::JournalArea`
+  (like the skill tree over `TreeArea`); `BLOCKGAME_JOURNAL=1|all` opens it for screenshots.
 - Biome regions: biomes.ron `region: main|outer|sky|air` (default main). Outer islands pick from `outer` biomes
   (main ones if none), each sky island gets one `sky` biome from the climate under its centre
   (`WorldGen::island_biome`), and open air (void columns, or 40+ blocks over the land above `SKY_MIN - 40`) uses an
