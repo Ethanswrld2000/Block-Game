@@ -54,6 +54,16 @@ pub struct StepDef {
     /// A waypoint to a named place (`cutscene::Places`: "gate", "sporrow", ...) while the step is under way.
     #[serde(default)]
     pub place: Option<String>,
+    /// A tip on screen while the step is under way, no menu is open and you don't yet have `until`.
+    #[serde(default)]
+    pub tip: Option<TipDef>,
+}
+
+#[derive(Deserialize, Debug, Clone, PartialEq)]
+pub struct TipDef {
+    /// `{inventory}` is replaced by the inventory key's name.
+    pub text: String,
+    pub until: (String, u32),
 }
 
 #[derive(Deserialize, Debug, Clone, PartialEq)]
