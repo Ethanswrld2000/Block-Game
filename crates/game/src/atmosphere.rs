@@ -47,6 +47,10 @@ pub struct AtmosParams {
     /// x: height of the mist's base, y: density there (per block), z: how many
     /// blocks it takes to thin by e; w: daytime haze brightening towards the sun.
     pub mist: Vec4,
+    /// x: sky light where the camera is (0..1, eased). The voxel shader dims
+    /// fog only where both the surface and the camera are shut off from the
+    /// sky, so a far cave or overhang doesn't show dark through fog or rain.
+    pub light: Vec4,
 }
 
 /// The atmosphere this frame. The sky fills the colours; this module adds the
@@ -231,6 +235,8 @@ fn apply(
     mut lod_materials: ResMut<Assets<LodMaterial>>,
     mut cam: Query<(&Transform, &mut ColorGrading), With<FlyCamera>>,
     mut last: Local<AtmosParams>,
+    world: Res<crate::world::World>,
+    time: Res<Time>,
 ) {
     let p = seasons.at(&clock);
     let season = looks.season(&seasons.list[p.current].name).lerp(looks.season(&seasons.list[p.next].name), p.blend);
@@ -249,12 +255,20 @@ fn apply(
 
     set_grading(&mut grading, grade);
 
+    // Sky light at the eyes, eased so stepping into a cave mouth doesn't snap.
+    if let Some((sky, _)) = world.light_at(BlockPos::from_world(tf.translation.to_array())) {
+        let want = crate::npc::body::level_brightness(sky);
+        let k = 1.0 - (-time.delta_secs() * 3.0).exp();
+        atmos.params.light.x += (want - atmos.params.light.x) * k;
+    }
+
     // Re-send to the GPU only when it visibly changes.
     let params = atmos.params;
     let moved = (params.horizon - last.horizon).abs().max_element() > 0.0015
         || (params.glow - last.glow).abs().max_element() > 0.0015
         || (params.sun - last.sun).abs().max_element() > 0.002
-        || (params.mist - last.mist).abs().max_element() > 0.0002;
+        || (params.mist - last.mist).abs().max_element() > 0.0002
+        || (params.light - last.light).abs().max_element() > 0.01;
     if !moved {
         return;
     }

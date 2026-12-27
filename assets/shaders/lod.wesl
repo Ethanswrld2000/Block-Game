@@ -24,6 +24,7 @@ struct Atmos {
     glow: vec4<f32>,
     sun: vec4<f32>,
     mist: vec4<f32>,
+    light: vec4<f32>,
 }
 
 // The sky's colour at the horizon, looking along `dir`.
