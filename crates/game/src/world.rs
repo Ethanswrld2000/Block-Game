@@ -464,6 +464,16 @@ fn change_view_distance(keys: Res<ButtonInput<KeyCode>>, mut view: ResMut<ViewDi
 pub const MASK_UP: i32 = 15;
 
 impl World {
+    /// Every chunk within `xz` chunks across (a circle) and `y` up and down of `center`
+    /// is loaded and its mesh is up: what the warp waits for before showing a new place.
+    pub fn drawn_around(&self, center: ChunkPos, xz: i32, y: i32) -> bool {
+        (-xz..=xz).all(|dz| {
+            (-xz..=xz).filter(|dx| dx * dx + dz * dz <= xz * xz).all(|dx| {
+                (-y..=y).all(|dy| self.chunks.get(&ChunkPos::new(center.x + dx, center.y + dy, center.z + dz)).is_some_and(|c| c.drawn))
+            })
+        })
+    }
+
     /// Which chunks around `center` are drawn, for the distant-terrain shader:
     /// a `(2 * half + 1)^2` grid of columns (x fastest), each a bit mask of
     /// vertical offsets (bit `dy + MASK_UP`). Shares the chunk grid exactly, so

@@ -2,11 +2,13 @@
 //! out of your body (`dungeon::spirit`), and the warp takes the spirit down.
 //!
 //! The pull (`PULL` seconds): the view widens and rolls, the camera drifts up,
-//! light streaks rush out from the middle of the screen and a blue wash grows to
-//! a white-blue glare. Then the run's floor is built and you stand in its start
-//! room; once the ground there has loaded, cutscene `D_enter` (cutscenes.ron)
-//! drops you from near the room's ceiling to the floor and looks round the room
-//! while the glare fades. The dungeon's title card shows when it ends.
+//! light streaks rush out from the middle of the screen, thicken and whiten, and
+//! melt into a glowing white screen. Then the run's floor is built and you stand
+//! in its start room. The white holds (breathing gently) while the place loads:
+//! the ground under you and every chunk round you meshed and drawn
+//! (`World::drawn_around`). Then you're marked ready, cutscene `D_enter`
+//! (cutscenes.ron) starts at once, dropping you from near the room's ceiling to the
+//! floor and looking round the room, and the white clears over it. The dungeon's title card shows when it ends.
 //! Every run starts this way, and so does every astral plane visit
 //! (`astral::arrive` starts the cutscene there).
 
@@ -19,6 +21,7 @@ use worldgen::Dungeon;
 
 use super::{save, Travel};
 use crate::camera::{FlyCamera, Menus};
+use crate::world::camera_chunk;
 use crate::cutscene::{Playing, StartCutscene};
 use crate::dungeon::spirit::{CastUi, Spirit};
 use crate::inventory::Inventory;
@@ -34,9 +37,12 @@ pub const ENTER_CUTSCENE: &str = "D_enter";
 /// Seconds the pull takes, up to the full glare.
 const PULL: f32 = 1.9;
 /// Seconds the glare takes to clear once the cutscene is running.
-const CLEAR: f32 = 0.6;
-/// Give up waiting for the cutscene after this long (seconds) and hand back control.
-const WAIT_MAX: f32 = 12.0;
+const CLEAR: f32 = 0.7;
+/// Give up waiting for the place to load after this long (seconds) and go on anyway.
+const WAIT_MAX: f32 = 20.0;
+/// Chunks round you (across, and up and down) that must be drawn before the white clears.
+const LOAD_XZ: i32 = 2;
+const LOAD_Y: i32 = 1;
 /// How much wider the view gets at the end of the pull (degrees).
 const STRETCH: f32 = 45.0;
 /// How far the view rolls over the pull (radians).
@@ -63,6 +69,8 @@ pub struct Warp {
     t: f32,
     /// The cutscene has been seen playing.
     seen: bool,
+    /// The new place has loaded round you (Arrive).
+    loaded: bool,
     /// Where the camera was when the pull began.
     from: Option<Vec3>,
     /// Going to story place n's astral islands (`astral`) instead of the floors.
@@ -100,6 +108,22 @@ impl Warp {
     }
 }
 
+/// The glow over the white: clear in the middle, pale blue towards the corners.
+/// `cover` 0..1 is how much the white covers; `breath` 0..1 swells the edge.
+/// Stops stay at fixed positions; only their alpha moves.
+fn glow_gradient(cover: f32, breath: f32) -> BackgroundGradient {
+    let edge = |a: f32| Color::srgba(0.72, 0.84, 1.0, a * cover);
+    BackgroundGradient::from(RadialGradient::new(
+        UiPosition::CENTER,
+        RadialGradientShape::FarthestCorner,
+        vec![
+            ColorStop::percent(edge(0.0), 25.0),
+            ColorStop::percent(edge(0.12 + 0.06 * breath), 70.0),
+            ColorStop::percent(edge(0.38 + 0.12 * breath), 100.0),
+        ],
+    ))
+}
+
 fn smooth(x: f32) -> f32 {
     let x = x.clamp(0.0, 1.0);
     x * x * (3.0 - 2.0 * x)
@@ -107,6 +131,10 @@ fn smooth(x: f32) -> f32 {
 
 #[derive(Component)]
 pub(super) struct Wash;
+
+/// The glow over the white: a bright middle fading to pale blue at the edges, breathing while it loads.
+#[derive(Component)]
+pub(super) struct Glow;
 
 /// A light streak: its angle round the screen's middle, speed and starting phase.
 #[derive(Component)]
@@ -144,6 +172,12 @@ pub(super) fn spawn_ui(mut commands: Commands) {
                 BackgroundColor(Color::NONE),
                 Pickable::IGNORE,
             ));
+            c.spawn((
+                Glow,
+                Node { position_type: PositionType::Absolute, width: Val::Percent(100.0), height: Val::Percent(100.0), ..default() },
+                glow_gradient(0.0, 0.0),
+                Pickable::IGNORE,
+            ));
         });
 }
 
@@ -167,6 +201,7 @@ pub(super) fn run(
     window: Single<&Window, With<PrimaryWindow>>,
     mut ui: Query<&mut Visibility, (With<CastUi>, With<KeepShown>, Without<ChildOf>)>,
     mut wash: Query<&mut BackgroundColor, (With<Wash>, Without<Streak>)>,
+    mut glow: Query<&mut BackgroundGradient, With<Glow>>,
     mut streaks: Query<(&Streak, &mut Node, &mut UiTransform, &mut BackgroundColor), Without<Wash>>,
 ) {
     let Some(stage) = warp.stage else {
@@ -242,12 +277,24 @@ pub(super) fn run(
         Stage::Arrive => {
             menus.open = true;
             menus.still = true;
+            // Hold the white until the place round you is built and drawn. `menus.still`
+            // keeps the player from marking itself ready, so the warp does it here,
+            // and the waiting cutscene starts on the next frame.
+            if !warp.loaded {
+                let feet = voxel::BlockPos::from_world(t.player.pos.to_array());
+                let ground = t.world.block(voxel::BlockPos::new(feet.x, feet.y - 1, feet.z)).is_some() && t.world.block(feet).is_some();
+                let drawn = t.cam.iter().next().is_some_and(|(tf, _)| t.world.drawn_around(camera_chunk(tf), LOAD_XZ, LOAD_Y));
+                if (ground && drawn) || now > WAIT_MAX {
+                    warp.loaded = true;
+                    t.player.ready = true;
+                }
+            }
             if playing.active() {
                 warp.seen = true;
                 warp.stage = Some(Stage::Reveal);
                 warp.t = 0.0;
                 sounds.write(PlaySound::new("spell_off").gain(0.7).speed(0.8));
-            } else if now > WAIT_MAX {
+            } else if now > WAIT_MAX + 2.0 {
                 // No cutscene: just clear the glare and hand back.
                 warp.stage = Some(Stage::Reveal);
                 warp.t = 0.0;
@@ -271,9 +318,11 @@ pub(super) fn run(
         }
     }
 
-    // The overlay: a blue wash to a white-blue glare, streaks rushing out during the pull.
+    // The overlay: a faint blue wash, streaks rushing out that thicken and whiten
+    // and melt into a glowing white, held while the place loads.
     let glare = warp.glare();
     let pull = warp.pull();
+    let breath = if warp.stage == Some(Stage::Arrive) { 0.5 - 0.5 * (now * 2.4).cos() } else { 0.0 };
     let on = warp.busy();
     for mut v in &mut ui {
         let want = if on { Visibility::Inherited } else { Visibility::Hidden };
@@ -282,12 +331,17 @@ pub(super) fn run(
         }
     }
     for mut c in &mut wash {
-        let w = glare;
-        // Deep blue first, then towards white as it covers.
-        c.0 = Color::srgba(0.35 + 0.55 * w, 0.6 + 0.35 * w, 1.0, (0.25 * smooth(pull * 3.0) + 0.75 * w).min(1.0));
+        let w = smooth(glare);
+        // Deep blue first, then pure white as it covers (fully, outside the pull too).
+        let tint = 0.25 * smooth(pull * 3.0) * (1.0 - glare);
+        c.0 = Color::srgba(0.35 + 0.65 * w, 0.6 + 0.4 * w, 1.0, (tint + glare).min(1.0));
+    }
+    for mut g in &mut glow {
+        *g = glow_gradient(glare, breath);
     }
     let half = window.size().length() * 0.5;
-    let streaking = smooth(pull * 2.5) * (1.0 - smooth((glare - 0.7) / 0.3));
+    // Streaks stay until the white has all but covered them, so they melt into it.
+    let streaking = smooth(pull * 2.5) * (1.0 - smooth((glare - 0.85) / 0.15));
     for (s, mut node, mut tf, mut c) in &mut streaks {
         if streaking <= 0.0 {
             if c.0 != Color::NONE {
@@ -298,13 +352,16 @@ pub(super) fn run(
         // Each streak runs out from near the middle to past the edge, faster as the pull goes on.
         let go = (s.phase + now * s.speed * (0.8 + 2.5 * pull)).fract();
         let dist = 30.0 + go * go * half;
-        let len = 20.0 + 220.0 * go * (0.4 + pull);
+        let len = (20.0 + 220.0 * go * (0.4 + pull)) * (1.0 + 1.5 * glare);
+        let thick = 3.0 + 14.0 * glare * glare;
         node.width = Val::Px(len);
-        node.margin = UiRect { left: Val::Px(-len * 0.5), top: Val::Px(-1.5), ..default() };
+        node.height = Val::Px(thick);
+        node.margin = UiRect { left: Val::Px(-len * 0.5), top: Val::Px(-thick * 0.5), ..default() };
         let dir = Vec2::from_angle(s.angle);
         tf.translation = Val2::px(dir.x * dist, dir.y * dist);
         tf.rotation = Rot2::radians(s.angle);
-        c.0 = Color::srgba(0.75, 0.9, 1.0, 0.85 * streaking * (1.0 - go * 0.6));
+        // Pale blue to white as the glare comes up.
+        c.0 = Color::srgba(0.75 + 0.25 * glare, 0.9 + 0.1 * glare, 1.0, (0.85 + 0.15 * glare) * streaking * (1.0 - go * 0.6 * (1.0 - glare)));
     }
 }
 
