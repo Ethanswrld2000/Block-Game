@@ -281,6 +281,8 @@ pub struct Mining {
     pub block: Option<BlockPos>,
     pub hand: Hand,
     pub progress: f32,
+    /// A station set down by hand being knocked loose instead (its foot).
+    pub station: Option<Vec3>,
 }
 
 /// One arm's swing.
@@ -683,7 +685,7 @@ fn use_hands(
         Option<Res<crate::world::Generator>>,
         ResMut<crate::survival::Survival>,
     ),
-    (blocks, boons, mut ore_chunks, bed): (Res<Blocks>, Res<crate::delve::boons::Boons>, MessageWriter<OreChunk>, Res<crate::survival::camp::BedAim>),
+    (blocks, boons, mut ore_chunks, bed, mut mine_station): (Res<Blocks>, Res<crate::delve::boons::Boons>, MessageWriter<OreChunk>, Res<crate::survival::camp::BedAim>, MessageWriter<crate::station::MineStation>),
     mode: Res<MoveMode>,
     player: Res<Player>,
     body: Res<crate::player::Body>,
@@ -929,6 +931,43 @@ fn use_hands(
         }
     }
 
+    // Left click on a station set down by hand, nearer than any block: the
+    // blows knock it loose and it goes back into your pockets (`station`).
+    if let Some(st) = station.1.filter(|s| crate::station::set_by_hand(s.kind))
+        && station.0.is_some_and(|(_, d)| block_dist.is_none_or(|b| d < b))
+    {
+        mining.block = None;
+        if mining.station != Some(st.pos) {
+            mining.station = Some(st.pos);
+            mining.progress = 0.0;
+        }
+        let mut done = false;
+        if landed {
+            mining.progress += swing::blow_share(anim.arm(hand).style, crate::station::BREAK_SECONDS);
+            done = mining.progress >= 1.0 - 1e-4;
+        }
+        if mouse.pressed(MouseButton::Left) {
+            if *mode == MoveMode::Fly {
+                anim.start(hand, style);
+                done |= mouse.just_pressed(MouseButton::Left);
+            } else {
+                anim.arm_mut(hand).start(style, true);
+            }
+        } else if anim.arm(hand).t.is_none() {
+            mining.station = None;
+            mining.progress = 0.0;
+        }
+        if done {
+            mine_station.write(crate::station::MineStation(st));
+            mining.station = None;
+            mining.progress = 0.0;
+        }
+        return;
+    }
+    if mining.station.take().is_some() {
+        mining.progress = 0.0;
+    }
+
     // Left click: swing at the block in front. Each swing lands one blow
     // when the tool meets the block, and the blows add up to break it.
     let breakable = |world: &World| {
@@ -961,7 +1000,7 @@ fn use_hands(
     let mut broke = None;
     if landed && let Some((pos, b, seconds)) = aim {
         if mining.block != Some(pos) {
-            *mining = Mining { block: Some(pos), hand, progress: notch_progress(&blocks, b) };
+            *mining = Mining { block: Some(pos), hand, progress: notch_progress(&blocks, b), station: None };
         }
         mining.progress += swing::blow_share(anim.arm(hand).style, seconds);
         blows.write(Blow { pos, block: b });
@@ -1008,7 +1047,7 @@ fn use_hands(
             }
             Some((pos, b, _)) => {
                 if mining.block != Some(pos) {
-                    *mining = Mining { block: Some(pos), hand, progress: notch_progress(&blocks, b) };
+                    *mining = Mining { block: Some(pos), hand, progress: notch_progress(&blocks, b), station: None };
                 }
                 anim.arm_mut(hand).start(style, true);
             }

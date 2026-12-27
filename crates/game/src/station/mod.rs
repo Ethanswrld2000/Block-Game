@@ -70,6 +70,7 @@ impl Plugin for StationPlugin {
             .init_resource::<telescope::Scope>()
             .init_resource::<arrange::Arrange>()
             .add_message::<StepDone>()
+            .add_message::<MineStation>()
             .add_message::<particles::Burst>()
             .add_message::<board::Cooked>()
             .add_message::<board::Crafted>()
@@ -104,6 +105,7 @@ impl Plugin for StationPlugin {
                     place_urn,
                     place_station,
                     use_station,
+                    (mine_station, drop_unsupported_stations),
                     grab::grab_update,
                     steps_done,
                     sync_learned,
@@ -721,17 +723,17 @@ fn place_station(
     let at = Vec3::new(hit.before.x as f32 + 0.5, hit.before.y as f32, hit.before.z as f32 + 0.5);
     let new = Station { kind, pos: at, turns, urn: 0 };
     let (min, max) = new.bounds();
-    let solid = |p: BlockPos| world.block(p).is_some_and(|b| blocks.registry.get(b).solid);
-    let blocked = (min.x.floor() as i32..=(max.x - 1e-3).floor() as i32).any(|x| {
-        (min.z.floor() as i32..=(max.z - 1e-3).floor() as i32).any(|z| {
-            (min.y.floor() as i32..=(max.y - 1e-3).floor() as i32).any(|y| solid(BlockPos::new(x, y, z)))
-        })
-    });
+    // Nothing in its space but air and plants, and flat full blocks under every cell it covers.
+    let blocked = cells(min, max).any(|p| world.block(p).is_none_or(|b| !b.is_air() && blocks.registry.get(b).shape != voxel::Shape::Plant));
+    if blocked || supported(&world, &blocks, &new) != Some(true) {
+        toast.write(Notice::info(format!("The {} needs flat ground under all of it and room above", it.title)));
+        return;
+    }
     let overlaps = stations.iter().any(|s| {
         let (a, b) = s.bounds();
         a.x < max.x && b.x > min.x && a.z < max.z && b.z > min.z && a.y < max.y && b.y > min.y
     });
-    if blocked || overlaps {
+    if overlaps {
         toast.write(Notice::info(format!("No room for the {} here", it.title)));
         return;
     }
@@ -740,6 +742,66 @@ fn place_station(
     }
     urns.stations.push(SetDown { kind: name.clone(), pos: (at.x, at.y, at.z), turns });
     toast.write(Notice::info(format!("Set down the {}. Right click it to use it; crouch and right click with an empty hand to pick it up", it.title)));
+}
+
+/// A station set down by hand was mined (`interact`): it goes back into your pockets.
+#[derive(Message, Debug, Clone, Copy)]
+pub struct MineStation(pub Station);
+
+/// Seconds of blows that knock a station loose, whatever is in hand.
+pub const BREAK_SECONDS: f32 = 1.2;
+
+/// The block cells a box covers.
+fn cells(min: Vec3, max: Vec3) -> impl Iterator<Item = BlockPos> {
+    let r = |a: f32, b: f32| a.floor() as i32..=(b - 1e-3).floor() as i32;
+    let (xs, ys, zs) = (r(min.x, max.x), r(min.y, max.y), r(min.z, max.z));
+    xs.flat_map(move |x| {
+        let zs = zs.clone();
+        ys.clone().flat_map(move |y| zs.clone().map(move |z| BlockPos::new(x, y, z)))
+    })
+}
+
+/// Does every cell under a station's footprint hold a full block? `None` while some of it isn't loaded.
+fn supported(world: &World, blocks: &Blocks, st: &Station) -> Option<bool> {
+    let (min, max) = st.bounds();
+    let y = min.y.floor() - 1.0;
+    let mut all = true;
+    for p in cells(Vec3::new(min.x, y, min.z), Vec3::new(max.x, y + 1.0, max.z)) {
+        all &= blocks.registry.get(world.block(p)?).is_wall();
+    }
+    Some(all)
+}
+
+/// A mined station goes back into your pockets.
+fn mine_station(
+    mut mined: MessageReader<MineStation>,
+    (items, player): (Res<Items>, Res<crate::player::Player>),
+    (mut urns, mut inv): (ResMut<Urns>, ResMut<Inventory>),
+    (mut spill, mut toast): (MessageWriter<Spill>, MessageWriter<Notice>),
+) {
+    for MineStation(st) in mined.read() {
+        if let Some(title) = pick_up_station(&mut urns, &items, &mut inv, st, &mut spill, player.pos + Vec3::Y) {
+            toast.write(Notice::info(format!("Picked up the {title}")));
+        }
+    }
+}
+
+/// A station set down by hand whose ground was taken away breaks: its item drops where it stood.
+fn drop_unsupported_stations(world: Res<World>, blocks: Res<Blocks>, items: Res<Items>, mut urns: ResMut<Urns>, mut spill: MessageWriter<Spill>) {
+    let mut i = 0;
+    while i < urns.stations.len() {
+        let s = &urns.stations[i];
+        let pos = Vec3::new(s.pos.0, s.pos.1, s.pos.2);
+        let st = StationKind::from_name(&s.kind).map(|kind| Station { kind, pos, turns: s.turns % 4, urn: 0 });
+        if st.is_some_and(|st| supported(&world, &blocks, &st) == Some(false)) {
+            let name = urns.stations.remove(i).kind;
+            if let Some(item) = items.ids().find(|i| matches!(&items.get(*i).kind, crate::items::ItemKind::Station(n) if *n == name)) {
+                spill.write(Spill { stack: Stack::new(item, 1), at: pos + Vec3::Y * 0.5 });
+            }
+        } else {
+            i += 1;
+        }
+    }
 }
 
 /// Crouch and right click a set-down station with an empty hand: it goes back into your pockets.
