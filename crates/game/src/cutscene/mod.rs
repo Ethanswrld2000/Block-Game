@@ -56,7 +56,7 @@ impl Plugin for CutscenePlugin {
             .add_message::<PropCmd>()
             .add_systems(crate::menu::GameStartup, spawn_fade)
             .add_systems(crate::menu::GamePostStartup, load)
-            .add_systems(crate::menu::GameUpdate, (refresh_places, record, begin, direct, props::run, camera, show, apply_edits).chain().in_set(CutsceneSet).after(crate::npc::talk::TalkSet))
+            .add_systems(crate::menu::GameUpdate, (refresh_places, record, begin, direct, props::run, camera, gazes, show, apply_edits).chain().in_set(CutsceneSet).after(crate::npc::talk::TalkSet))
             .add_systems(crate::menu::GameUpdate, save_now_and_then)
             .add_systems(Last, save_on_exit.run_if(crate::menu::in_game));
     }
@@ -205,6 +205,13 @@ struct Scene {
     /// cutscene hasn't placed the camera itself; and the one used last frame.
     shot: Option<(Shot, String)>,
     shot_was: Option<Shot>,
+    /// Who is speaking (or spoke last) and who spoke before them: actors look at
+    /// the speaker, and the speaker at whoever spoke before (`gazes`).
+    speaker: Option<String>,
+    heard: Option<String>,
+    /// The actor the camera frames and its face, followed with drag (`FRAME_DRAG`)
+    /// so a shaking or nodding head doesn't throw the view about.
+    framed: Option<(String, Vec3)>,
 }
 
 #[derive(Clone, Debug)]
@@ -267,6 +274,9 @@ impl Scene {
             away: false,
             shot: None,
             shot_was: None,
+            speaker: None,
+            heard: None,
+            framed: None,
         }
     }
 
@@ -736,6 +746,9 @@ fn direct(
                         scene.shot = Some((Shot::Theirs, them));
                     }
                 }
+                if scene.speaker.as_deref() != Some(actor.as_str()) {
+                    scene.heard = scene.speaker.replace(actor.clone());
+                }
                 scene.line = Some(Said { actor: actor.clone(), id: id.clone(), speech: voice::speak(&text, rate), text, name, title, t: -0.25, recorded, pitch, done: false });
             }
             Step::Camera(target, secs) => {
@@ -1056,7 +1069,26 @@ fn camera(
     }
     let dt = time.delta_secs().min(0.05);
     let at = |key: &str| scene.actors.get(key).and_then(|e| npcs.get(*e).ok()).map(|(t, _)| t.translation);
-    let face = |key: &str| scene.actors.get(key).and_then(|e| npcs.get(*e).ok()).map(|(t, rig)| crate::npc::focus(t, rig, &globals));
+    let raw_face = |key: &str| scene.actors.get(key).and_then(|e| npcs.get(*e).ok()).map(|(t, rig)| crate::npc::focus(t, rig, &globals));
+    // The actor the camera is on: its face is followed with drag, not 1:1.
+    let framed_key = match (&scene.shot, &scene.free, &scene.look) {
+        (Some((_, them)), None, _) if scene.cam_move.is_none() => Some(them.clone()),
+        (_, Some(Free::Orbit { around: Target::Actor(a), .. }), _) => Some(a.clone()),
+        (_, _, Some(Target::Actor(a))) => Some(a.clone()),
+        _ => None,
+    };
+    let framed = framed_key.and_then(|k| {
+        let now = raw_face(&k)?;
+        let kept = match &scene.framed {
+            Some((was, p)) if *was == k => crate::npc::talk::drag(*p, now, dt),
+            _ => now,
+        };
+        Some((k, kept))
+    });
+    let face = |key: &str| match &framed {
+        Some((k, p)) if k == key => Some(*p),
+        _ => raw_face(key),
+    };
     let place_at = &places.0;
     let aim = |t: &Target| match t {
         Target::Player => Some(player.pos + Vec3::Y * 1.4),
@@ -1117,6 +1149,7 @@ fn camera(
             }
         }
     }
+    scene.framed = framed;
     // Tip and shake on top.
     let roll = eased(scene.roll).to_radians();
     let (strength, st, ss) = scene.shake;
@@ -1126,6 +1159,34 @@ fn camera(
     tf.rotation = Quat::from_euler(EulerRot::YXZ, fly.yaw + jolt.x * 0.03, fly.pitch + jolt.y * 0.03, roll + jolt.z * 0.04);
     if k > 0.0 {
         tf.translation += jolt * 0.12;
+    }
+}
+
+/// Eye contact: the actors look at whoever is speaking, and the speaker at whoever
+/// spoke before them (you, if nobody else has), never at the camera.
+#[allow(clippy::type_complexity)]
+fn gazes(
+    playing: Res<Playing>,
+    player: Res<Player>,
+    npcs: Query<(&Transform, Option<&crate::npc::body::Rig>), (With<Npc>, Without<FlyCamera>)>,
+    globals: Query<&GlobalTransform>,
+    mut look_at: ResMut<crate::npc::body::LookAt>,
+) {
+    look_at.0.clear();
+    let Some(scene) = playing.0.as_ref() else { return };
+    let Some(speaker) = scene.speaker.as_deref() else { return };
+    let you = player.pos + Vec3::Y * player.eye;
+    let face = |key: &str| {
+        if key == PLAYER {
+            return Some(you);
+        }
+        scene.actors.get(key).and_then(|e| npcs.get(*e).ok()).map(|(t, rig)| crate::npc::focus(t, rig, &globals))
+    };
+    let spoken_to = scene.heard.as_deref().filter(|h| *h != speaker).and_then(face).unwrap_or(you);
+    let speaking = face(speaker).unwrap_or(you);
+    for (key, e) in &scene.actors {
+        let at = if key == speaker { spoken_to } else { speaking };
+        look_at.0.insert(*e, at);
     }
 }
 

@@ -71,6 +71,14 @@ const REVERSE_SIDE: f32 = 0.9;
 const REVERSE_UP: f32 = 0.25;
 const REVERSE_YAW: f32 = 0.12;
 const MAX_REPLIES: usize = 8;
+/// Seconds the dialogue cameras lag behind a speaker's face: they follow the
+/// head with drag, so a head shake or nod barely moves the shot.
+pub const FRAME_DRAG: f32 = 0.55;
+
+/// One frame of following a face with drag (`FRAME_DRAG`).
+pub fn drag(kept: Vec3, now: Vec3, dt: f32) -> Vec3 {
+    kept.lerp(now, 1.0 - (-dt / FRAME_DRAG).exp())
+}
 
 #[derive(Resource, Default)]
 pub struct Talk {
@@ -94,6 +102,8 @@ pub struct Talk {
     cam: [Spring; 2],
     /// The dialogue camera last frame (a change is a cut).
     shot: Option<Shot>,
+    /// The speaker's face as the camera follows it (with drag).
+    framed: Option<Vec3>,
     /// The time was already paused before (leave it so).
     was_paused: bool,
     hidden: Vec<(Entity, Visibility)>,
@@ -633,6 +643,7 @@ fn camera(
     let Some(e) = talk.with else {
         view.shoulder = None;
         talk.shot = None;
+        talk.framed = None;
         return;
     };
     let dt = real.delta_secs().min(0.05);
@@ -650,7 +661,9 @@ fn camera(
     // The camera stays at the eyes for gameplay; `camera::pull_back` moves it
     // out to the shot for drawing.
     let which = if talk.choosing && !talk.leaving { Shot::Theirs } else { Shot::Yours };
-    let target = super::focus(at, rig, &globals);
+    let now = super::focus(at, rig, &globals);
+    let target = talk.framed.map_or(now, |kept| drag(kept, now, dt));
+    talk.framed = Some(target);
     let eye = tf.translation;
     let (offset, look, frame) = shot(which, eye, target);
     let offset = offset * bars.clamp(0.0, 1.0);
@@ -809,5 +822,33 @@ fn draw(
         }
         let a = if *i == talk.selected { 0.8 } else { 0.5 };
         bg.0 = Color::srgba(0.0, 0.0, 0.0, a);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_camera_barely_follows_a_head_shake() {
+        // A head swinging 0.15 blocks side to side three times a second.
+        let dt = 1.0 / 60.0;
+        let mut kept = Vec3::ZERO;
+        let mut widest: f32 = 0.0;
+        for i in 0..600 {
+            let t = i as f32 * dt;
+            let now = Vec3::X * 0.15 * (t * 3.0 * std::f32::consts::TAU).sin();
+            kept = drag(kept, now, dt);
+            if t > 2.0 {
+                widest = widest.max(kept.x.abs());
+            }
+        }
+        assert!(widest < 0.02, "followed {widest}");
+        // But a face that moves and stays is caught up with.
+        let mut kept = Vec3::ZERO;
+        for _ in 0..180 {
+            kept = drag(kept, Vec3::X, dt);
+        }
+        assert!(kept.x > 0.95);
     }
 }
