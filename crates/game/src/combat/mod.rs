@@ -73,7 +73,7 @@ impl Plugin for CombatPlugin {
             )
             .add_systems(
                 crate::menu::GameUpdate,
-                (spawn_key, spawn, take_swings, guns::fire, take_strikes, kick::kick, shield::bash, think, boss::attacks, mend, ail, shoot, fly_bolts, walk, animate, hold_shields, telegraph, haunt, fall)
+                (spawn_key, spawn, take_swings, guns::fire, take_strikes, kick::kick, shield::bash, think, boss::attacks, mend, ail, shoot, fly_bolts, walk, animate, hold_shields, haunt, fall)
                     .chain()
                     .in_set(FallSet)
                     .after(InteractSet)
@@ -267,8 +267,6 @@ pub struct Foe {
     pub max_health: f32,
     /// Seconds to a mender's next mending.
     pub mend: f32,
-    /// Its red wind-up light (`telegraph`).
-    flash: Option<Entity>,
     /// In the air on a leap across a gap (`pounce`): the arc's sideways velocity.
     leap: Option<Vec3>,
     /// Seconds until it may leap again.
@@ -459,14 +457,6 @@ fn spawn(
         }
         let elite = m.elite.then(|| Elite::pick(dice.0.unit()));
         let max_health = k.health * m.boost * if elite.is_some() { data::ELITE_HEALTH } else { 1.0 };
-        // The red light of a heavy cut winding up (off until then).
-        let flash = commands
-            .spawn((
-                PointLight { intensity: 0.0, range: 5.0, color: Color::srgb(1.0, 0.15, 0.1), shadow_maps_enabled: false, ..default() },
-                Transform::from_xyz(0.0, 1.4, -0.4),
-                ChildOf(root),
-            ))
-            .id();
         if elite.is_some() {
             commands.entity(root).insert(Transform::from_translation(m.at).with_rotation(Quat::from_rotation_y(yaw)).with_scale(Vec3::splat(data::ELITE_SCALE)));
             commands.spawn((
@@ -499,7 +489,6 @@ fn spawn(
             elite,
             max_health,
             mend: MEND_EVERY,
-            flash: Some(flash),
             leap: None,
             leap_wait: 0.0,
         };
@@ -841,7 +830,7 @@ fn think(
         {
             // A parry costs nothing and slows the world for a moment; a plain
             // block costs stamina, and with too little left the guard breaks.
-            // A heavy cut (flashing red) goes through any guard.
+            // A heavy cut goes through any guard.
             let heavy = foe.brain.heavy;
             let parried = guard.up && guard.held < ai::PARRY_WINDOW && !heavy;
             if guard.up && !heavy && ahead_of(ahead, -to, guard_arc) && (parried || stamina::block(&mut survival.vitals.health, guard_cost)) {
@@ -1099,11 +1088,10 @@ fn animate(real: Res<Time<Real>>, game: Res<Time>, book: Res<FoeBook>, cam: Sing
         let tactic = foe.brain.tactic;
         // Its cuts on the same keys as yours; a heavy one hauled up overhead.
         let cut = if foe.brain.heavy { Swing::Heavy } else { Swing::Slash };
-        let guard_pose = if k.role == Role::Shield { Limbs::shield() } else { Limbs::guard() };
+        let guard_pose = if k.role == Role::Shield { Limbs::shield() } else { Limbs::foe_guard() };
         let arms = if tactic == Tactic::Attack { cut.limbs(foe.brain.swing.min(1.0)) } else { Limbs::hold().lerp(guard_pose, foe.guard) };
         let mut sway = match tactic {
             Tactic::Stagger => [-0.28, 0.08],
-            Tactic::Guard => [0.08, 0.0],
             _ => [0.0; 2],
         };
         sway[0] -= 0.45 * foe.flinch;
@@ -1128,6 +1116,9 @@ fn animate(real: Res<Time<Real>>, game: Res<Time>, book: Res<FoeBook>, cam: Sing
             kick: None,
             // Four-legged hunters swipe with a paw instead.
             swipe: (rig.quad() && tactic == Tactic::Attack).then_some(foe.brain.swing.min(1.0)),
+            // Guarding: set low on its feet, the sword side leading (the
+            // shield side behind a shield).
+            brace: (foe.guard, if k.role == Role::Shield { 0 } else { 1 }),
         };
         body::drive(&mut tf, &mut rig, &mut parts, dt, &drive);
     }
@@ -1248,9 +1239,6 @@ fn fall(
         if k.ghost {
             commands.entity(e).despawn();
         } else {
-            if let Some(f) = foe.flash {
-                commands.entity(f).despawn();
-            }
             let push = flat(foe.vel);
             let away = flat(tf.translation - player.pos);
             let dir = if push.length() > 0.5 { push } else { away };
@@ -1268,9 +1256,6 @@ fn fall(
 fn lose_fallen(mut commands: Commands, q: Query<(Entity, &Transform, &Foe)>, mut lost: MessageWriter<FoeLost>) {
     for (e, tf, foe) in &q {
         if crate::lost::is_lost(tf.translation) {
-            if let Some(f) = foe.flash {
-                commands.entity(f).despawn();
-            }
             commands.entity(e).despawn();
             lost.write(FoeLost { tag: foe.tag });
         }
@@ -1304,27 +1289,6 @@ fn mend(time: Res<Time>, book: Res<FoeBook>, mut foes: Query<(Entity, &Transform
         if any {
             bursts.write(Burst::new(at + Vec3::Y * 1.8, BurstKind::Sparkle, 12));
             sound.write(PlaySound::new("spell_on").speed(1.2).gain(0.6).at(at));
-        }
-    }
-}
-
-/// A heavy cut winding up glows red, brighter as it comes, with sparks.
-fn telegraph(time: Res<Time>, book: Res<FoeBook>, foes: Query<(&Transform, &Foe)>, mut lights: Query<&mut PointLight>, mut bursts: MessageWriter<Burst>, mut tick: Local<f32>) {
-    *tick -= time.delta_secs();
-    let spark = *tick <= 0.0;
-    if spark {
-        *tick = 0.08;
-    }
-    for (tf, foe) in &foes {
-        let glow = foe.brain.telegraph(&foe.traits(&book.kinds[foe.kind]));
-        if let Some(mut l) = foe.flash.and_then(|f| lights.get_mut(f).ok()) {
-            let want = glow * 60_000.0;
-            if (l.intensity - want).abs() > 1.0 {
-                l.intensity = want;
-            }
-        }
-        if spark && glow > 0.2 {
-            bursts.write(Burst::new(tf.translation + Vec3::Y * 1.6, BurstKind::Sparks, 2));
         }
     }
 }

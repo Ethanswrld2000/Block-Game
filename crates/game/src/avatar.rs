@@ -171,6 +171,7 @@ fn animate(
         act: None,
         kick: kicking.t,
         swipe: None,
+        brace: (0.0, 0),
     };
     body::drive(&mut tf, &mut rig, &mut parts, dt, &drive);
 }

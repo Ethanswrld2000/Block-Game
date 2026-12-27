@@ -481,6 +481,10 @@ This is not a Minecraft clone: original names, art, creatures and systems only.
   first person). You move at `player::ATTACK_SLOW` (half) while cutting or recoiling, after a short step in (`Swing::step`:
   slashes 0.35, heavy moves 0.7, `interact::LUNGE_TIME`). Camera: `Swing::nudge` turns the view a little the way the blade
   goes when a cut lands (`feel::Kick.yaw`), impacts from `feel::SHAKE_FROM` shake it briefly (`Kick.jolt`).
+- Foe guard: guarding foes drop into a fighting stance (`Drive.brace`, `motion::brace`: lead leg forward, knees bent, hips
+  lowered, both feet down; sword side leads, shield side behind a shield) and a sword guard brings the free fist up
+  (`Limbs::foe_guard`). Heavy cuts no longer glow red (only their slower wind-up shows them). Eyes are wide, low
+  rectangles (`body::EYE`, `EYE_IRIS`, `EYE_PUPIL`, `LID`).
 - Dungeon foes in foes.ron: `sporecaster` (ranged: `ranged: Some((speed, color))` shoots bolts a raised guard blocks),
   `rot_brute` (slow, heavy), `mire_skitter` (fast).
 - Boss urns and the cast (Legacy prompts 8-9): story dungeons' last bosses drop the urns (see Dungeons); the ancestral
