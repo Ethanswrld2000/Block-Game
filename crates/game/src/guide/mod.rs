@@ -48,6 +48,8 @@ const SEARCH: [i32; 2] = [40, 96];
 const SEARCH_UP: i32 = 24;
 /// How close to an NPC you hand things over (blocks).
 const GIVE_REACH: f32 = 4.0;
+/// Seconds a guide tip holds after it was last refreshed.
+const TIP_HOLD: f32 = CHECK_EVERY + 0.5;
 /// Seconds between "this room still needs..." toasts.
 const HOME_TOAST_EVERY: f32 = 8.0;
 
@@ -161,6 +163,16 @@ fn guide(
     {
         st.asked = Some(step.id.clone());
         start.write(StartCutscene(c.clone()));
+    }
+
+    // Its tip, kept up while it applies (it fades once you open a menu or have the thing).
+    if let Some(tip) = &step.tip
+        && !menus.open
+        && step.cutscene.as_ref().is_none_or(|c| story.played.contains(c))
+        && rules::have(&tip.until.0, count) < tip.until.1
+    {
+        let key = crate::controls::key_name(crate::controls::key(crate::controls::Action::Inventory)).unwrap_or("Tab");
+        toast.write(Notice::info(tip.text.replace("{inventory}", key)).keyed("guide_tip").hold(TIP_HOLD));
     }
 
     // In a closed room that isn't a home yet: say what it lacks.
