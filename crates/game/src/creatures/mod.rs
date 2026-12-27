@@ -840,7 +840,7 @@ fn flee_dir(world: &World, blocks: &Blocks, pos: Vec3, k: &data::Kind, away: Vec
             let p = pos + dir * step as f32;
             let (x, z) = (p.x.floor() as i32, p.z.floor() as i32);
             let Some(y) = ground_near(world, blocks, x, z, pos.y as i32 + 2, pos.y as i32 - 3, true) else { break };
-            if blocked(world, blocks, Vec3::new(p.x, y as f32, p.z), k.half, k.height) {
+            if crate::collide::hits_body(&crate::collide::world_boxes(world, blocks), Vec3::new(p.x, y as f32, p.z), k.half, k.height) {
                 break;
             }
             open = step as f32;
@@ -1054,12 +1054,8 @@ fn spirits(
     }
 }
 
-/// Is a creature's box at `pos` inside anything solid? Unloaded counts as solid.
-pub(crate) fn blocked(world: &World, blocks: &Blocks, pos: Vec3, half: f32, height: f32) -> bool {
-    let min = pos - Vec3::new(half, 0.0, half);
-    let max = pos + Vec3::new(half, height, half);
-    crate::player::blocks_in(min, max).any(|b| world.block(b).is_none_or(|id| blocks.registry.get(id).solid))
-}
+/// Highest ledge (in blocks) walkers go up without a hop: a dug-down layer's edge.
+pub(crate) const STEP_UP: f32 = 0.5;
 
 /// Walking physics for everything but spirits and flying critters: gravity, hops up steps,
 /// floating in water.
@@ -1093,30 +1089,28 @@ fn walk(time: Res<Time>, kinds: Option<Res<Kinds>>, world: Res<World>, blocks: R
         }
         let mut pos = tf.translation;
         let mut bumped = false;
+        // Blocks stop it by their real shape (`collide`).
+        let cells = crate::collide::world_boxes(&world, &blocks);
         for axis in [0usize, 2] {
-            let mut next = pos;
-            next[axis] += c.vel[axis] * dt;
-            if blocked(&world, &blocks, next, k.half, k.height) {
-                bumped = true;
-                c.vel[axis] = 0.0;
-            } else {
-                pos = next;
+            if crate::collide::slide(&cells, &mut pos, k.half, k.height, axis, c.vel[axis] * dt) {
+                // A low ledge (a dug layer's edge) is walked up; anything higher is hopped.
+                let mut ahead = pos;
+                ahead[axis] += c.vel[axis] * dt;
+                match crate::collide::step_up(&cells, ahead, k.half, k.height, STEP_UP).filter(|_| c.on_ground) {
+                    Some(y) => pos = Vec3::new(ahead.x, y, ahead.z),
+                    None => {
+                        bumped = true;
+                        c.vel[axis] = 0.0;
+                    }
+                }
             }
         }
-        let mut next = pos;
-        next.y += c.vel.y * dt;
         c.on_ground = false;
-        if blocked(&world, &blocks, next, k.half, k.height) {
+        if crate::collide::slide(&cells, &mut pos, k.half, k.height, 1, c.vel.y * dt) {
             if c.vel.y < 0.0 {
-                let snapped = Vec3::new(next.x, next.y.ceil(), next.z);
-                if !blocked(&world, &blocks, snapped, k.half, k.height) {
-                    pos = snapped;
-                }
                 c.on_ground = true;
             }
             c.vel.y = 0.0;
-        } else {
-            pos = next;
         }
         // Ran into a step: hop up it.
         if bumped && (c.on_ground || swimming) && c.want.length_squared() > 0.01 {

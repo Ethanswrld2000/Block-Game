@@ -12,6 +12,7 @@ mod camera;
 mod chunk_mesh;
 mod clock;
 mod clouds;
+mod collide;
 mod combat;
 mod controls;
 mod creatures;

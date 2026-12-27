@@ -425,32 +425,31 @@ fn walk(time: Res<Time>, world: Res<World>, blocks: Res<Blocks>, mut q: Query<(&
         npc.vel.x += (want.x - npc.vel.x) * blend;
         npc.vel.z += (want.z - npc.vel.z) * blend;
         npc.vel.y = (npc.vel.y - GRAVITY * dt).max(-40.0);
+        // Collides with blocks by their real shape (`collide`): stands on dug
+        // soil and furniture at their height, stops flush at door panels.
+        let cells = crate::collide::world_boxes(&world, &blocks);
         let mut pos = tf.translation;
         let mut bumped = false;
         for axis in [0usize, 2] {
-            let mut next = pos;
-            next[axis] += npc.vel[axis] * dt;
-            if crate::creatures::blocked(&world, &blocks, next, HALF, HEIGHT) {
-                bumped = true;
-                npc.vel[axis] = 0.0;
-            } else {
-                pos = next;
+            if crate::collide::slide(&cells, &mut pos, HALF, HEIGHT, axis, npc.vel[axis] * dt) {
+                // A low ledge (a dug layer's edge) is walked up; anything higher is hopped.
+                let mut ahead = pos;
+                ahead[axis] += npc.vel[axis] * dt;
+                match crate::collide::step_up(&cells, ahead, HALF, HEIGHT, crate::creatures::STEP_UP).filter(|_| npc.on_ground) {
+                    Some(y) => pos = Vec3::new(ahead.x, y, ahead.z),
+                    None => {
+                        bumped = true;
+                        npc.vel[axis] = 0.0;
+                    }
+                }
             }
         }
-        let mut next = pos;
-        next.y += npc.vel.y * dt;
         npc.on_ground = false;
-        if crate::creatures::blocked(&world, &blocks, next, HALF, HEIGHT) {
+        if crate::collide::slide(&cells, &mut pos, HALF, HEIGHT, 1, npc.vel.y * dt) {
             if npc.vel.y < 0.0 {
-                let snapped = Vec3::new(next.x, next.y.ceil(), next.z);
-                if !crate::creatures::blocked(&world, &blocks, snapped, HALF, HEIGHT) {
-                    pos = snapped;
-                }
                 npc.on_ground = true;
             }
             npc.vel.y = 0.0;
-        } else {
-            pos = next;
         }
         if bumped && npc.on_ground && want.length_squared() > 0.01 {
             npc.vel.y = HOP;

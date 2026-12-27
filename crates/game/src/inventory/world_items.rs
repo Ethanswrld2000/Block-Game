@@ -7,7 +7,6 @@
 use bevy::light::NotShadowCaster;
 use bevy::prelude::*;
 use serde::{Deserialize, Serialize};
-use voxel::BlockPos;
 
 use super::grid::Stack;
 use super::Inventory;
@@ -197,20 +196,29 @@ fn fall_and_spin(
             continue;
         }
         tf.rotate_y(dt * 1.2);
-        // Rest on the block below; unloaded ground counts as solid. Look a bit
-        // deeper than the resting height (1.15 over the block), so a resting
-        // item doesn't find air, drop a frame and get pushed back up (jitter).
-        let below = BlockPos::from_world((tf.translation - Vec3::Y * 0.25).to_array());
-        let solid = world.block(below).is_none_or(|b| blocks.registry.get(b).solid);
-        if solid {
+        // Falls onto whatever is under it by its real shape (`collide`): the top
+        // of a table, a chair's seat, a dug-down layer. Unloaded ground counts as
+        // solid. Its box hangs `DROP_LIFT` under the middle (the old resting height).
+        let cells = crate::collide::world_boxes(&world, &blocks);
+        let mut feet = tf.translation - Vec3::Y * DROP_LIFT;
+        let half = DROP_SIZE / 2.0;
+        let body = crate::collide::Aabb::body(feet, half, DROP_SIZE);
+        if let Some(top) = crate::collide::top_inside(&cells, body) {
+            // A block put down over it: out on top.
+            feet.y = top + 1e-3;
             wi.vel = 0.0;
-            tf.translation.y = tf.translation.y.max(below.y as f32 + 1.15);
         } else {
             wi.vel = (wi.vel - 20.0 * dt).max(-30.0);
-            tf.translation.y += wi.vel * dt;
+            if crate::collide::slide(&cells, &mut feet, half, DROP_SIZE, 1, wi.vel * dt) {
+                wi.vel = 0.0;
+            }
         }
+        tf.translation.y = feet.y + DROP_LIFT;
     }
 }
+
+/// How far a dropped item's middle sits above what it rests on.
+const DROP_LIFT: f32 = 0.15;
 
 #[allow(clippy::too_many_arguments)]
 fn pick_up(
