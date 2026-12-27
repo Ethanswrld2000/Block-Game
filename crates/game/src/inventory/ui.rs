@@ -73,10 +73,11 @@ pub enum Tab {
     Equipment,
     Stats,
     Abilities,
+    Journal,
 }
 
 impl Tab {
-    pub const ALL: [Tab; 4] = [Tab::Items, Tab::Equipment, Tab::Stats, Tab::Abilities];
+    pub const ALL: [Tab; 5] = [Tab::Items, Tab::Equipment, Tab::Stats, Tab::Abilities, Tab::Journal];
 
     fn title(self) -> &'static str {
         match self {
@@ -84,6 +85,7 @@ impl Tab {
             Tab::Equipment => "Equipment",
             Tab::Stats => "Stats",
             Tab::Abilities => "Abilities",
+            Tab::Journal => "Journal",
         }
     }
 
@@ -93,10 +95,11 @@ impl Tab {
             Tab::Equipment => "icon_figure",
             Tab::Stats => "icon_damage",
             Tab::Abilities => "icon_star",
+            Tab::Journal => "icon_check",
         }
     }
 
-    /// `BLOCKGAME_INVENTORY=items|equipment|stats|abilities`.
+    /// `BLOCKGAME_INVENTORY=items|equipment|stats|abilities|journal`.
     fn parse(s: &str) -> Option<Tab> {
         Tab::ALL.into_iter().find(|t| t.title().eq_ignore_ascii_case(s))
     }
@@ -245,8 +248,13 @@ struct Tooltip;
 #[derive(Component)]
 pub struct TreeArea;
 
+/// Where the journal's book goes on the Journal tab (`story` draws it there).
+#[derive(Component)]
+pub struct JournalArea;
+
 fn open_for_screenshot(mut ui: ResMut<InvUi>, mut menus: ResMut<Menus>, mut motion: ResMut<Motion>) {
     let tab = match (std::env::var("BLOCKGAME_INVENTORY"), std::env::var_os("BLOCKGAME_SKILLTREE")) {
+        _ if std::env::var_os("BLOCKGAME_JOURNAL").is_some() => Some(Tab::Journal),
         (_, Some(_)) => Some(Tab::Abilities),
         (Ok(v), _) => Some(Tab::parse(&v).unwrap_or(Tab::Items)),
         _ => None,
@@ -312,14 +320,19 @@ fn open_close(
     } else if free && keys.just_pressed(KeyCode::KeyI) {
         want = true;
     }
-    // K: straight to the skill tree (and K again closes it).
-    if free && keys.just_pressed(crate::controls::key(crate::controls::Action::Skills)) {
-        if ui.open && ui.tab == Tab::Abilities {
+    // K: straight to the skill tree, J: to the journal (the same key again closes it).
+    // Ctrl/Cmd combos are dev keys (Ctrl+Shift+J spawns a foe).
+    let combo = keys.any_pressed([KeyCode::ControlLeft, KeyCode::ControlRight, KeyCode::SuperLeft, KeyCode::SuperRight]);
+    for (action, to) in [(crate::controls::Action::Skills, Tab::Abilities), (crate::controls::Action::Journal, Tab::Journal)] {
+        if !free || combo || !keys.just_pressed(crate::controls::key(action)) {
+            continue;
+        }
+        if ui.open && ui.tab == to {
             want = false;
         } else {
             want = true;
-            if ui.tab != Tab::Abilities {
-                ui.tab = Tab::Abilities;
+            if ui.tab != to {
+                ui.tab = to;
                 motion.tab = motion.now;
                 ui.dirty = true;
             }
@@ -1347,6 +1360,9 @@ fn rebuild(mut commands: Commands, mut ui: ResMut<InvUi>, theme: Res<Theme>, d: 
                             Tab::Equipment => equipment::build(c, &view, &d),
                             Tab::Stats => stats::build(c, theme, &d),
                             Tab::Abilities => abilities::build(c, theme, &d),
+                            Tab::Journal => {
+                                c.spawn((JournalArea, Node { width: Val::Percent(100.0), height: Val::Px(CONTENT_H), ..default() }, theme.skin("inset")));
+                            }
                         });
                         win.spawn((Node { height: Val::Px(8.0), ..default() }, theme.skin("divider")));
                         win.spawn(Node { justify_content: JustifyContent::SpaceBetween, align_items: AlignItems::Center, column_gap: Val::Px(20.0), ..default() }).with_children(|bar| {
@@ -1386,6 +1402,7 @@ fn hint(tab: Tab) -> &'static str {
         Tab::Equipment => "Click or drag gear onto a slot   Right click: put on / take off   Drag the picture to turn it   R in play: draw your weapon",
         Tab::Stats => "Your body, gear and progress right now",
         Tab::Abilities => "Spells use focus. Learn new ones in the tree   K: open this tab",
+        Tab::Journal => "Left / Right or wheel: turn the page   J: open this tab",
     }
 }
 

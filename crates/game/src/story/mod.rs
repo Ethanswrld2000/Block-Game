@@ -1,5 +1,5 @@
 //! The story: beats (`assets/data/story.ron`, pure rules in `beats`) that start
-//! cutscenes when their conditions hold, and the journal (J)
+//! cutscenes when their conditions hold, and the journal (J, the inventory's Journal tab)
 //! listing the clues found. Progress lives in `cutscene::Story` (`story.ron`).
 
 pub mod beats;
@@ -7,16 +7,16 @@ pub mod beats;
 use std::collections::BTreeSet;
 
 use bevy::prelude::*;
-use bevy::window::{CursorGrabMode, CursorOptions, PrimaryWindow};
 
 use crate::camera::{FlyCamera, Menus};
 use crate::cutscene::{Places, Playing, StartCutscene, Story};
+use crate::inventory::ui::{InvScreen, JournalArea, Tab};
 use crate::inventory::Inventory;
 use crate::items::Items;
 use crate::npc::{talk::Talk, Npc, NpcBook};
 use crate::player::Player;
 use crate::book::{ink, Book, BookLook, INK_FAINT};
-use crate::theme::{colors, sizes, text, NoShadow, Theme};
+use crate::theme::{sizes, NoShadow, Theme};
 use beats::StoryData;
 
 pub struct StoryPlugin;
@@ -135,7 +135,8 @@ pub fn quest_entry(data: &crate::guide::rules::GuideData, flags: &BTreeSet<Strin
     Some((format!("Main quest: {}", s.title), format!("{}\n\nStep {} of {}", s.text, i + 1, data.steps.len())))
 }
 
-/// J opens the journal: the clues found so far, in a `crate::book` you page through.
+/// The journal: the clues found so far, in a `crate::book` you page through, on the
+/// inventory's Journal tab (J opens it there; `inventory::ui` handles the key).
 #[derive(Resource, Default)]
 pub struct Journal {
     pub open: bool,
@@ -153,59 +154,55 @@ fn spawn_journal(mut commands: Commands) {
         .spawn((
             Node {
                 position_type: PositionType::Absolute,
-                width: Val::Percent(100.0),
-                height: Val::Percent(100.0),
-                flex_direction: FlexDirection::Column,
                 justify_content: JustifyContent::Center,
                 align_items: AlignItems::Center,
-                row_gap: Val::Px(10.0),
                 ..default()
             },
             Visibility::Hidden,
-            GlobalZIndex(30),
+            GlobalZIndex(25),
             JournalUi,
         ))
         .with_children(|root| {
-            root.spawn(text("Left / Right or wheel   turn the page        J or Esc   close", sizes::SMALL, colors::MUTED));
             crate::book::build(root, BookLook { sides: 2, page: Vec2::new(330.0, 430.0), wheel: true }, ());
         });
 }
 
-/// J (or `BLOCKGAME_JOURNAL=1`, `=all` for every clue, for screenshots) opens and closes it; the clues are listed in the order found.
+/// Shown over the Journal tab's area while that tab is open (`BLOCKGAME_JOURNAL=1`, `=all` for
+/// every clue, opens it for screenshots); the clues are listed in the order found.
 #[allow(clippy::too_many_arguments, clippy::type_complexity)]
 fn journal(
     mut commands: Commands,
-    keys: Res<ButtonInput<KeyCode>>,
     mut j: ResMut<Journal>,
-    mut menus: ResMut<Menus>,
     story: Res<Story>,
     data: Res<StoryBook>,
-    playing: Res<Playing>,
     theme: Res<Theme>,
-    ui: Single<(&mut Visibility, &Children), With<JournalUi>>,
+    screen: Res<InvScreen>,
+    area: Query<(&ComputedNode, &UiGlobalTransform), With<JournalArea>>,
+    ui: Single<(&mut Node, &mut Visibility, &Children), With<JournalUi>>,
     mut books: Query<&mut Book>,
-    mut cursor: Single<&mut CursorOptions, With<PrimaryWindow>>,
-    mut forced: Local<bool>,
     guide: Res<crate::guide::GuideBook>,
 ) {
-    let combo = keys.any_pressed([KeyCode::ControlLeft, KeyCode::ControlRight, KeyCode::SuperLeft, KeyCode::SuperRight]);
-    let auto = !*forced && std::env::var_os("BLOCKGAME_JOURNAL").is_some();
-    *forced = true;
-    let toggle = auto || (keys.just_pressed(crate::controls::key(crate::controls::Action::Journal)) && !combo);
-    if j.open && (toggle || keys.just_pressed(KeyCode::Escape)) {
-        j.open = false;
-        menus.open = false;
-        cursor.grab_mode = CursorGrabMode::Locked;
-        cursor.visible = false;
-    } else if !j.open && toggle && !menus.open && !playing.active() {
-        j.open = true;
-        menus.open = true;
+    let rect = area.iter().next().map(|(c, tf)| {
+        let k = c.inverse_scale_factor();
+        Rect::from_center_size(tf.translation * k, c.size() * k)
+    });
+    let rect = rect.filter(|r| r.width() > 10.0);
+    let open = screen.open && screen.tab == Tab::Journal && rect.is_some();
+    if open && !j.open {
+        // Newly opened: start at the last page written.
         j.shown = usize::MAX;
     }
-    let (mut vis, kids) = ui.into_inner();
-    let want = if j.open { Visibility::Inherited } else { Visibility::Hidden };
+    j.open = open;
+    let (mut node, mut vis, kids) = ui.into_inner();
+    let want = if open { Visibility::Inherited } else { Visibility::Hidden };
     if *vis != want {
         *vis = want;
+    }
+    if let Some(r) = rect.filter(|_| open) {
+        node.left = Val::Px(r.min.x);
+        node.top = Val::Px(r.min.y);
+        node.width = Val::Px(r.width());
+        node.height = Val::Px(r.height());
     }
     let Some(book_e) = kids.iter().find(|e| books.contains(*e)) else { return };
     let Ok(mut book) = books.get_mut(book_e) else { return };
