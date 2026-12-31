@@ -1,0 +1,69 @@
+// The eyeball wizard (`game::wizard`): a robed caster with an eye for a head that floats over the ground
+// and brings a falling star down on where you stand. Sizes and distances in blocks, speeds in blocks per
+// second, times in seconds.
+(
+    name: "Eyeball Wizard",
+    // How far its robe hangs over the ground, and how far it bobs up and down.
+    hover: 0.7,
+    bob: 0.12,
+    health: 22.0,
+    // Floating speed and how fast it gets up to it.
+    speed: 3.2,
+    accel: 5.0,
+    // How far it drifts from where it came in, and seconds between wander goals.
+    roam: 10.0,
+    wander_every: 5.0,
+    // Notices you within this, loses you past `forget`.
+    sense: 32.0,
+    forget: 50.0,
+    // It keeps this far from you, sidestepping.
+    keep_near: 9.0,
+    keep_far: 16.0,
+    // Seconds between casts (a little either way), and before its first once it sees you.
+    cast_every: 5.5,
+    first_cast: 1.5,
+    // Staff up this long (the mark follows your feet), then it rests this long.
+    channel: 1.6,
+    recover: 1.0,
+    // A blow knocks it back this hard and breaks off its cast for this long.
+    knock: 7.0,
+    hurt_time: 0.5,
+    // It won't float over a drop deeper than this below its usual height (so it stays on its island).
+    ledge: 2.0,
+    xp: 12.0,
+    // The meteor: a falling star (the same streak as the plane's Starfall) that comes down on the mark.
+    meteor: (
+        // Starts this high over the mark and this far to one side.
+        height: 45.0,
+        slant: 14.0,
+        // Seconds to come down (speeding up): time to step out of the mark.
+        fall: 1.1,
+        // Hurts within this of where it lands, fully within 40% of it.
+        radius: 3.0,
+        damage: 8.0,
+        // Length of the glowing trail, and the size of the burning star at its head.
+        trail: 9.0,
+        size: 0.55,
+    ),
+    // On the astral plane: places (astral.ron `chain`) it comes to; then like the watchers, sooner the longer you stay.
+    spawn: (
+        areas: [1],
+        first: 50.0,
+        every: 70.0,
+        every_min: 30.0,
+        cap: 1,
+        cap_per_minute: 0.25,
+        cap_max: 3,
+        // It comes in on an island this far from you.
+        near: 16.0,
+        far: 26.0,
+    ),
+    robe_color: (0.20, 0.13, 0.36),
+    trim_color: (0.78, 0.62, 0.24),
+    skin_color: (0.55, 0.60, 0.72),
+    eye_color: (0.93, 0.91, 0.86),
+    vein_color: (0.72, 0.12, 0.14),
+    iris_color: (0.55, 0.30, 0.95),
+    staff_color: (0.32, 0.22, 0.14),
+    orb_color: (0.75, 0.55, 1.0),
+)
