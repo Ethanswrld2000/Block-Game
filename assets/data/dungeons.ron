@@ -26,7 +26,8 @@
             pillar: "cobblestone",
             growth: ["moss", "mud"],
             growth_share: 0.18,
-            foes: ["spirit_warrior", "spirit_jaguar"],
+            // spirit_warrior joins once it is in foes.ron.
+            foes: ["spirit_jaguar"],
             warden: "gloam_stalker",
             // Placeholder until the great jungle gorilla is in (it takes this slot: "great_gorilla").
             boss: "gloam_stalker",

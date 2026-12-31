@@ -903,7 +903,7 @@ This is not a Minecraft clone: original names, art, creatures and systems only.
   ground over an island (giants' always reach that low, for swinging and the boss), full `vine_len` over the void; island
   undersides near the edge hang strands too. Ground plants (`plants`, `plant_share`) and leaf bushes fill the rest.
   Chunks reach higher and lower for it (`overgrowth_reach`). Wave and cultist spawns use `Area::open_spot` (off the trunks).
-  Foes: theme `foes` (`spirit_warrior`, `spirit_jaguar`; unknown kinds are skipped); `boss` is a placeholder
+  Foes: theme `foes` (`spirit_jaguar`; `spirit_warrior` to add once it is in foes.ron: the game test `every_theme_spawns_real_foes_of_the_right_role` needs every listed foe and the boss in foes.ron); `boss` is a placeholder
   (`gloam_stalker`) until the great jungle gorilla takes it. Tiles `jungle_log_side/top`, `jungle_leaves` appended in
   `gen_placeholder_art.py`.
 - Astral cultists: `astral::cult`. Some plain astral islands (ring 2+, astral.ron `cult`: chance, group size, `near`,
