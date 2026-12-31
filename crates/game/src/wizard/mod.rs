@@ -371,16 +371,14 @@ fn pose(
         return;
     };
     let Some(kit) = kit else { return };
-    if !player.ready {
-        return;
-    }
-    *done = true;
     let k = &book.kind;
     let fwd = cam.forward().as_vec3();
     let flat = Vec3::new(fwd.x, 0.0, fwd.z).normalize_or(Vec3::NEG_Z);
     let side = Vec3::new(-flat.z, 0.0, flat.x);
     let probe = cam.translation + flat * 8.0 + side * if arg == "meteor" { 2.5 } else { 0.0 };
-    let g = ground_under(&world, &blocks, probe + Vec3::Y * 4.0, 20.0).unwrap_or(player.pos.y);
+    // Wait till the ground there has loaded.
+    let Some(g) = ground_under(&world, &blocks, probe + Vec3::Y * 4.0, 20.0) else { return };
+    *done = true;
     let mut w = Wizard::new(k, Vec3::new(probe.x, g + k.hover, probe.z), 1.0, 0.0);
     w.ground = g;
     w.look = cam.translation;
@@ -388,6 +386,9 @@ fn pose(
         "channel" => {
             w.mode = Mode::Channel;
             w.timer = k.channel * 0.85;
+            // The mark burning on the ground in front of you.
+            let spot = cam.translation + flat * 3.0;
+            w.mark = Vec3::new(spot.x, ground_under(&world, &blocks, spot + Vec3::Y * 4.0, 20.0).unwrap_or(g), spot.z);
         }
         "meteor" => {
             w.mode = Mode::Recover;
@@ -397,10 +398,10 @@ fn pose(
     let e = build(&mut commands, &kit, &mut materials, k, w, None);
     if arg == "meteor" {
         commands.entity(e).insert(Loosed(0.15));
-        let spot = cam.translation + flat * 5.0 - side * 1.5;
+        let spot = cam.translation + flat * 9.0 - side * 3.0;
         let to = Vec3::new(spot.x, ground_under(&world, &blocks, spot + Vec3::Y * 4.0, 20.0).unwrap_or(player.pos.y), spot.z);
         let mut m = Meteor::new(&k.meteor, to, (-side + flat * 0.3).z.atan2((-side + flat * 0.3).x) + std::f32::consts::PI, 1.0);
-        m.age = k.meteor.fall * 0.72;
+        m.age = k.meteor.fall * 0.88;
         spawn_meteor(&mut commands, &kit, m, true);
     }
     commands.insert_resource(Posed);

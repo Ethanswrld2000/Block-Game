@@ -957,6 +957,15 @@ This is not a Minecraft clone: original names, art, creatures and systems only.
   splits: one health pool (`Serpent::hit`), a blue bar under the boss bar. It arrives skull first up through a big flat
   `portal::OpenPortal` (`PORTAL_SCALE` skull sizes, held for `rules::rise_seconds`; `Mode::Rise`, eyes shut until it's out). In the astral plane it's rolled for every `spawn_roll` s while none
   is about (`serpent::rules::spawn_chance`: rare at threat 1, likelier each level) and goes when the visit ends; dev menu Creatures tab "Bone serpent". Not saved.
+- Eyeball wizard: `game::wizard` (numbers in `assets/data/wizard.ron`, pure rules in `wizard::rules`). A robed caster with an
+  eyeball head (iris follows you, blinks) floating `hover` over the ground (never over a drop deeper than `ledge`), staff in
+  its right hand. Wander -> Stalk (keeps `keep_near`..`keep_far` from you, sidestepping) -> Channel every `cast_every` s
+  (staff overhead, orb glows, a mark follows your feet) -> Loose: the mark stops and a meteor falls on it over `fall` s
+  (the Starfall streak, `astral::weather::star_streak`, with a glowing head and light); `damage` within 40% of `radius`,
+  less out to the edge. A blow knocks it back and breaks the cast. Astral places listed in `spawn.areas` (astral.ron
+  `chain`; 1 = the jungle) get them through portals near you, sooner with pressure (`rules::next_in`, `cap`); they go with
+  the visit, their fall rolls the astral loot (tag `TAG | 0x60`). Dev menu Creatures tab "Eyeball wizard"; `SpawnWizard`.
+  Not saved. Screenshots: `BLOCKGAME_WIZARD=stalk|channel|meteor`.
 - Void prism: off for now (Ethan: doesn't match the art style; prism.ron `enabled: false`: it never comes on the plane, Ctrl+Shift+L
   does nothing, and it isn't in the dev menu; the code stays). `game::prism` (numbers in `assets/data/prism.ron`, pure rules in `prism::rules`). A floating double pyramid
   (dark violet body, glowing green seam and edges, `double_pyramid` mesh) of the astral plane. Drift (hovers `range` 14
