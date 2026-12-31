@@ -744,7 +744,7 @@ fn overlays(
     if dead && let Ok(mut t) = hint.single_mut() {
         let wait = s.dead_for.unwrap_or(0.0) < 2.0;
         let place = if respawn.0.is_some() {
-            "outside the Rotting Gate"
+            "at the mossy stones"
         } else if camp.bedroll.is_some() { "at your camp" } else { "at the edge of the swamp" };
         t.0 = if wait { String::new() } else { format!("Press Space to wake {place}") };
     }

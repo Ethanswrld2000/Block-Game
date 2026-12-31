@@ -893,6 +893,19 @@ This is not a Minecraft clone: original names, art, creatures and systems only.
   Colours (Ethan): blue, purple and green are the plane's general palette; the sky and haze stay violet (`zenith`,
   `horizon` in astral_weather.ron); motes are `BurstKind::AstralMote` (blue, purple or green stars), rift
   lightning is green (`lightning::RIFT`), and the dial's disc and ring use the same three.
+- The Hanging Wilds (astral jungle, Ethan: the first astral place now; the Rotting Gate's `rotting_bog` theme stays in
+  dungeons.ron for a later place): dungeons.ron chain 1 is theme `jungle` (name "The Hanging Wilds"; Messler is still its
+  prisoner). A theme with `astral: Some((..))` (`delve::FloraDef`, looked up into `Theme.flora`) is overgrown by
+  `worldgen::overgrowth` (pure): `Area::trees` puts big 2x2 `jungle_log` trees (buttress roots, branches of lying
+  `jungle_log_x/z` ending in leaf pads, a broad umbrella crown of `jungle_leaves`) on plain, flame and start islands, clear
+  of the middle, bridges, barrels, the house and each other; boss islands get `giants` round the arena between the pillars.
+  `Area::strands` lists every vine strand (`vine_*` blocks): under crowns and pads, ending `STRAND_CLEAR` (3) above the
+  ground over an island (giants' always reach that low, for swinging and the boss), full `vine_len` over the void; island
+  undersides near the edge hang strands too. Ground plants (`plants`, `plant_share`) and leaf bushes fill the rest.
+  Chunks reach higher and lower for it (`overgrowth_reach`). Wave and cultist spawns use `Area::open_spot` (off the trunks).
+  Foes: theme `foes` (`spirit_warrior`, `spirit_jaguar`; unknown kinds are skipped); `boss` is a placeholder
+  (`gloam_stalker`) until the great jungle gorilla takes it. Tiles `jungle_log_side/top`, `jungle_leaves` appended in
+  `gen_placeholder_art.py`.
 - Astral cultists: `astral::cult`. Some plain astral islands (ring 2+, astral.ron `cult`: chance, group size, `near`,
   sphere `margin`) hold a group of `astral_cultist`s (foes.ron: hooded, blue bolts, dagger up close). Within `near` they're
   set out round the island hidden but for glowing blue eyes, still and watching you (`combat::Lurking` keeps them out of

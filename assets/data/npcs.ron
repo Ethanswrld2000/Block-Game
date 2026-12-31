@@ -164,7 +164,7 @@
     ),
     (
         name: "Brindlespheimer",
-        title: "Wizard of the Rotting Gate",
+        title: "Wizard of the Mossy Stones",
         dialogue: "brindlespheimer",
         voice: (pitch: 0.84, rate: 3.0),
         walk: 1.6,

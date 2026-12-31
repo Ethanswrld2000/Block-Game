@@ -1,5 +1,5 @@
 // Brindlespheimer's vision of the astral plane (game::astral): the places it can send your spirit, in story order.
-//   chain:    the story dungeon it stands for (dungeons.ron `chain`, 1 = the Rotting Gate)
+//   chain:    the story dungeon it stands for (dungeons.ron `chain`, 1 = the Hanging Wilds)
 //   kind:     Islands (a field of floating islands, worldgen::astral) or Dungeon (a run of the dungeon's floors,
 //             game::delve; kept for testing with BLOCKGAME_DELVE, no place uses it)
 //   prisoner: who the court keeps there (npcs.ron dialogue key), chained on the first boss island you clear;
@@ -22,8 +22,8 @@
             chain: 1,
             kind: Islands,
             strength: 1.0,
-            title: "The Rotting Gate",
-            text: "Rotten stone adrift in the plane, moss and mud on every island. The court keeps someone here. The longer you stay, the more come for you.",
+            title: "The Hanging Wilds",
+            text: "A jungle adrift in the plane: giant trees on every island, vines hanging into the void, spirit beasts in the green. The court keeps someone here. The longer you stay, the more come for you.",
             prisoner: Some("messler"),
             found: Some("messler_found"),
         ),

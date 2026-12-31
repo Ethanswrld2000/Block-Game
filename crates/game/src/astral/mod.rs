@@ -378,7 +378,9 @@ fn run_visit(
     let n = (p.group as usize).min(p.cap - live);
     for k in 0..n {
         let isle = from[(rand() * from.len() as f32) as usize % from.len()];
-        let at = Vec3::from_array(isle.spot(rand() * std::f32::consts::TAU, 0.35 + 0.4 * rand()));
+        // Off the trunks of an overgrown place's trees.
+        let flora = trip.generator.0.delves.themes[v.dungeon.theme].def.astral.as_ref();
+        let at = Vec3::from_array(area.open_spot(&isle, flora, rand() * std::f32::consts::TAU, 0.35 + 0.4 * rand()));
         let kind = list[(rand() * list.len() as f32) as usize % list.len()];
         spawn.write(SpawnFoe { boost: strength * p.boost, tag: TAG | (k as u32 & 0xFF), elite: rand() < p.elite, ..SpawnFoe::new(kind, at + Vec3::Y * 0.1) });
     }

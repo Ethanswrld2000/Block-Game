@@ -5,7 +5,7 @@
 // Conditions (all must hold):
 //   NewWorld; Day(n) (0 = the first day); Hours(from, to) (wraps past midnight);
 //   AtCamp(blocks) (the bedroll, else the ancestral urn); Urn("carpentry") (carried, set down or growing);
-//   Step("carpentry_bench") (urn step done); Dungeon(n) (story dungeon n cleared: 1 Rotting Gate .. 5 castle vault);
+//   Step("carpentry_bench") (urn step done); Dungeon(n) (story dungeon n cleared: 1 Hanging Wilds .. 5 castle vault);
 //   Met("bram") (talked to); Recruited("orrin") (settled by its urn); Flag("x"); Played("C10");
 //   DayAfter("flag:x" | "played:C10" | "step:carpentry_bench") (a later day than it first came true);
 //   Near(npc: "gilm", within: 6.0, sight: true); Area(place: "sporrow", within: 30.0);
@@ -35,8 +35,8 @@
     ],
     clues: {
         "rotting_gate_east": (
-            title: "The Rotting Gate",
-            text: "Bram's map shows an old gate of rotten stone, with things worth having inside. Nobody walks in: the wizard among the mossy stones sends your spirit.",
+            title: "The Hanging Wilds",
+            text: "Bram's map shows a jungle no one on the island has walked, with things worth having in it. Nobody walks in: the wizard among the mossy stones sends your spirit.",
         ),
         "aunt_was_looking": (
             title: "She was looking for something",
