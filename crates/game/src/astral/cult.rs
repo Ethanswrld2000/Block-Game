@@ -90,8 +90,10 @@ fn tidy(mut commands: Commands, astral: Res<Astral>, mut cults: ResMut<Cults>) {
 }
 
 /// Groups on islands you come near are set out, lurking.
-fn set_out(astral: Res<Astral>, data: Res<Data>, book: Res<FoeBook>, player: Res<Player>, mut cults: ResMut<Cults>, mut spawn: MessageWriter<SpawnFoe>) {
+#[allow(clippy::too_many_arguments)]
+fn set_out(astral: Res<Astral>, data: Res<Data>, book: Res<FoeBook>, player: Res<Player>, generator: Res<crate::world::Generator>, mut cults: ResMut<Cults>, mut spawn: MessageWriter<SpawnFoe>) {
     let Some(v) = &astral.visit else { return };
+    let flora = generator.0.delves.themes[v.dungeon.theme].def.astral.as_ref();
     let cult = &data.0.cult;
     let Some(kind) = book.kinds.iter().position(|k| k.name == cult.foe) else { return };
     let pos = player.pos;
@@ -113,7 +115,7 @@ fn set_out(astral: Res<Astral>, data: Res<Data>, book: Res<FoeBook>, player: Res
             let turn = v.area.roll(isle.cell, SIZE ^ 0xFF) * std::f32::consts::TAU;
             for i in 0..n {
                 let a = turn + i as f32 / n as f32 * std::f32::consts::TAU;
-                let at = Vec3::from_array(isle.spot(a, 0.6)) + Vec3::Y * 0.1;
+                let at = Vec3::from_array(v.area.open_spot(&isle, flora, a, 0.6)) + Vec3::Y * 0.1;
                 // No portal: cultists start hidden.
                 spawn.write(SpawnFoe { boost, tag: cult_tag(isle.cell), portal: false, ..SpawnFoe::new(kind, at) });
             }

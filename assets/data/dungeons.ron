@@ -7,10 +7,47 @@
 //     foes: foes.ron kinds (the game picks one of each role it needs from these)
 //     warden: the boss of every floor but the last; boss: the last floor's boss (it guards the prize chest)
 //     hazards: weights for the hazards rooms.ron asks for as `Any`; puzzles: the kinds its puzzle rooms use
+//     astral: Some((..)) overgrows its astral islands (worldgen::overgrowth): log / leaves (a `tree: trunk` log with
+//       `<log>_x` / `<log>_z` lying versions, and `tree: crown` leaves), trees (fewest, most per plain island),
+//       giants (round a boss island's arena), height and crown (blocks), vines (chance per cell under a crown or
+//       pad to drop a strand), vine_len (blocks), under_vines (chance per column near an island's edge to hang a
+//       strand from its underside), plants (shape: plant blocks) and plant_share, bushes (per tree)
 //   chain: the five story dungeons, in order (theme, floors, name). Each boss drops its urn the first
 //     time (game::delve::rules::urn_for); clearing one opens a passage out near the next.
 (
     themes: [
+        (
+            // The Hanging Wilds: the first astral place. Giant trees, vines to swing on, spirit beasts.
+            name: "jungle",
+            title: "Hanging Wilds",
+            place: ["Hanging Wilds", "Vinewood Deep", "Green Hollow"],
+            wall: "dirt",
+            floor: "grass",
+            pillar: "cobblestone",
+            growth: ["moss", "mud"],
+            growth_share: 0.18,
+            // spirit_warrior joins once it is in foes.ron.
+            foes: ["spirit_jaguar"],
+            warden: "gloam_stalker",
+            // Placeholder until the great jungle gorilla is in (it takes this slot: "great_gorilla").
+            boss: "gloam_stalker",
+            hazards: [(Pit, 0.5), (Oil, 0.2), (Darts, 1.0), (Blade, 0.6), (Collapse, 0.6), (FireJet, 0.2)],
+            puzzles: [Plates, Levers],
+            astral: Some((
+                log: "jungle_log",
+                leaves: "jungle_leaves",
+                trees: (3, 5),
+                giants: 5,
+                height: (18, 26),
+                crown: (5, 7),
+                vines: 0.3,
+                vine_len: (6, 18),
+                under_vines: 0.12,
+                plants: ["fern", "tall_grass", "shrub", "fern", "glowcap", "brown_mushroom", "bog_bloom"],
+                plant_share: 0.42,
+                bushes: 1.5,
+            )),
+        ),
         (
             name: "rotting_bog",
             title: "Rotting Bog",
@@ -89,7 +126,8 @@
         ),
     ],
     chain: [
-        (theme: "rotting_bog", floors: 1, name: "The Rotting Gate"),
+        // The Rotting Gate (rotting_bog) moves to a later place; the jungle opens the story now.
+        (theme: "jungle", floors: 1, name: "The Hanging Wilds"),
         (theme: "flooded_crypt", floors: 3, name: "The Flooded Crypt"),
         (theme: "root_choked_hall", floors: 3, name: "The Root-choked Hall"),
         (theme: "collapsed_mine", floors: 4, name: "The Collapsed Mine"),

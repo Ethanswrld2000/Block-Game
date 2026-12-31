@@ -1111,6 +1111,13 @@ def barrel_top(s):
 
 TILES += [("barrel_side", barrel_side), ("barrel_top", barrel_top)]
 
+# The Hanging Wilds (astral jungle): giant trees with pale mossy bark and deep, glossy leaves.
+TILES += [
+    ("jungle_log_side", lambda s: log_side(s, (58, 62, 40), (104, 110, 72))),
+    ("jungle_log_top", lambda s: log_top(s, (58, 62, 40), (176, 150, 96))),
+    ("jungle_leaves", lambda s: leaves(s, ((16, 70, 36), (30, 104, 46), (70, 150, 60)))),
+]
+
 def main():
     root = os.path.join(os.path.dirname(__file__), "..", "assets", "textures")
     os.makedirs(root, exist_ok=True)

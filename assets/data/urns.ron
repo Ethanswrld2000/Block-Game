@@ -90,7 +90,7 @@
         (
             name: "carpentry", title: "Carpentry Urn", station: "Carpentry Station", item: Some("carpentry_urn"),
             color: (0.62, 0.48, 0.3),
-            how: "The Rotting King drops it when the Rotting Gate (the first dungeon) is cleared, once per world.",
+            how: "The boss of the Hanging Wilds (the first astral place) drops it when it falls, once per world.",
             steps: [
                 (name: "carpentry_bench", title: "Carpentry Bench", tier: 1, gives: Station("carpentry_bench"),
                  needs: { "raw_wood": 8, "flint": 2 },

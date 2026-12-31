@@ -399,7 +399,7 @@ impl Area {
     }
 
     /// The edge wobble of an island at an angle: its radius there.
-    fn edge(&self, isle: &Isle, angle: f32) -> f32 {
+    pub(crate) fn edge(&self, isle: &Isle, angle: f32) -> f32 {
         let n = 12;
         let f = (angle / std::f32::consts::TAU).rem_euclid(1.0) * n as f32;
         let (i, t) = (f.floor() as i32, f.fract());
@@ -420,13 +420,15 @@ impl WorldGen {
         let Some(area) = area else { return Chunk::filled(BlockId::AIR) };
         let o = pos.origin();
         let (lo, hi) = (o.y, o.y + CHUNK_SIZE_I32 - 1);
-        // Islands hang at most ~30 below the start and stand ~12 above.
-        if hi < ASTRAL[1] - 40 || lo > ASTRAL[1] + 16 {
+        let theme = &self.delves.themes[area.theme.min(self.delves.themes.len() - 1)];
+        // Islands hang at most ~30 below the start and stand ~12 above (more with trees and vines).
+        let (up, down) = theme.flora.as_ref().map_or((16, 40), WorldGen::overgrowth_reach);
+        if hi < ASTRAL[1] - down || lo > ASTRAL[1] + up {
             return Chunk::filled(BlockId::AIR);
         }
+        let margin = theme.flora.as_ref().map_or(2, WorldGen::overgrowth_margin);
         let mut dense = vec![BlockId::AIR; CHUNK_VOLUME];
         let mut c = Canvas { origin: [o.x, o.y, o.z], dense: &mut dense };
-        let theme = &self.delves.themes[area.theme.min(self.delves.themes.len() - 1)];
         let (x0, z0) = (o.x, o.z);
         let (x1, z1) = (x0 + CHUNK_SIZE_I32 - 1, z0 + CHUNK_SIZE_I32 - 1);
         let (ca, cb) = (Area::cell_at(x0 as f32, z0 as f32), Area::cell_at(x1 as f32, z1 as f32));
@@ -449,7 +451,7 @@ impl WorldGen {
             }
         }
         for i in &isles {
-            if i.x + i.radius + 2 < x0 || i.x - i.radius - 2 > x1 || i.z + i.radius + 2 < z0 || i.z - i.radius - 2 > z1 {
+            if i.x + i.radius + margin < x0 || i.x - i.radius - margin > x1 || i.z + i.radius + margin < z0 || i.z - i.radius - margin > z1 {
                 continue;
             }
             self.draw_isle(&mut c, area, theme, i);
@@ -460,6 +462,9 @@ impl WorldGen {
     fn draw_isle(&self, c: &mut Canvas, area: &Area, theme: &crate::delve::Theme, isle: &Isle) {
         let lo = c.origin;
         let r = isle.radius + 1;
+        let flora = theme.flora.as_ref();
+        // Columns for the plants and underside vines, drawn once everything else stands.
+        let mut columns = Vec::new();
         for z in (isle.z - r).max(lo[2])..=(isle.z + r).min(lo[2] + CHUNK_SIZE_I32 - 1) {
             for x in (isle.x - r).max(lo[0])..=(isle.x + r).min(lo[0] + CHUNK_SIZE_I32 - 1) {
                 let (dx, dz) = ((x - isle.x) as f32, (z - isle.z) as f32);
@@ -483,6 +488,9 @@ impl WorldGen {
                         theme.wall
                     };
                     c.put(x, y, z, b);
+                }
+                if flora.is_some() {
+                    columns.push((x, z, top - depth, inner));
                 }
             }
         }
@@ -566,6 +574,13 @@ impl WorldGen {
         // Barrels, only where nothing else stands.
         for [x, y, z] in area.barrels(isle) {
             c.fill(x, y, z, self.ids.astral_barrel);
+        }
+        // Overgrown themes: big trees, vines and bushes, then ground plants wherever is still open.
+        if let Some(flora) = flora {
+            self.draw_overgrowth(c, area, flora, isle);
+            for (x, z, bottom, inner) in columns {
+                self.overgrow_column(c, area, flora, isle, x, z, bottom, inner);
+            }
         }
     }
 

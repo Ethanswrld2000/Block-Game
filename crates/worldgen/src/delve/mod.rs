@@ -163,6 +163,44 @@ pub struct ThemeDef {
     pub boss: String,
     pub hazards: Vec<(Hazard, f32)>,
     pub puzzles: Vec<PuzzleKind>,
+    /// How its astral islands are overgrown (big trees, hanging vines, ground plants), if at all.
+    #[serde(default)]
+    pub astral: Option<FloraDef>,
+}
+
+/// Plant life on a theme's astral islands (`worldgen::astral::Area::trees`), by block name.
+#[derive(Deserialize, Debug, Clone)]
+pub struct FloraDef {
+    /// Trunk block (a `tree: trunk` log) and crown block (`tree: crown` leaves).
+    pub log: String,
+    pub leaves: String,
+    /// Big trees on a plain island (fewest, most; more on bigger islands), and giants round a boss island's arena.
+    pub trees: (u8, u8),
+    pub giants: u8,
+    /// Trunk height and crown radius (blocks); giants are taller and wider.
+    pub height: (i32, i32),
+    pub crown: (i32, i32),
+    /// Chance a cell under a crown or branch pad drops a vine strand, and how long strands are.
+    pub vines: f32,
+    pub vine_len: (i32, i32),
+    /// Chance a column near an island's edge hangs a vine from its underside.
+    pub under_vines: f32,
+    /// Ground plants (`shape: plant` blocks) and the share of open ground they cover.
+    pub plants: Vec<String>,
+    pub plant_share: f32,
+    /// Leafy bushes per tree.
+    pub bushes: f32,
+}
+
+/// `FloraDef` with its blocks looked up.
+#[derive(Debug, Clone)]
+pub struct Flora {
+    pub def: FloraDef,
+    pub(crate) log: BlockId,
+    pub(crate) log_x: BlockId,
+    pub(crate) log_z: BlockId,
+    pub(crate) leaves: BlockId,
+    pub(crate) plants: Vec<BlockId>,
 }
 
 /// One of the story dungeons.
@@ -188,6 +226,7 @@ pub struct Theme {
     pub(crate) pillar: BlockId,
     pub(crate) growth: Vec<BlockId>,
     pub(crate) pools: Option<BlockId>,
+    pub flora: Option<Flora>,
 }
 
 /// Blocks every floor uses.
@@ -230,7 +269,21 @@ impl Delves {
         };
         let mut themes = Vec::new();
         for def in d.themes {
+            let flora = match &def.astral {
+                None => None,
+                Some(f) => {
+                    if f.trees.0 > f.trees.1 || f.height.0 > f.height.1 || f.crown.0 > f.crown.1 || f.vine_len.0 < 1 || f.vine_len.0 > f.vine_len.1 || f.crown.0 < 2 {
+                        return Err(format!("dungeons.ron: {} astral ranges must go low to high", def.name));
+                    }
+                    let plants = f.plants.iter().map(|n| b(n)).collect::<Result<Vec<_>, _>>()?;
+                    if let Some(n) = f.plants.iter().zip(&plants).find(|(_, id)| blocks.get(**id).shape != voxel::Shape::Plant).map(|(n, _)| n) {
+                        return Err(format!("dungeons.ron: {} astral plant '{n}' isn't a plant", def.name));
+                    }
+                    Some(Flora { log: b(&f.log)?, log_x: b(&format!("{}_x", f.log))?, log_z: b(&format!("{}_z", f.log))?, leaves: b(&f.leaves)?, plants, def: f.clone() })
+                }
+            };
             themes.push(Theme {
+                flora,
                 wall: solid(&def.wall)?,
                 floor: solid(&def.floor)?,
                 pillar: solid(&def.pillar)?,
@@ -331,10 +384,13 @@ mod tests {
     #[test]
     fn dungeon_data_loads_with_five_story_dungeons() {
         let d = test_delves();
-        assert_eq!(d.themes.len(), 5);
+        // The jungle opens the chain; the rotting bog waits for a later place.
+        assert_eq!(d.themes.len(), 6);
+        assert!(d.theme_named("rotting_bog").is_some());
         assert_eq!(d.chain.len(), 5);
-        assert_eq!(d.chain[0].theme, "rotting_bog");
-        assert_eq!(d.chain[0].floors, 1, "the Rotting Gate is one floor");
+        assert_eq!(d.chain[0].theme, "jungle");
+        assert!(d.themes[d.theme_named("jungle").unwrap()].flora.is_some(), "the jungle is overgrown");
+        assert_eq!(d.chain[0].floors, 1, "the first place is one floor");
         assert_eq!(d.chain[4].theme, "frozen_vault");
     }
 
