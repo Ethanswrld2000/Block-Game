@@ -1047,6 +1047,14 @@ This is not a Minecraft clone: original names, art, creatures and systems only.
   (`player::stand_height`), other solid blocks whole; snow layers, puddles, plants, torches and chains are passed through.
   Used by the player, NPCs, foes, creatures (ledges up to `creatures::STEP_UP` 0.5 walked up) and dropped items
   (rest on table tops and seats; lifted out if a block is put over them).
+- Ropes and hanging vines: `game::rope`. Blocks `rope` and `hanging_vine` are `shape: rope` (hang from the block or rope above,
+  `BlockDef::supports`; not in the chunk mesh: `World::rope_events` feeds `rope::Ropes`, which draws each column as one `Strand`
+  entity, crossed quads with the block's tile, so a vine is a rope with another tile). Use (E) within `rope::REACH` of a strand
+  takes hold; WASD leans the way you want to swing (relative to the view) and builds the swing; Use or Jump lets go with the
+  swing's speed (`player::walk` is off while holding, `rope::not_holding`). Pure pendulum in `rope::swing` (`Swing`, `Feel`:
+  gravity, damping, pump, `release_boost`, `max_angle`; `Feel::PLAYER` has natural damping); creatures that swing use
+  `rope::nearest`, their own `Feel` and `Strand::hold`. Rope: 2 cordage -> 2 rope at the crafting mat; placing rope on a rope adds
+  to its bottom. `game::velocity::Velocity` (blocks/s, from Transform movement) is required on `Foe`, `Creature` and `Npc`.
 - Next: see `docs/GAMEPLAY_LOOP.md`.
 
 ## Testing without a screen

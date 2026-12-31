@@ -148,6 +148,8 @@
         "tube_coral": 141,
         "barrel_side": 142,
         "barrel_top": 143,
+        "rope": 144,
+        "hanging_vine": 145,
     },
     variants: {
         "grass_top": (tiles: ["grass_top_2", "grass_top_3", "grass_top_4"], turn: true),

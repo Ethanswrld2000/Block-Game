@@ -27,6 +27,7 @@
         (station: "camp_mat", mix: [("flint", 2), ("stick", 1)], work: 4, makes: ("flint_spear", 1)),
         (station: "camp_mat", mix: [("small_rock", 4), ("stick", 4)], work: 3, makes: ("campfire", 1)),
         (station: "camp_mat", mix: [("plant_fiber", 3)], work: 2, makes: ("cordage", 1)),
+        (station: "camp_mat", mix: [("cordage", 2)], work: 2, makes: ("rope", 2)),
         (station: "camp_mat", mix: [("coal", 1), ("stick", 1)], work: 1, makes: ("torch", 4)),
         (station: "camp_mat", mix: [("peat", 1), ("stick", 1)], work: 1, makes: ("torch", 2)),
         (station: "camp_mat", mix: [("spirit_ember", 3), ("plant_fiber", 2)], work: 3, makes: ("ember_herb", 1)),

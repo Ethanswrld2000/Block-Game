@@ -86,6 +86,7 @@ const MAX_SPIRITS: usize = 4;
 pub struct Dice(pub Rng);
 
 #[derive(Component, Debug)]
+#[require(crate::velocity::Velocity)]
 pub struct Creature {
     pub kind: usize,
     pub health: f32,

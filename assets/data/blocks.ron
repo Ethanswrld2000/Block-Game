@@ -224,4 +224,8 @@
     (name: "grass_layer_6", top: "grass_top", bottom: "dirt", side: "grass_side", foliage: true, solid: false, opaque: false, hardness: 1.35, material: "soil", shape: layer, level: 6, dig_to: "dirt_layer_4"),
     (name: "grass_layer_4", top: "grass_top", bottom: "dirt", side: "grass_side", foliage: true, solid: false, opaque: false, hardness: 1.35, material: "soil", shape: layer, level: 4, dig_to: "dirt_layer_2"),
     (name: "grass_layer_2", top: "grass_top", bottom: "dirt", side: "grass_side", foliage: true, solid: false, opaque: false, hardness: 1.35, material: "soil", shape: layer, level: 2),
+    // Hanging strands (game::rope): a column of them hangs from the block above and swings as one;
+    // E grabs it. hanging_vine is the same rope with a vine's look (for jungle trees).
+    (name: "rope", top: "rope", solid: false, opaque: false, hardness: 0.3, material: "plant", shape: rope),
+    (name: "hanging_vine", top: "hanging_vine", solid: false, opaque: false, hardness: 0.35, material: "plant", shape: rope),
 ]
