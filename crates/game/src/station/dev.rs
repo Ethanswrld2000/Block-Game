@@ -169,6 +169,7 @@ enum Press {
     Watchers,
     Serpent,
     Tensillator,
+    Spider(usize),
     Season(usize),
     House,
     SkipTutorial,
@@ -294,6 +295,7 @@ pub(super) fn dev_click(
     (mut world, blocks): (ResMut<crate::world::World>, Res<crate::blocks::Blocks>),
     (creatures, foes, mut spawn_creature, mut spawn_foe): (Option<Res<Kinds>>, Res<FoeBook>, MessageWriter<SpawnCreature>, MessageWriter<SpawnFoe>),
     (mut spawn_worm, mut spawn_serpent, mut spawn_watchers, mut spawn_tens): (MessageWriter<SpawnWorm>, MessageWriter<SpawnSerpent>, MessageWriter<crate::watcher::SpawnWatchers>, MessageWriter<crate::tensillator::SpawnTensillator>),
+    (spiders, mut spawn_spider): (Res<crate::spider::SpiderBook>, MessageWriter<crate::spider::SpawnSpiders>),
     mut skip: Skip,
 ) {
     let scrolled: f32 = wheel.read().map(|w| w.y).sum();
@@ -437,6 +439,12 @@ pub(super) fn dev_click(
             spawn_serpent.write(SpawnSerpent { at: player.pos + Vec3::new(fwd.x, 0.0, fwd.z).normalize_or(Vec3::NEG_Z) * SERPENT_AHEAD + Vec3::Y * 10.0, astral: false });
             toast.write(Notice::info("Dev: a bone serpent is in the sky ahead of you"));
         }
+        Press::Spider(k) => {
+            if let Some(kind) = spiders.0.kinds.get(k) {
+                spawn_spider.write(crate::spider::SpawnSpiders::one(&kind.name, crate::spider::ahead(&player, &cam, 6.0)));
+                toast.write(Notice::info(format!("Dev: a {} is in front of you", kind.title)));
+            }
+        }
         Press::Season(k) => {
             clock.day = seasons.next_start(clock.day, k);
             dev.dirty = true;
@@ -537,7 +545,7 @@ pub(super) fn dev_build(
     (book, urns): (Option<Res<UrnBook>>, Res<Urns>),
     (items, art, npcs): (Res<Items>, Res<ItemArt>, Res<NpcBook>),
     (seasons, clock): (Res<Seasons>, Res<WorldClock>),
-    (creatures, foes): (Option<Res<Kinds>>, Res<FoeBook>),
+    (creatures, foes, spiders): (Option<Res<Kinds>>, Res<FoeBook>, Res<crate::spider::SpiderBook>),
     mut root: Query<&mut Visibility, With<DevRoot>>,
     panel: Query<(Entity, Option<&Children>), With<DevPanel>>,
 ) {
@@ -572,7 +580,7 @@ pub(super) fn dev_build(
             Tab::Urns => urns_tab(c, theme, &book, &urns),
             Tab::Items => items_tab(c, theme, dev, &items, &art),
             Tab::Npcs => npcs_tab(c, theme, &npcs),
-            Tab::Creatures => creatures_tab(c, theme, creatures.as_deref(), &foes),
+            Tab::Creatures => creatures_tab(c, theme, creatures.as_deref(), &foes, &spiders),
             Tab::World => world_tab(c, theme, &seasons, &clock),
         }
     });
@@ -683,7 +691,7 @@ fn spawn_group(c: &mut ChildSpawnerCommands, theme: &Theme, heading: &str, butto
     });
 }
 
-fn creatures_tab(c: &mut ChildSpawnerCommands, theme: &Theme, creatures: Option<&Kinds>, foes: &FoeBook) {
+fn creatures_tab(c: &mut ChildSpawnerCommands, theme: &Theme, creatures: Option<&Kinds>, foes: &FoeBook, spiders: &crate::spider::SpiderBook) {
     c.spawn(text("Click one to put it a few blocks in front of you.", sizes::SMALL, colors::MUTED));
     let list = creatures.map_or(&[][..], |k| &k.list[..]);
     let of = |want: &dyn Fn(Temper) -> bool| list.iter().enumerate().filter(|(_, k)| want(k.temper)).map(|(i, k)| (Press::Creature(i), k.title.clone())).collect::<Vec<_>>();
@@ -694,6 +702,7 @@ fn creatures_tab(c: &mut ChildSpawnerCommands, theme: &Theme, creatures: Option<
     spawn_group(c, theme, "Foes", rest.into_iter().map(|(i, k)| (Press::Foe(i), k.title.clone())).collect());
     spawn_group(c, theme, "Bosses", bosses.into_iter().map(|(i, k)| (Press::Foe(i), k.title.clone())).collect());
     spawn_group(c, theme, "Giants", vec![(Press::Worm(0), "Giant worm".to_string()), (Press::Worm(crate::worm::rules::ICE_WORM), "Ice worm".to_string()), (Press::Watchers, "Watcher angels".to_string()), (Press::Serpent, "Bone serpent".to_string()), (Press::Tensillator, "Tensillator".to_string())]);
+    spawn_group(c, theme, "Climbers", spiders.0.kinds.iter().enumerate().map(|(i, k)| (Press::Spider(i), k.title.clone())).collect());
 }
 
 fn world_tab(c: &mut ChildSpawnerCommands, theme: &Theme, seasons: &Seasons, clock: &WorldClock) {
