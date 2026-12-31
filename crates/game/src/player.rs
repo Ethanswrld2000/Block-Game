@@ -290,6 +290,7 @@ fn brush(world: &World, blocks: &Blocks, cells: [BlockPos; 2]) -> f32 {
 /// cuts have weight.
 pub const ATTACK_SLOW: f32 = 0.5;
 
+#[allow(clippy::too_many_arguments, clippy::type_complexity)]
 fn walk(
     time: Res<Time>,
     keys: Res<ButtonInput<KeyCode>>,
@@ -297,7 +298,7 @@ fn walk(
     blocks: Res<Blocks>,
     cam: Query<&FlyCamera>,
     body: Res<Body>,
-    (wind, menus, anim, lift): (Res<crate::wind::Wind>, Res<crate::camera::Menus>, Res<crate::interact::HandAnim>, Res<Lift>),
+    (wind, menus, anim, lift, reeling): (Res<crate::wind::Wind>, Res<crate::camera::Menus>, Res<crate::interact::HandAnim>, Res<Lift>, Res<crate::combat::stagger::Stagger>),
     mut player: ResMut<Player>,
     mut damage: MessageWriter<Damage>,
 ) {
@@ -365,6 +366,7 @@ fn walk(
         WALK
     } * body.speed
         * if anim.attacking() && !lunging { ATTACK_SLOW } else { 1.0 }
+        * if reeling.locked() { crate::combat::stagger::STAGGER_SLOW } else { 1.0 }
         * brush(&world, &blocks, [feet, mid])
         * p.wading.drag();
     // Quick to start and stop on the ground; little control in the air.
@@ -494,7 +496,7 @@ fn walk(
 }
 
 /// Put the camera at the player's eyes, with bob, sway and landing dip.
-fn ride_camera(time: Res<Time>, player: Res<Player>, body: Res<Body>, kick: Option<Res<crate::combat::feel::Kick>>, mut cam: Query<(&mut Transform, &FlyCamera)>) {
+fn ride_camera(time: Res<Time>, player: Res<Player>, body: Res<Body>, kick: Option<Res<crate::combat::feel::Kick>>, reeling: Option<Res<crate::combat::stagger::Stagger>>, mut cam: Query<(&mut Transform, &FlyCamera)>) {
     let Ok((mut tf, look)) = cam.single_mut() else { return };
     let p = &*player;
     let (s, b) = (p.bob_phase.sin(), p.bob);
@@ -506,6 +508,9 @@ fn ride_camera(time: Res<Time>, player: Res<Player>, body: Res<Body>, kick: Opti
     let dizzy_roll = (t * 0.9).sin() * 0.09 * body.dizzy;
     let dizzy_yaw = (t * 0.6).sin() * 0.05 * body.dizzy;
     let (kick_pitch, kick_roll, kick_yaw) = kick.map_or((0.0, 0.0, 0.0), |k| (k.pitch + k.jolt.x, k.roll, k.yaw + k.jolt.y));
+    // Staggered: thrown back, reeling, knees buckling.
+    let (reel_pitch, reel_yaw, reel_roll, reel_drop) = reeling.map_or((0.0, 0.0, 0.0, 0.0), |s| crate::combat::stagger::view(&s));
+    let (kick_pitch, kick_roll, kick_yaw) = (kick_pitch + reel_pitch, kick_roll + reel_roll, kick_yaw + reel_yaw);
     // Cold: quick trembling.
     let (shiver_pitch, shiver_yaw, shiver_roll) = crate::survival::shiver::offset(t, body.shiver);
     let kick_pitch = kick_pitch + shiver_pitch;
@@ -515,7 +520,7 @@ fn ride_camera(time: Res<Time>, player: Res<Player>, body: Res<Body>, kick: Opti
     let land_nod = p.dip * 0.15;
     let rotation = Quat::from_euler(EulerRot::YXZ, look.yaw + dizzy_yaw, look.pitch + s.abs() * 0.006 * b + kick_pitch + land_nod, roll);
     let right = rotation * Vec3::X;
-    tf.translation = p.pos + Vec3::Y * (p.eye + bob_y + p.dip) + Vec3::new(right.x, 0.0, right.z) * sway;
+    tf.translation = p.pos + Vec3::Y * (p.eye + bob_y + p.dip + reel_drop) + Vec3::new(right.x, 0.0, right.z) * sway;
     tf.rotation = rotation;
 }
 

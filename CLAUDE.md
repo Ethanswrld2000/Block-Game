@@ -481,6 +481,11 @@ This is not a Minecraft clone: original names, art, creatures and systems only.
   first person). You move at `player::ATTACK_SLOW` (half) while cutting or recoiling, after a short step in (`Swing::step`:
   slashes 0.35, heavy moves 0.7, `interact::LUNGE_TIME`). Camera: `Swing::nudge` turns the view a little the way the blade
   goes when a cut lands (`feel::Kick.yaw`), impacts from `feel::SHAKE_FROM` shake it briefly (`Kick.jolt`).
+- Player stagger: `combat::stagger`. Cutting into a foe's raised guard too often staggers you: `hits_to_stagger` (a sword
+  guard takes 4 of your hits, a shield fewer the better it is, from items.ron `shield.cost`: iron 2, wood/hide 3), counted per
+  foe (`Foe.blocks`, forgotten after `FORGET` 3 s, reset by a blow that gets through). Anything can write
+  `stagger::Staggered { strength }` (0..1; the gorilla's ground pound): the view is thrown back and reels, eyes dip, both
+  arms fly up (`view`, `arms`), and for `LOCK` of it no cuts, kicks or guard, walking at `STAGGER_SLOW`. No damage or launch.
 - Foe guard: guarding foes drop into a fighting stance (`Drive.brace`, `motion::brace`: lead leg forward, knees bent, hips
   lowered, both feet down; sword side leads, shield side behind a shield) and a sword guard brings the free fist up
   (`Limbs::foe_guard`). Heavy cuts no longer glow red (only their slower wind-up shows them). Eyes are wide, low

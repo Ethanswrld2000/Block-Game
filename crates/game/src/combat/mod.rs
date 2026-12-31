@@ -24,6 +24,7 @@ pub mod path;
 pub mod pounce;
 pub mod shield;
 pub mod stamina;
+pub mod stagger;
 mod saved;
 
 use bevy::prelude::*;
@@ -61,7 +62,7 @@ impl Plugin for CombatPlugin {
             .add_systems(crate::menu::GameUpdate, (lose_fallen, crate::lost::cull::<crate::portal::Ragdoll>))
             .add_message::<FoeSlain>()
             .add_message::<FoeLost>()
-            .add_plugins((feel::FeelPlugin, kick::KickPlugin))
+            .add_plugins((feel::FeelPlugin, kick::KickPlugin, stagger::StaggerPlugin))
             .add_systems(crate::menu::GameStartup, boss::spawn_bar)
             .add_systems(crate::menu::GameUpdate, boss::bar.after(FallSet))
             .add_systems(crate::menu::GamePostStartup, saved::load)
@@ -271,6 +272,8 @@ pub struct Foe {
     leap: Option<Vec3>,
     /// Seconds until it may leap again.
     leap_wait: f32,
+    /// Your hits on its guard so far (`stagger`: enough and you stagger).
+    pub blocks: stagger::Count,
 }
 
 impl Foe {
@@ -338,6 +341,7 @@ fn guard_input(
     items: Res<Items>,
     anim: Res<HandAnim>,
     mut guard: ResMut<Guard>,
+    reeling: Res<stagger::Stagger>,
 ) {
     let dt = time.delta_secs();
     guard.since_parry += dt;
@@ -348,7 +352,7 @@ fn guard_input(
     guard.shield = shield;
     // Not mid-cut (finish the swing first; a shield comes up anyway).
     let free = shield.is_some() || anim.arm(Hand::Right).t.is_none();
-    let up = (blade.is_some() || shield.is_some()) && !menus.open && mouse.pressed(MouseButton::Right) && free;
+    let up = (blade.is_some() || shield.is_some()) && !menus.open && mouse.pressed(MouseButton::Right) && free && !reeling.locked();
     guard.held = if up { guard.held + dt } else { 0.0 };
     guard.up = up;
     let want = if up { 1.0 } else { 0.0 };
@@ -491,6 +495,7 @@ fn spawn(
             mend: MEND_EVERY,
             leap: None,
             leap_wait: 0.0,
+            blocks: stagger::Count::default(),
         };
         let title = match elite {
             Some(e) => format!("{} {}", e.title(), k.title),
@@ -528,6 +533,11 @@ impl Blow {
     pub fn plain(damage: f32, breaks: bool) -> Self {
         Self { damage, breaks, backstab: ai::BACKSTAB, push: 1.0, cleave: 0.0 }
     }
+}
+
+/// The shield a foe carries in its left hand, if any.
+fn foe_shield(k: &FoeKind, items: &Items) -> Option<crate::items::Shield> {
+    k.offhand.as_deref().and_then(|n| items.id(n)).and_then(|i| items.get(i).shield)
 }
 
 /// What a blow on a foe does: blocked on its blade, its guard broken, or a
@@ -640,9 +650,12 @@ fn take_swings(
     mut bursts: MessageWriter<Burst>,
     mut impact: MessageWriter<feel::Impact>,
     mut anim: ResMut<crate::interact::HandAnim>,
+    (time, mut staggered): (Res<Time>, MessageWriter<stagger::Staggered>),
 ) {
     let quals = items.qualities();
+    let now = time.elapsed_secs();
     for s in swung.read() {
+        let mut reel = false;
         // Met only raised guards: your weapon bounces back off them.
         let (mut blocked, mut through) = (false, false);
         sound.write(PlaySound::new("swing").speed(if s.heavy { 0.8 } else { 1.25 }).gain(0.7));
@@ -677,8 +690,14 @@ fn take_swings(
             }
             let (strength, took, dealt) = hit_foe(tf, &mut foe, k, s.origin, &blow, &mut dice.0, &mut sound, &mut bursts);
             match took {
-                Took::Blocked => blocked = true,
-                _ => through = true,
+                Took::Blocked => {
+                    blocked = true;
+                    reel |= foe.blocks.blocked(now, stagger::hits_to_stagger(foe_shield(k, &items).as_ref()));
+                }
+                _ => {
+                    through = true;
+                    foe.blocks.reset();
+                }
             }
             if slam.is_some() {
                 // Knocked off its feet.
@@ -699,6 +718,10 @@ fn take_swings(
         }
         if blocked && !through && slam.is_none() {
             anim.rebound();
+        }
+        // Cut into its guard once too often: you stagger.
+        if reel && !through {
+            staggered.write(stagger::Staggered { strength: stagger::BLOCKED_STRENGTH });
         }
         // A kill sparks to the next foe.
         for (from, at, d) in sparks {
@@ -737,13 +760,19 @@ fn take_strikes(
     mut sound: MessageWriter<PlaySound>,
     mut bursts: MessageWriter<Burst>,
     mut impact: MessageWriter<feel::Impact>,
+    (time, items, mut staggered): (Res<Time>, Res<Items>, MessageWriter<stagger::Staggered>),
 ) {
     for s in strikes.read() {
         let Ok((_, tf, mut foe)) = foes.get_mut(s.entity) else { continue };
         let k = &book.kinds[foe.kind];
-        let (strength, _, _) = hit_foe(tf, &mut foe, k, cam.translation, &Blow::plain(s.damage, false), &mut dice.0, &mut sound, &mut bursts);
+        let (strength, took, _) = hit_foe(tf, &mut foe, k, cam.translation, &Blow::plain(s.damage, false), &mut dice.0, &mut sound, &mut bursts);
         if s.yours {
             impact.write(feel::Impact { strength });
+            if took != Took::Blocked {
+                foe.blocks.reset();
+            } else if foe.blocks.blocked(time.elapsed_secs(), stagger::hits_to_stagger(foe_shield(k, &items).as_ref())) {
+                staggered.write(stagger::Staggered { strength: stagger::BLOCKED_STRENGTH });
+            }
         }
     }
 }

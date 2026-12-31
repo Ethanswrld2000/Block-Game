@@ -395,6 +395,19 @@ impl HandAnim {
         }
     }
 
+    /// You stagger (`combat::stagger`): the cut under way, its recoil, a
+    /// charge and a queued cut are dropped.
+    pub fn knocked(&mut self) {
+        if self.right.striking {
+            self.right.t = None;
+            self.right.striking = false;
+        }
+        self.recoil = None;
+        self.charge = None;
+        self.queued = false;
+        self.lunge = (0.0, 0.0);
+    }
+
     /// Starts the step forward into `style` (nothing if it doesn't step).
     fn step_in(&mut self, style: Swing, heavy: bool) {
         let d = style.step(heavy);
@@ -685,7 +698,7 @@ fn use_hands(
         Option<Res<crate::world::Generator>>,
         ResMut<crate::survival::Survival>,
     ),
-    (blocks, boons, mut ore_chunks, bed, mut mine_station): (Res<Blocks>, Res<crate::delve::boons::Boons>, MessageWriter<OreChunk>, Res<crate::survival::camp::BedAim>, MessageWriter<crate::station::MineStation>),
+    (blocks, boons, mut ore_chunks, bed, mut mine_station, reeling): (Res<Blocks>, Res<crate::delve::boons::Boons>, MessageWriter<OreChunk>, Res<crate::survival::camp::BedAim>, MessageWriter<crate::station::MineStation>, Res<crate::combat::stagger::Stagger>),
     mode: Res<MoveMode>,
     player: Res<Player>,
     body: Res<crate::player::Body>,
@@ -726,7 +739,7 @@ fn use_hands(
     let landed = landed && !striking;
     anim.left.advance(dt);
     // Clicks only act while the mouse is captured (the first click captures it).
-    if cursor.grab_mode == CursorGrabMode::None || body.frozen {
+    if cursor.grab_mode == CursorGrabMode::None || body.frozen || reeling.locked() {
         mining.block = None;
         anim.charge = None;
         anim.queued = false;
