@@ -206,6 +206,66 @@ def main():
     dungeon()
     watcher()
     prism()
+    boss()
+
+
+def boss():
+    """`boss_gorilla`: the great jungle gorilla's bongo loop (game::gorilla, gorilla.ron `track`). 120 bpm,
+    48 beats (24 s) that loop exactly: a groove (beats 0-31), a crescendo of rolls (32-45), then BOOM on 46
+    and 47 and the drop on beat 0 of the next loop, where the third boom lands. Sounds wrap round the end so
+    the loop is seamless; keep the length and beats if you replace it."""
+    bpm, beats = 120.0, 48
+    spb = 60.0 / bpm
+    total = int(round(RATE * spb * beats))
+    out = np.zeros(total)
+    r = np.random.default_rng(48)
+
+    def put(x, at_beat, gain=1.0):
+        i = int(round(at_beat * spb * RATE)) % total
+        for k in range(len(x)):
+            out[(i + k) % total] += x[k] * gain
+
+    def drum(f0, f1, decay, slap=0.0):
+        tt = t(decay * 5)
+        f = f1 + (f0 - f1) * np.exp(-tt / 0.03)
+        body = np.sin(2 * np.pi * np.cumsum(f) / RATE) * env(len(tt), 0.001, decay)
+        hit = highpass(rng.uniform(-1, 1, len(tt)), 0.4) * env(len(tt), 0.0005, 0.012) * slap
+        return body + hit
+
+    hi = drum(520, 400, 0.07, 0.5)
+    lo = drum(330, 250, 0.11, 0.4)
+    conga = drum(200, 150, 0.18, 0.2)
+    tt = t(0.06)
+    shaker = highpass(rng.uniform(-1, 1, len(tt)), 0.6) * env(len(tt), 0.01, 0.02)
+    boom = drum(90, 42, 0.45, 0.6)
+    boom = boom + lowpass(rng.uniform(-1, 1, len(boom)), 0.01) * env(len(boom), 0.002, 0.5) * 6
+
+    # The groove: low on the beat, high answers, conga on 3, shakers on eighths.
+    pattern = [(0.0, lo), (0.5, hi), (0.75, hi), (1.5, hi), (2.0, conga), (2.5, hi), (3.0, lo), (3.5, hi), (3.75, hi)]
+    for bar in range(8):
+        for at, x in pattern:
+            put(x, bar * 4 + at, 0.8 + 0.2 * r.random())
+        for e in range(8):
+            put(shaker, bar * 4 + e * 0.5, 0.25 if e % 2 else 0.4)
+    # The crescendo: rolls getting thicker and louder, a rising swell under them.
+    for b in range(32, 46):
+        k = (b - 32) / 13.0
+        steps = 4 if b < 40 else 8
+        for s in range(steps):
+            put(hi if s % 2 else lo, b + s / steps, 0.35 + 0.75 * k)
+        put(conga, b, 0.5 + 0.6 * k)
+    sw0 = int(32 * spb * RATE)
+    sw1 = int(45.8 * spb * RATE)
+    n = sw1 - sw0
+    swell = lowpass(rng.uniform(-1, 1, n), 0.05) * np.linspace(0, 1, n) ** 2 * 0.9
+    out[sw0:sw1] += swell
+    # Boom, boom, and the drop on beat 0 (the loop's start): the heaviest, with the groove crashing back in.
+    put(boom, 46, 1.3)
+    put(boom, 47, 1.5)
+    put(boom, 0, 2.0)
+    put(conga, 0, 1.2)
+    put(lo, 0.25, 1.0)
+    save("boss_gorilla", out * 0.5)
 
 
 def watcher():

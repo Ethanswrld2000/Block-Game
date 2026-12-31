@@ -122,6 +122,9 @@ pub enum Step {
     Lids(f32, f32),
     /// Play a sound (sounds.ron / assets/sounds name).
     Sound(String),
+    /// Open a standing portal at a mark, its face to the camera: width, height, seconds held open.
+    /// Doesn't wait. (The evil ancestor's telepathic portals.)
+    Portal(Mark, f32, f32, f32),
 
     // ---- Airships (props that only live in the cutscene) ----
     /// An airship appears: name, mark, which way the bow points (degrees from the way you
@@ -276,6 +279,7 @@ pub fn until(s: &Step) -> Until {
         | Step::Flash(_)
         | Step::Lids(..)
         | Step::Sound(_)
+        | Step::Portal(..)
         | Step::Ship { .. }
         | Step::ShipTo(..)
         | Step::Fire(..)

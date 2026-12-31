@@ -736,6 +736,18 @@
             ),
         },
     ),
+    // The evil ancestor: only met in his cutscene (J_ancestor), gone through a portal before you can talk.
+    "ancestor": (
+        start: "greet",
+        again: "greet",
+        nodes: {
+            "greet": (
+                mood: Happy,
+                say: ["J_ancestor_08"],
+                choices: [(text: "Goodbye.", end: true)],
+            ),
+        },
+    ),
     "aunt": (
         start: "greet",
         again: "again",
