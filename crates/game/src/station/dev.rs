@@ -167,6 +167,7 @@ enum Press {
     Foe(usize),
     Worm,
     Watchers,
+    Wizard,
     Serpent,
     Season(usize),
     House,
@@ -292,7 +293,7 @@ pub(super) fn dev_click(
     (npcs, seasons, mut clock): (Res<NpcBook>, Res<Seasons>, ResMut<WorldClock>),
     (mut world, blocks): (ResMut<crate::world::World>, Res<crate::blocks::Blocks>),
     (creatures, foes, mut spawn_creature, mut spawn_foe): (Option<Res<Kinds>>, Res<FoeBook>, MessageWriter<SpawnCreature>, MessageWriter<SpawnFoe>),
-    (mut spawn_worm, mut spawn_serpent, mut spawn_watchers): (MessageWriter<SpawnWorm>, MessageWriter<SpawnSerpent>, MessageWriter<crate::watcher::SpawnWatchers>),
+    (mut spawn_worm, mut spawn_serpent, mut spawn_watchers, mut spawn_wizard): (MessageWriter<SpawnWorm>, MessageWriter<SpawnSerpent>, MessageWriter<crate::watcher::SpawnWatchers>, MessageWriter<crate::wizard::SpawnWizard>),
     mut skip: Skip,
 ) {
     let scrolled: f32 = wheel.read().map(|w| w.y).sum();
@@ -424,6 +425,11 @@ pub(super) fn dev_click(
         Press::Watchers => {
             spawn_watchers.write(crate::watcher::ahead(&cam, 10.0, 3));
             toast.write(Notice::info("Dev: three watcher angels are ahead of you"));
+        }
+        Press::Wizard => {
+            let (at, _) = spot_ahead(&world, &blocks, player.pos, cam.forward().as_vec3());
+            spawn_wizard.write(crate::wizard::SpawnWizard { at, boost: 1.0, astral: false });
+            toast.write(Notice::info("Dev: an eyeball wizard is in front of you"));
         }
         Press::Serpent => {
             let fwd = cam.forward().as_vec3();
@@ -687,6 +693,7 @@ fn creatures_tab(c: &mut ChildSpawnerCommands, theme: &Theme, creatures: Option<
     spawn_group(c, theme, "Foes", rest.into_iter().map(|(i, k)| (Press::Foe(i), k.title.clone())).collect());
     spawn_group(c, theme, "Bosses", bosses.into_iter().map(|(i, k)| (Press::Foe(i), k.title.clone())).collect());
     spawn_group(c, theme, "Giants", vec![(Press::Worm, "Giant worm".to_string()), (Press::Watchers, "Watcher angels".to_string()), (Press::Serpent, "Bone serpent".to_string())]);
+    spawn_group(c, theme, "Casters", vec![(Press::Wizard, "Eyeball wizard".to_string())]);
 }
 
 fn world_tab(c: &mut ChildSpawnerCommands, theme: &Theme, seasons: &Seasons, clock: &WorldClock) {

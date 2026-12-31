@@ -363,9 +363,19 @@ fn shooting_stars(
         let head = (from + run * t).normalize();
         let tail = (from + run * (t - 0.25).max(0.0)).normalize();
         let fade = (1.0 - t) * (t * 6.0).min(1.0);
-        let col = Color::linear_rgba(4.0 * fade, 3.2 * fade, 6.0 * fade, fade);
-        gizmos.line_gradient(eye + tail * STAR_DISTANCE, eye + head * STAR_DISTANCE, Color::linear_rgba(1.2, 0.6, 2.0, 0.0), col);
+        star_streak(&mut gizmos, eye + tail * STAR_DISTANCE, eye + head * STAR_DISTANCE, fade);
     }
+}
+
+/// A falling star's streak from `tail` (faded out) to `head` (bright), `fade`
+/// 0..1. Shared with the eyeball wizard's meteor (`game::wizard`).
+pub fn star_streak<C: GizmoConfigGroup>(gizmos: &mut Gizmos<C>, tail: Vec3, head: Vec3, fade: f32) {
+    gizmos.line_gradient(tail, head, Color::linear_rgba(1.2, 0.6, 2.0, 0.0), star_color(fade));
+}
+
+/// The bright head colour of a falling star at `fade` 0..1.
+pub fn star_color(fade: f32) -> Color {
+    Color::linear_rgba(4.0 * fade, 3.2 * fade, 6.0 * fade, fade)
 }
 
 #[cfg(test)]
