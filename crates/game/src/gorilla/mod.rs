@@ -25,6 +25,7 @@ use voxel::{BlockId, BlockPos};
 use crate::blocks::Blocks;
 use crate::camera::FlyCamera;
 use crate::combat::feel::{Impact, Kick};
+use crate::combat::stagger::Staggered;
 use crate::creatures::brain::Rng;
 use crate::interact::{Aimed, InteractSet, Strike, Swung};
 use crate::notice::Notice;
@@ -401,7 +402,7 @@ fn think(
     mode: Res<MoveMode>,
     mut fight: ResMut<Fight>,
     mut dice: ResMut<Dice>,
-    mut kick: ResMut<Kick>,
+    (mut kick, mut staggered): (ResMut<Kick>, MessageWriter<Staggered>),
     mut bodies: Query<(Entity, &mut GorillaBody)>,
     mut ids: Local<Option<Vec<BlockId>>>,
     (mut damage, mut sound, mut bursts): (MessageWriter<Damage>, MessageWriter<PlaySound>, MessageWriter<Burst>),
@@ -421,7 +422,7 @@ fn think(
         *t += dt;
         if (*t > 0.25 && player.on_ground) || *t > LAND_WAIT {
             fight.thrown = None;
-            stagger(&mut kick, 1.0);
+            staggered.write(Staggered { strength: 1.0 });
         }
     }
     for (e, mut b) in &mut bodies {
@@ -497,12 +498,6 @@ fn think(
     }
 }
 
-/// A stagger: a hard camera jolt for now.
-// TODO: also write `combat::stagger::Staggered { strength }` once the player stagger lands.
-fn stagger(kick: &mut Kick, strength: f32) {
-    kick.shake(strength);
-}
-
 /// The boss track plays while a gorilla fights near you; its drops time the
 /// ground pounds.
 #[allow(clippy::too_many_arguments)]
@@ -512,7 +507,7 @@ fn music(
     mut fight: ResMut<Fight>,
     mut player: ResMut<Player>,
     mode: Res<MoveMode>,
-    mut kick: ResMut<Kick>,
+    (mut kick, mut staggered): (ResMut<Kick>, MessageWriter<Staggered>),
     mut bodies: Query<&mut GorillaBody>,
     (mut damage, mut sound, mut bursts): (MessageWriter<Damage>, MessageWriter<PlaySound>, MessageWriter<Burst>),
 ) {
@@ -553,7 +548,7 @@ fn music(
                 player.vel.y = k.pound_launch;
                 player.on_ground = false;
                 damage.write(Damage { amount: k.pound_damage, cause: DamageCause::Blunt });
-                stagger(&mut kick, 1.0);
+                staggered.write(Staggered { strength: 1.0 });
             }
         }
     }
