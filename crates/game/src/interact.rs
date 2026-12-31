@@ -685,7 +685,7 @@ fn use_hands(
         Option<Res<crate::world::Generator>>,
         ResMut<crate::survival::Survival>,
     ),
-    (blocks, boons, mut ore_chunks, bed, mut mine_station): (Res<Blocks>, Res<crate::delve::boons::Boons>, MessageWriter<OreChunk>, Res<crate::survival::camp::BedAim>, MessageWriter<crate::station::MineStation>),
+    (blocks, boons, mut ore_chunks, bed, mut mine_station, face_bat): (Res<Blocks>, Res<crate::delve::boons::Boons>, MessageWriter<OreChunk>, Res<crate::survival::camp::BedAim>, MessageWriter<crate::station::MineStation>, Res<crate::bat::FaceBat>),
     mode: Res<MoveMode>,
     player: Res<Player>,
     body: Res<crate::player::Body>,
@@ -725,8 +725,9 @@ fn use_hands(
     }
     let landed = landed && !striking;
     anim.left.advance(dt);
-    // Clicks only act while the mouse is captured (the first click captures it).
-    if cursor.grab_mode == CursorGrabMode::None || body.frozen {
+    // Clicks only act while the mouse is captured (the first click captures it). A bat on your face
+    // takes every click (`bat::shake_off`).
+    if cursor.grab_mode == CursorGrabMode::None || body.frozen || face_bat.on.is_some() {
         mining.block = None;
         anim.charge = None;
         anim.queued = false;

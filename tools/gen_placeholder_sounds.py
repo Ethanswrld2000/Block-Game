@@ -206,6 +206,22 @@ def main():
     dungeon()
     watcher()
     prism()
+    bats()
+
+
+def bats():
+    """Bats: a thin chittering squeak, a leathery flap, a bite, a wet sucking pulse, and the squeal when torn off."""
+    tt = t(0.35)
+    f = 3200 + 900 * np.sin(2 * np.pi * 38 * tt)
+    save("bat_squeak", np.sin(2 * np.pi * np.cumsum(f) / RATE) * (0.5 + 0.5 * np.sign(np.sin(2 * np.pi * 26 * tt))) * env(len(tt), 0.005, 0.1) * 0.6)
+    tt = t(0.18)
+    save("bat_flap", lowpass(noise(0.18), 0.06) * np.sin(np.pi * tt / 0.18) ** 2 * 1.2)
+    tt = t(0.2)
+    save("bat_bite", highpass(noise(0.2), 0.4) * env(len(tt), 0.001, 0.03) + np.sin(2 * np.pi * 180 * tt) * env(len(tt), 0.002, 0.06) * 0.6)
+    tt = t(0.6)
+    save("bat_suck", lowpass(noise(0.6), 0.03) * (0.5 + 0.5 * np.sin(2 * np.pi * 3.3 * tt)) ** 2 * 2.0 + np.sin(2 * np.pi * (90 + 30 * np.sin(2 * np.pi * 3.3 * tt)) * tt) * 0.2)
+    tt = t(0.4)
+    save("bat_torn", np.sin(2 * np.pi * np.cumsum(2600 - 2400 * tt / 0.4) / RATE) * env(len(tt), 0.003, 0.12) + highpass(noise(0.4), 0.3) * env(len(tt), 0.002, 0.05) * 0.5)
 
 
 def watcher():
