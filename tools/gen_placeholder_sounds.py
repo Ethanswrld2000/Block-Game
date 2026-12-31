@@ -206,6 +206,7 @@ def main():
     dungeon()
     watcher()
     prism()
+    tensillator()
 
 
 def watcher():
@@ -219,6 +220,20 @@ def watcher():
     save("watcher_lunge", highpass(noise(0.45), 0.08) * np.sin(np.pi * tt / 0.45) ** 3 + np.sin(2 * np.pi * np.cumsum(500 - 300 * tt / 0.45) / RATE) * env(len(tt), 0.02, 0.15) * 0.3)
     tt = t(0.3)
     save("watcher_hurt", np.sin(2 * np.pi * np.cumsum(1100 - 1500 * tt) / RATE) * env(len(tt), 0.005, 0.08) + lowpass(noise(0.3), 0.1) * env(len(tt), 0.002, 0.04))
+
+
+def tensillator():
+    """The tensillator: a wet, splintering rip, the whoosh of a throw, and a deep grinding groan when hit."""
+    tt = t(0.5)
+    crack = highpass(noise(0.5), 0.25) * env(len(tt), 0.002, 0.06) * 1.2
+    tear = lowpass(noise(0.5), 0.05) * np.sin(np.pi * tt / 0.5) ** 2 * (0.6 + 0.4 * np.sin(2 * np.pi * 31 * tt))
+    save("tensillator_rip", crack + tear * 2.5)
+    tt = t(0.4)
+    save("tensillator_throw", highpass(noise(0.4), 0.1) * np.sin(np.pi * tt / 0.4) ** 2 * 0.9)
+    tt = t(0.7)
+    f = 95 - 40 * tt / 0.7 + 8 * np.sin(2 * np.pi * 13 * tt)
+    groan = sum(np.sin(2 * np.pi * np.cumsum(f * m) / RATE) / m for m in (1, 2.02, 3.1))
+    save("tensillator_hurt", groan * env(len(tt), 0.01, 0.35) + lowpass(noise(0.7), 0.03) * env(len(tt), 0.005, 0.2) * 1.5)
 
 
 def prism():
