@@ -180,6 +180,7 @@ struct Trip<'w, 's> {
     story: Res<'w, crate::cutscene::Story>,
     data: Res<'w, Data>,
     chests: ResMut<'w, crate::inventory::Chests>,
+    gorilla: MessageWriter<'w, crate::gorilla::SpawnGorilla>,
 }
 
 impl Trip<'_, '_> {
@@ -336,11 +337,15 @@ fn run_visit(
         && isle.kind == IsleKind::Boss
         && pos.y >= (isle.top - 1) as f32
         && v.woke.insert(isle.cell)
-        && let Some(kind) = find(&theme.boss)
     {
         let at = Vec3::from_array(area.boss_spot(&isle));
-        spawn.write(SpawnFoe { boost: strength * rules::boss_boost(v.seconds), tag: boss_tag(isle.cell), ..SpawnFoe::new(kind, at) });
-        toast.write(Notice::warn(book.kinds[kind].title.clone()).detail("Something the court keeps here wakes"));
+        if theme.boss == crate::gorilla::BOSS {
+            // The jungle's boss is a fight of its own (`game::gorilla`), opened by the evil ancestor's cutscene.
+            trip.gorilla.write(crate::gorilla::SpawnGorilla { at, tag: boss_tag(isle.cell), boost: strength * rules::boss_boost(v.seconds), intro: true });
+        } else if let Some(kind) = find(&theme.boss) {
+            spawn.write(SpawnFoe { boost: strength * rules::boss_boost(v.seconds), tag: boss_tag(isle.cell), ..SpawnFoe::new(kind, at) });
+            toast.write(Notice::warn(book.kinds[kind].title.clone()).detail("Something the court keeps here wakes"));
+        }
     }
     // Waves: from the islands round you, over the bridges.
     // Foes left far behind go (so new waves can come).

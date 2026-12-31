@@ -34,10 +34,11 @@ impl Plugin for SoundPlugin {
         app.insert_resource(spec)
             .add_audio_source::<Muffled>()
             .add_message::<PlaySound>()
+            .init_resource::<BossMusic>()
             .add_systems(crate::menu::GameStartup, load_bank)
             .add_systems(
                 crate::menu::GameUpdate,
-                (footsteps, mining, fights, spells, level_up, thunder, spirits, play, loops, muffle, music)
+                (footsteps, mining, fights, spells, level_up, thunder, spirits, play, loops, muffle, music, boss_music)
                     .chain()
                     .after(crate::creatures::CreatureSet)
                     .after(crate::survival::SurvivalSet),
@@ -545,16 +546,24 @@ fn music(
     clock: Res<crate::clock::WorldClock>,
     bank: Option<ResMut<Bank>>,
     server: Res<AssetServer>,
-    mut playing: Query<&mut AudioSink, With<Music>>,
+    mut playing: Query<(Entity, &mut AudioSink), With<Music>>,
+    boss: Res<BossMusic>,
     mut state: Local<(Option<f32>, usize, u64)>,
 ) {
     let Some(mut bank) = bank else { return };
+    let level = spec.volume("music") * settings.volume * settings.music;
+    // A boss's own track takes over: the usual music stops while it plays.
+    if boss.track.is_some() {
+        for (e, _) in &playing {
+            commands.entity(e).despawn();
+        }
+        return;
+    }
     let (wait, count, seed) = &mut *state;
     if *seed == 0 {
         *seed = 0xB0_6A11;
     }
-    let level = spec.volume("music") * settings.volume * settings.music;
-    if let Some(mut sink) = playing.iter_mut().next() {
+    if let Some((_, mut sink)) = playing.iter_mut().next() {
         sink.set_volume(Volume::Linear(level));
         return;
     }
@@ -579,6 +588,57 @@ fn music(
 /// The music track playing.
 #[derive(Component)]
 struct Music;
+
+/// A boss fight's own looping track (`game::gorilla`). Set `track` to a sound
+/// name to play it (the usual music stops), `None` to stop it. `clock` is how
+/// long it has played, from the moment it really started (its sink exists),
+/// in real seconds, so a fight can time things to its beats.
+#[derive(Resource, Default)]
+pub struct BossMusic {
+    pub track: Option<String>,
+    pub clock: Option<f32>,
+}
+
+/// The boss track playing and its name.
+#[derive(Component)]
+struct BossTrack(String);
+
+#[allow(clippy::too_many_arguments)]
+fn boss_music(
+    mut commands: Commands,
+    time: Res<Time<Real>>,
+    spec: Res<SoundSpec>,
+    settings: Res<Settings>,
+    bank: Option<ResMut<Bank>>,
+    server: Res<AssetServer>,
+    mut boss: ResMut<BossMusic>,
+    mut tracks: Query<(Entity, &BossTrack, Option<&mut AudioSink>)>,
+) {
+    let Some(mut bank) = bank else { return };
+    let level = spec.volume("music") * settings.volume * settings.music;
+    let mut have = false;
+    for (e, t, sink) in &mut tracks {
+        if boss.track.as_deref() != Some(t.0.as_str()) {
+            commands.entity(e).despawn();
+            continue;
+        }
+        have = true;
+        if let Some(mut sink) = sink {
+            sink.set_volume(Volume::Linear(level));
+            let c = boss.clock.get_or_insert(0.0);
+            *c += time.delta_secs();
+        }
+    }
+    match boss.track.clone() {
+        Some(name) if !have => {
+            boss.clock = None;
+            let h = bank.handles.entry(name.clone()).or_insert_with(|| server.load(format!("sounds/{name}.ogg"))).clone();
+            commands.spawn((BossTrack(name), AudioPlayer(h), PlaybackSettings::LOOP.with_volume(Volume::Linear(level))));
+        }
+        None => boss.clock = None,
+        _ => {}
+    }
+}
 
 /// Spirits murmur now and then when they're close.
 fn spirits(

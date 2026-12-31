@@ -1081,6 +1081,20 @@ This is not a Minecraft clone: original names, art, creatures and systems only.
   (`player::stand_height`), other solid blocks whole; snow layers, puddles, plants, torches and chains are passed through.
   Used by the player, NPCs, foes, creatures (ledges up to `creatures::STEP_UP` 0.5 walked up) and dropped items
   (rest on table tops and seats; lifted out if a block is put over them).
+- Jungle boss: `game::gorilla` (numbers in `assets/data/gorilla.ron`, pure rules in `gorilla::rules`). A dungeon theme whose
+  `boss` is `gorilla::BOSS` ("great_gorilla") gets this fight instead of a foes.ron boss (`astral::visit`, `SpawnGorilla` with
+  the boss island's tag; its fall writes `FoeSlain`, so the place clears as usual). The first time, cutscene `J_ancestor`
+  plays first (place `jungle_arena` = the boss spot): the evil ancestor Corvane Hessly (npcs.ron `ancestor`) shows the
+  court visions through telepathic portals (cutscene step `Portal(mark, width, height, hold)`: a standing portal facing the
+  camera), talks, and escapes through one; then the gorilla drops in from 14 blocks up. It knuckle-runs, swipes, grabs you
+  (`Mode::Hold`: you're held over its head; hit it and it drops you) and throws you, and leaps to hanging vines (blocks
+  `rope`, `hanging_vine*`, `vine_*` strands 3+ long with air below) to swing with no damping, letting go aimed at you
+  `release_boost` faster. Musical: while it fights near you its bongo loop plays (`sound::BossMusic { track, clock }`: the
+  usual music stops; `clock` = real seconds since it started) and gorilla.ron `track` (bpm, loop beats, drop beats) times
+  `Mode::Pound`: boom on the two beats before each drop and on the drop; the third launches you up `pound_launch` and
+  staggers you if you're on the ground within `pound_radius`. Track: `boss_gorilla` (`gen_placeholder_sounds.py --only boss_`,
+  120 bpm, 48 beats = 24 s, drop on beat 0; keep the timing if it's replaced). Ctrl+Shift+G or the dev menu's Creatures tab
+  spawns one ahead (no cutscene). Not saved.
 - Next: see `docs/GAMEPLAY_LOOP.md`.
 
 ## Testing without a screen
