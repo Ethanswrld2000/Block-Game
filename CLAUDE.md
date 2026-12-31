@@ -942,6 +942,13 @@ This is not a Minecraft clone: original names, art, creatures and systems only.
   dev menu's Creatures tab ("Giant worm") or Ctrl+Shift+U spawns one.
   Screenshots: `BLOCKGAME_WORM=19[:1.2]` runs a worm's hunt for a spot that far ahead of the camera until it's that many
   seconds into a leap, then holds it still.
+  Ice worm (worm.ron is a list of kinds; `ice`, the Rime Gnawer, index `rules::ICE_WORM`): every segment wears an ice
+  `shell` that takes blows first (`rules::Blow`: Shell/Cracked/Flesh/Dead; the cracking blow does nothing more, the plates
+  and spikes come off); `frost_hide` makes body touches Chill; `fast_in` blocks (snow, ice) speed it by `fast`
+  (`Worm.pace`); at middle range (`rear.range`, past `leap_range`) it rears its head `rise` out of the ground, looks at
+  you and spits icicle fans (`Mode::Rear`, `Event::Spit` -> `combat::Shoot`), then sinks back; it leaps only up close.
+  `wild` turns one up by itself in the Snowy Mountains (one at a time, gone past `gone`). Dev menu Creatures tab "Ice worm";
+  `BLOCKGAME_WORM_KIND=ice`, `BLOCKGAME_WORM=20:rear` holds it reared.
 - Watcher angel: `game::watcher` (numbers in `assets/data/watcher.ron`, pure rules in `watcher::rules`). A flying eye with
   feathered wings and a gold halo (box model: eyeball with veins, iris + pupil that move to where it looks, lids that blink,
   narrow while it circles and open wide to scream). States: Wander (drifts round where it came in) -> Circle (orbits you

@@ -165,7 +165,7 @@ enum Press {
     Npc(usize),
     Creature(usize),
     Foe(usize),
-    Worm,
+    Worm(usize),
     Watchers,
     Serpent,
     Season(usize),
@@ -416,10 +416,11 @@ pub(super) fn dev_click(
                 toast.write(Notice::info(format!("Dev: a {} is in front of you", kind.title)));
             }
         }
-        Press::Worm => {
+        Press::Worm(kind) => {
             let fwd = cam.forward().as_vec3();
-            spawn_worm.write(SpawnWorm { at: player.pos + Vec3::new(fwd.x, 0.0, fwd.z).normalize_or(Vec3::NEG_Z) * WORM_AHEAD });
-            toast.write(Notice::info("Dev: a giant worm is under the ground ahead of you"));
+            spawn_worm.write(SpawnWorm { at: player.pos + Vec3::new(fwd.x, 0.0, fwd.z).normalize_or(Vec3::NEG_Z) * WORM_AHEAD, kind, wild: false });
+            let what = if kind == 0 { "a giant worm" } else { "an ice worm" };
+            toast.write(Notice::info(format!("Dev: {what} is under the ground ahead of you")));
         }
         Press::Watchers => {
             spawn_watchers.write(crate::watcher::ahead(&cam, 10.0, 3));
@@ -686,7 +687,7 @@ fn creatures_tab(c: &mut ChildSpawnerCommands, theme: &Theme, creatures: Option<
     let (bosses, rest): (Vec<_>, Vec<_>) = foes.kinds.iter().enumerate().partition(|(_, k)| k.boss.is_some());
     spawn_group(c, theme, "Foes", rest.into_iter().map(|(i, k)| (Press::Foe(i), k.title.clone())).collect());
     spawn_group(c, theme, "Bosses", bosses.into_iter().map(|(i, k)| (Press::Foe(i), k.title.clone())).collect());
-    spawn_group(c, theme, "Giants", vec![(Press::Worm, "Giant worm".to_string()), (Press::Watchers, "Watcher angels".to_string()), (Press::Serpent, "Bone serpent".to_string())]);
+    spawn_group(c, theme, "Giants", vec![(Press::Worm(0), "Giant worm".to_string()), (Press::Worm(crate::worm::rules::ICE_WORM), "Ice worm".to_string()), (Press::Watchers, "Watcher angels".to_string()), (Press::Serpent, "Bone serpent".to_string())]);
 }
 
 fn world_tab(c: &mut ChildSpawnerCommands, theme: &Theme, seasons: &Seasons, clock: &WorldClock) {
