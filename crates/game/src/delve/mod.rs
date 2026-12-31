@@ -721,10 +721,15 @@ mod tests {
         let reg = voxel::BlockRegistry::from_ron(include_str!("../../../../assets/data/blocks.ron"), &tiles).unwrap();
         let d = worldgen::Delves::load(include_str!("../../../../assets/data/dungeons.ron"), include_str!("../../../../assets/data/rooms.ron"), &reg).unwrap();
         for t in &d.themes {
-            for name in t.def.foes.iter().chain([&t.def.warden, &t.def.boss]) {
+            // The jungle gorilla is a fight of its own (`game::gorilla`), not a foes.ron kind; only astral visits use it.
+            let gorilla = t.def.boss == crate::gorilla::BOSS;
+            for name in t.def.foes.iter().chain([&t.def.warden]).chain((!gorilla).then_some(&t.def.boss)) {
                 assert!(book.kinds.iter().any(|k| &k.name == name), "{}: no foe `{name}`", t.def.name);
             }
             for (kind, wave) in [(SpawnKind::Guard, 0), (SpawnKind::Pack, 1), (SpawnKind::Boss, 0)] {
+                if gorilla && kind == SpawnKind::Boss {
+                    continue;
+                }
                 for x in 0..12 {
                     let s = SpawnPoint { pos: [x, 0, x * 3], kind, room: 1, wave, elite: false };
                     let k = kind_for(&book, &t.def, &s, 2, 2).expect("a kind");
