@@ -957,6 +957,14 @@ This is not a Minecraft clone: original names, art, creatures and systems only.
   splits: one health pool (`Serpent::hit`), a blue bar under the boss bar. It arrives skull first up through a big flat
   `portal::OpenPortal` (`PORTAL_SCALE` skull sizes, held for `rules::rise_seconds`; `Mode::Rise`, eyes shut until it's out). In the astral plane it's rolled for every `spawn_roll` s while none
   is about (`serpent::rules::spawn_chance`: rare at threat 1, likelier each level) and goes when the visit ends; dev menu Creatures tab "Bone serpent". Not saved.
+- Tensillator: `game::tensillator` (numbers and model in `assets/data/tensillator.ron`, pure rules in `tensillator::rules`).
+  A walking heap of lumps on four mismatched legs with pieces (`pieces`: Bone/Blade/Plank/Rock/Pipe) stuck in it. Close by
+  (`reach`) it rips the piece nearest its arm out (Rip) and swings it `swings` times (Windup -> Swing), then pushes it back
+  (Reattach); from `throw_min`..`throw_max` it rips one out and throws it on a ballistic arc (`rules::aim_throw`; a held piece
+  is thrown too if you back off). Thrown or knocked-off pieces grow back after `regrow`; with none left it bashes with its arm.
+  Blows at least `shed_at` knock a piece off; dying, it comes apart. Guard blocks swings and throws (parry staggers it). On the
+  astral plane it comes only in the chains in `spawning.areas` (1 = the jungle), out of a flat portal; goes with the visit;
+  dev menu Creatures tab "Tensillator". Not saved. Sounds `tensillator_*` (`gen_placeholder_sounds.py --only tensillator_`).
 - Void prism: off for now (Ethan: doesn't match the art style; prism.ron `enabled: false`: it never comes on the plane, Ctrl+Shift+L
   does nothing, and it isn't in the dev menu; the code stays). `game::prism` (numbers in `assets/data/prism.ron`, pure rules in `prism::rules`). A floating double pyramid
   (dark violet body, glowing green seam and edges, `double_pyramid` mesh) of the astral plane. Drift (hovers `range` 14
