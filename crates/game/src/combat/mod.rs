@@ -230,6 +230,7 @@ pub struct Bolt {
 }
 
 #[derive(Component, Debug)]
+#[require(crate::velocity::Velocity)]
 pub struct Foe {
     pub kind: usize,
     pub health: f32,

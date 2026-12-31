@@ -51,7 +51,7 @@ impl Plugin for PlayerPlugin {
                 crate::menu::GameUpdate,
                 (
                     toggle_mode,
-                    walk.run_if(resource_equals(MoveMode::Walk)).run_if(crate::airship::not_aboard),
+                    walk.run_if(resource_equals(MoveMode::Walk)).run_if(crate::airship::not_aboard).run_if(crate::rope::not_holding),
                     ride_camera.run_if(resource_equals(MoveMode::Walk)),
                     follow_fly_camera.run_if(resource_equals(MoveMode::Fly)),
                 )
@@ -275,7 +275,7 @@ fn hits(world: &World, blocks: &Blocks, pos: Vec3, height: f32) -> bool {
 const STEP_UP: f32 = 0.5;
 
 /// Move along one axis, stopping flush against blocks. Returns true if blocked.
-fn move_axis(world: &World, blocks: &Blocks, p: &mut Player, axis: usize, amount: f32) -> bool {
+pub(crate) fn move_axis(world: &World, blocks: &Blocks, p: &mut Player, axis: usize, amount: f32) -> bool {
     let height = p.height();
     crate::collide::slide(&crate::collide::world_boxes(world, blocks), &mut p.pos, HALF_WIDTH, height, axis, amount)
 }
@@ -291,7 +291,7 @@ fn brush(world: &World, blocks: &Blocks, cells: [BlockPos; 2]) -> f32 {
 pub const ATTACK_SLOW: f32 = 0.5;
 
 #[allow(clippy::too_many_arguments, clippy::type_complexity)]
-fn walk(
+pub(crate) fn walk(
     time: Res<Time>,
     keys: Res<ButtonInput<KeyCode>>,
     world: Res<World>,

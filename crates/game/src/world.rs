@@ -119,6 +119,10 @@ pub struct World {
     stops_light: Arc<Vec<bool>>,
     /// Shaped blocks that appeared or went away, for the systems that draw them.
     pub shape_events: Vec<ShapeEvent>,
+    /// Per block id: a hanging strand (`shape: rope`), drawn by `game::rope`.
+    ropes: Arc<Vec<bool>>,
+    /// Rope and hanging vine blocks that appeared or went away (`game::rope`).
+    pub rope_events: Vec<ShapeEvent>,
     /// Every cell `set_block` changed since `game::cover` last looked (water
     /// next to it may start to flow).
     pub changed: Vec<BlockPos>,
@@ -204,6 +208,12 @@ impl World {
         }
         if self.shaped.get(block.0 as usize).copied().unwrap_or(false) {
             self.shape_events.push(ShapeEvent::Added(p, block));
+        }
+        if self.ropes.get(old.0 as usize).copied().unwrap_or(false) {
+            self.rope_events.push(ShapeEvent::Removed(p));
+        }
+        if self.ropes.get(block.0 as usize).copied().unwrap_or(false) {
+            self.rope_events.push(ShapeEvent::Added(p, block));
         }
         let Some(c) = self.chunks.get_mut(&cp) else { return false };
         Arc::make_mut(&mut c.data).set(x, y, z, block);
@@ -443,6 +453,7 @@ pub fn setup_generator(
         info!("{} at {} {} (radius {})", wg.biomes.get(z.biome).title, z.x, z.z, z.radius);
     }
     world.shaped = Arc::new(blocks.registry.iter().map(|(_, d)| d.shape == voxel::Shape::Torch).collect());
+    world.ropes = Arc::new(blocks.registry.iter().map(|(_, d)| d.shape == voxel::Shape::Rope).collect());
     world.stops_light = Arc::new(blocks.light.blocks.clone());
     player.pos = Vec3::new(x as f32 + 0.5, y as f32, z as f32 + 0.5);
     for mut tf in &mut cam {
@@ -572,14 +583,17 @@ fn collect_generated(mut world: ResMut<World>) {
         world.gen_tasks.remove(&p);
         // Find any torches (or other shaped blocks) so they get drawn.
         let shaped: Vec<BlockId> = (0..world.shaped.len()).filter(|&i| world.shaped[i]).map(|i| BlockId(i as u16)).collect();
-        if shaped.iter().any(|b| chunk.may_contain(*b)) {
+        let ropes: Vec<BlockId> = (0..world.ropes.len()).filter(|&i| world.ropes[i]).map(|i| BlockId(i as u16)).collect();
+        if shaped.iter().chain(&ropes).any(|b| chunk.may_contain(*b)) {
             let o = p.origin();
             let dense = chunk.to_dense();
             for (i, b) in dense.iter().enumerate() {
-                if shaped.contains(b) {
+                let (torch, rope) = (shaped.contains(b), ropes.contains(b));
+                if torch || rope {
                     let (x, z, y) = (i % CHUNK_SIZE, (i / CHUNK_SIZE) % CHUNK_SIZE, i / (CHUNK_SIZE * CHUNK_SIZE));
                     let bp = BlockPos::new(o.x + x as i32, o.y + y as i32, o.z + z as i32);
-                    world.shape_events.push(ShapeEvent::Added(bp, *b));
+                    let list = if torch { &mut world.shape_events } else { &mut world.rope_events };
+                    list.push(ShapeEvent::Added(bp, *b));
                 }
             }
         }

@@ -229,4 +229,8 @@
     (name: "jungle_leaves", top: "jungle_leaves", opaque: false, foliage: true, hardness: 0.9, material: "plant", tree: crown),
     (name: "jungle_log_x", top: "jungle_log_top", side: "jungle_log_side", hardness: 4.5, material: "log", axis: x),
     (name: "jungle_log_z", top: "jungle_log_top", side: "jungle_log_side", hardness: 4.5, material: "log", axis: z),
+    // Hanging strands (game::rope): a column of them hangs from the block above and swings as one;
+    // E grabs it. hanging_vine is the same rope with a vine's look (for jungle trees).
+    (name: "rope", top: "rope", solid: false, opaque: false, hardness: 0.3, material: "plant", shape: rope),
+    (name: "hanging_vine", top: "hanging_vine", solid: false, opaque: false, hardness: 0.35, material: "plant", shape: rope),
 ]

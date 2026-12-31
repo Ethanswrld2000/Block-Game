@@ -922,7 +922,21 @@ fn use_hands(
         // Aiming at a plant puts the block in its place.
         let is_plant = |p: BlockPos| world.block(p).is_some_and(|b| blocks.registry.get(b).shape.is_detail());
         let into = if is_plant(hit.block) { hit.block } else { hit.before };
-        let free = world.block(into).is_some_and(|b| !blocks.registry.get(b).solid && !matches!(blocks.registry.get(b).shape, voxel::Shape::Torch | voxel::Shape::Model));
+        // Rope hangs: aimed at a rope, it goes on at the bottom of that rope;
+        // anywhere else only under something that holds it.
+        let is_rope = |p: BlockPos| world.block(p).is_some_and(|b| blocks.registry.get(b).shape == voxel::Shape::Rope);
+        let hanging = blocks.registry.get(place).shape == voxel::Shape::Rope;
+        let into = if hanging && is_rope(hit.block) {
+            let mut q = hit.block;
+            while is_rope(q) && q.y > worldgen::WORLD_FLOOR {
+                q.y -= 1;
+            }
+            q
+        } else {
+            into
+        };
+        let hung = !hanging || holds(&world, &blocks, blocks.registry.get(place), into, [0, 1, 0]);
+        let free = hung && world.block(into).is_some_and(|b| !blocks.registry.get(b).solid && !matches!(blocks.registry.get(b).shape, voxel::Shape::Torch | voxel::Shape::Model));
         // Never inside yourself (solid blocks only; a torch can go at your feet).
         let blocks_player = blocks.registry.get(place).solid && player.overlaps(into);
         // Nothing can be built at or above the world's ceiling.
