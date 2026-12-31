@@ -1004,6 +1004,15 @@ This is not a Minecraft clone: original names, art, creatures and systems only.
   tag `astral::TAG | 0x60`). Dev menu Creatures tab "Climbers", Ctrl+Shift+B a cave spider. On the astral plane
   `spider::packs` brings packs of spiders.ron `astral.kind` (spirit spiders) onto your island or a bridged one, only in the
   chains listed in `astral.areas` (1, the spirit jungle), faster and more as `astral::rules::pressure` rises. Not saved.
+- Jungle creatures: `spirit_warrior` in foes.ron (NPC-rig ghost, green glow, feather crest, bark mask, flint spear) and the
+  existing `spirit_jaguar` are the jungle theme's foes. Bats: `game::bat` (kinds in `assets/data/bats.ron`, pure rules in
+  `bat::rules`): Roam -> Circle (jinking orbit over your head) -> Swoop (dive at your eyes) -> Climb; blows and a raised guard
+  throw them (Hurt). `spirit_bat`: glowing swarms of 4-7. `night_bat`: big and dark; a dive that meets you with your guard down
+  latches onto your face (`bat::FaceBat`; drawn in front of your eyes, wings wrapped round), drinks `drain` a second straight
+  from the Blood bar, and is torn off by `clicks` attack clicks (forgotten at `fade` a second), or lets go after `hold`; while
+  it's on, `interact` ignores clicks and each one punches. Flocks come during astral visits to bats.ron `places` (chain 1, the
+  jungle), sooner as the pressure grows. Dev menu Creatures tab: "Spirit bats", "Night bat". Sounds `bat_*`
+  (`gen_placeholder_sounds.py --only bat_`). Screenshots: `BLOCKGAME_BAT=spirit|night|face`. Not saved.
 - Void prism: off for now (Ethan: doesn't match the art style; prism.ron `enabled: false`: it never comes on the plane, Ctrl+Shift+L
   does nothing, and it isn't in the dev menu; the code stays). `game::prism` (numbers in `assets/data/prism.ron`, pure rules in `prism::rules`). A floating double pyramid
   (dark violet body, glowing green seam and edges, `double_pyramid` mesh) of the astral plane. Drift (hovers `range` 14
