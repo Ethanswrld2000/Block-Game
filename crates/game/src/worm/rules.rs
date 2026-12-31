@@ -18,9 +18,14 @@ const SHY: f32 = 1.6;
 /// Body segments keep this share of their summed half sizes apart.
 const ROOM: f32 = 0.95;
 
+/// The ice worm's place in worm.ron (the dev menu spawns it by this; tested).
+pub const ICE_WORM: usize = 1;
+
 /// A worm kind (`assets/data/worm.ron`).
 #[derive(Deserialize, Debug, Clone)]
 pub struct WormKind {
+    /// Short name code uses (`SpawnWorm`, the dev menu).
+    pub id: String,
     pub name: String,
     pub segments: usize,
     pub size: f32,
@@ -53,10 +58,84 @@ pub struct WormKind {
     pub body_color: (f32, f32, f32),
     pub ring_color: (f32, f32, f32),
     pub fang_color: (f32, f32, f32),
+    /// Ice armour on every segment: blows crack it before they reach the
+    /// flesh (a blow that cracks it does nothing more). 0 = none.
+    #[serde(default)]
+    pub shell: f32,
+    #[serde(default)]
+    pub shell_color: (f32, f32, f32),
+    /// Its body is freezing: touching it wears Fatigue (Chill), not bruises.
+    #[serde(default)]
+    pub frost_hide: bool,
+    /// Rears its head out of the ground at middle range and spits.
+    #[serde(default)]
+    pub rear: Option<Rear>,
+    /// Blocks it swims through faster, and how much faster.
+    #[serde(default)]
+    pub fast_in: Vec<String>,
+    #[serde(default = "one")]
+    pub fast: f32,
+    /// Turns up by itself near you in these biomes.
+    #[serde(default)]
+    pub wild: Option<Wild>,
 }
 
-pub fn load(text: &str) -> Result<WormKind, String> {
-    ron::from_str(text).map_err(|e| e.to_string())
+fn one() -> f32 {
+    1.0
+}
+
+/// Rearing up and spitting (`Mode::Rear`).
+#[derive(Deserialize, Debug, Clone)]
+pub struct Rear {
+    /// Rears when you're further than `leap_range` but within this (flat).
+    pub range: f32,
+    /// How far out of the ground the head stands, and how fast it rises.
+    pub rise: f32,
+    pub speed: f32,
+    /// Seconds it stands up spitting before it sinks back.
+    pub hold: f32,
+    /// Seconds between volleys, shots per volley and their fan (degrees).
+    pub every: f32,
+    pub count: u32,
+    pub spread: f32,
+    pub damage: f32,
+    pub bolt_speed: f32,
+    pub cause: crate::creatures::data::Cause,
+    pub color: (f32, f32, f32),
+    /// Seconds before it may rear again.
+    pub cooldown: f32,
+}
+
+/// Where it turns up by itself.
+#[derive(Deserialize, Debug, Clone)]
+pub struct Wild {
+    pub biomes: Vec<String>,
+    /// Seconds between tries, and the chance each try.
+    pub every: f32,
+    pub chance: f32,
+    /// How far from you it comes up (flat), and past what distance it's gone.
+    pub near: f32,
+    pub far: f32,
+    pub gone: f32,
+}
+
+/// Every kind, in file order (the first is the plain giant worm).
+pub fn load(text: &str) -> Result<Vec<WormKind>, String> {
+    let kinds: Vec<WormKind> = ron::from_str(text).map_err(|e| e.to_string())?;
+    if kinds.is_empty() {
+        return Err("no worm kinds".into());
+    }
+    for (i, k) in kinds.iter().enumerate() {
+        if kinds[..i].iter().any(|o| o.id == k.id) {
+            return Err(format!("worm id {:?} twice", k.id));
+        }
+        if let Some(r) = &k.rear
+            && r.range <= k.leap_range
+        {
+            return Err(format!("{}: rear range must be past leap_range", k.id));
+        }
+    }
+    Ok(kinds)
 }
 
 /// What the worm is up to.
@@ -68,6 +147,8 @@ pub enum Mode {
     Burrow,
     /// Bursting out of the ground at you, then falling back in.
     Leap,
+    /// Head reared up out of the ground, spitting at you (`WormKind::rear`).
+    Rear,
 }
 
 /// One body section.
@@ -77,7 +158,22 @@ pub struct Seg<T> {
     pub size: f32,
     pub health: f32,
     pub max: f32,
+    /// Ice armour left (`WormKind::shell`).
+    pub shell: f32,
     pub part: T,
+}
+
+/// What a blow did to a segment.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Blow {
+    /// Chipped its ice.
+    Shell,
+    /// Broke its ice off.
+    Cracked,
+    /// Hurt it.
+    Flesh,
+    /// Destroyed it.
+    Dead,
 }
 
 /// Something worth a sound or a spray of dirt.
@@ -89,6 +185,10 @@ pub enum Event {
     Dive(Vec3),
     /// It launched a leap from here.
     Leap(Vec3),
+    /// It started rearing up from here.
+    Rear(Vec3),
+    /// It spits a volley from its head, here.
+    Spit(Vec3),
 }
 
 #[derive(Debug, Clone)]
@@ -111,6 +211,16 @@ pub struct Worm<T> {
     pub buried: bool,
     /// Seconds alive (drives the weave).
     pub age: f32,
+    /// Which kind it is (index into the kind list).
+    pub breed: usize,
+    /// Speed share where it is now (`WormKind::fast` in its fast blocks); the game sets it.
+    pub pace: f32,
+    /// While rearing: the height its head stands at, once it's out.
+    pub rear_top: Option<f32>,
+    /// Seconds until its next volley.
+    pub spit_cd: f32,
+    /// While reared: which way the head looks (at you).
+    pub aim: Option<Vec3>,
 }
 
 /// A small random source: a 0..1 number per call.
@@ -138,9 +248,46 @@ impl<T> Worm<T> {
                 at += back * gap(kind, segs.last().map_or(size, |s: &Seg<T>| s.size), size);
             }
             let max = if i == 0 { kind.head_health } else { kind.segment_health };
-            segs.push(Seg { pos: at, size, health: max, max, part: part(i) });
+            segs.push(Seg { pos: at, size, health: max, max, shell: kind.shell, part: part(i) });
         }
-        Self { segs, vel: -back * kind.wander_speed, mode: Mode::Wander, home: head, goal: head, timer: kind.wander_every, cooldown: 0.0, hit_cd: 0.0, buried: true, age: 0.0 }
+        Self {
+            segs,
+            vel: -back * kind.wander_speed,
+            mode: Mode::Wander,
+            home: head,
+            goal: head,
+            timer: kind.wander_every,
+            cooldown: 0.0,
+            hit_cd: 0.0,
+            buried: true,
+            age: 0.0,
+            breed: 0,
+            pace: 1.0,
+            rear_top: None,
+            spit_cd: 0.0,
+            aim: None,
+        }
+    }
+
+    /// Everything but the segments, carried over to a piece of it.
+    pub fn with_segs<U>(&self, segs: Vec<Seg<U>>) -> Worm<U> {
+        Worm {
+            segs,
+            vel: self.vel,
+            mode: self.mode,
+            home: self.home,
+            goal: self.goal,
+            timer: self.timer,
+            cooldown: self.cooldown,
+            hit_cd: self.hit_cd,
+            buried: self.buried,
+            age: self.age,
+            breed: self.breed,
+            pace: self.pace,
+            rear_top: self.rear_top,
+            spit_cd: self.spit_cd,
+            aim: self.aim,
+        }
     }
 
     pub fn head(&self) -> Vec3 {
@@ -181,6 +328,18 @@ impl<T> Worm<T> {
                 self.cooldown = kind.leap_cooldown;
                 self.set(if kept.is_some() { Mode::Burrow } else { Mode::Wander });
             }
+            Mode::Rear => {
+                let r = kind.rear.as_ref().expect("rearing without a rear");
+                let close = kept.is_some_and(|t| Vec3::new(t.x - head.x, 0.0, t.z - head.z).length() < kind.leap_range * 0.5);
+                // Up, held, then back down; or straight down if you're gone or right on it.
+                if kept.is_none() || close || self.timer > r.rise / r.speed + r.hold + 2.0 {
+                    self.cooldown = r.cooldown;
+                    self.vel = Vec3::NEG_Y * r.speed;
+                    self.rear_top = None;
+                    self.aim = None;
+                    self.set(if kept.is_some() { Mode::Burrow } else { Mode::Wander });
+                }
+            }
             _ => {}
         }
 
@@ -205,13 +364,26 @@ impl<T> Worm<T> {
                     self.set(Mode::Leap);
                     event = Some(Event::Leap(head));
                     None
+                } else if let Some(r) = &kind.rear
+                    && buried
+                    && kept.is_some()
+                    && flat > kind.leap_range
+                    && flat <= r.range
+                    && depth < r.range
+                    && self.cooldown <= 0.0
+                {
+                    self.set(Mode::Rear);
+                    self.rear_top = None;
+                    self.spit_cd = r.every * 0.5;
+                    event = Some(Event::Rear(head));
+                    None
                 } else if flat <= kind.leap_range {
                     Some((t - Vec3::Y * DIVE, kind.burrow_speed, kind.turn))
                 } else {
                     Some((t - Vec3::Y * UNDER, kind.burrow_speed, kind.turn))
                 }
             }
-            Mode::Leap => None,
+            Mode::Leap | Mode::Rear => None,
         };
 
         match want {
@@ -225,8 +397,34 @@ impl<T> Worm<T> {
                 desired = (desired + self.shy_of_self()).normalize_or(desired);
                 let dir = turn_towards(self.vel.normalize_or(desired), desired, turn.to_radians() * dt);
                 let now = self.vel.length();
+                let speed = speed * self.pace;
                 let speed = now + (speed - now) * (dt * 2.0).min(1.0);
                 self.vel = dir * speed;
+            }
+            // Rearing: the head pushes straight up out of the ground and stands there.
+            _ if self.mode == Mode::Rear => {
+                let r = kind.rear.as_ref().expect("rearing without a rear");
+                if self.rear_top.is_none() && !buried {
+                    self.rear_top = Some(head.y + r.rise);
+                }
+                match self.rear_top {
+                    Some(top) if head.y >= top => {
+                        self.vel = Vec3::ZERO;
+                        if let Some(t) = kept {
+                            self.aim = Some((t + Vec3::Y * 1.2 - head).normalize_or(Vec3::Z));
+                            self.spit_cd -= dt;
+                            if self.spit_cd <= 0.0 {
+                                self.spit_cd = r.every;
+                                event = Some(Event::Spit(head));
+                            }
+                        }
+                    }
+                    _ => {
+                        // Leaning a little your way as it comes up.
+                        let lean = kept.map_or(Vec3::ZERO, |t| Vec3::new(t.x - head.x, 0.0, t.z - head.z).normalize_or_zero() * 0.15);
+                        self.vel = (Vec3::Y + lean).normalize() * r.speed;
+                    }
+                }
             }
             // Out of the ground: it falls like anything else.
             _ => self.vel.y -= GRAVITY * dt,
@@ -296,7 +494,10 @@ impl<T> Worm<T> {
     /// neighbours (the head faces where it's going).
     pub fn tangent(&self, i: usize) -> Vec3 {
         let n = self.segs.len();
-        if i == 0 || n < 2 {
+        if i == 0 {
+            return self.aim.unwrap_or_else(|| self.facing());
+        }
+        if n < 2 {
             return self.facing();
         }
         let ahead = self.segs[i - 1].pos;
@@ -304,11 +505,20 @@ impl<T> Worm<T> {
         (ahead - behind).normalize_or(self.facing())
     }
 
-    /// A blow on segment `i`. Returns true if it was destroyed.
-    pub fn hit(&mut self, i: usize, damage: f32) -> bool {
-        let Some(s) = self.segs.get_mut(i) else { return false };
+    /// A blow on segment `i`: its ice takes it first, if it has any left.
+    pub fn hit(&mut self, i: usize, damage: f32) -> Blow {
+        let Some(s) = self.segs.get_mut(i) else { return Blow::Flesh };
+        if s.shell > 0.0 {
+            s.shell -= damage;
+            return if s.shell <= 0.0 {
+                s.shell = 0.0;
+                Blow::Cracked
+            } else {
+                Blow::Shell
+            };
+        }
         s.health -= damage;
-        s.health <= 0.0
+        if s.health <= 0.0 { Blow::Dead } else { Blow::Flesh }
     }
 
     /// After blows: break the worm at every destroyed segment. Each run of
@@ -318,7 +528,8 @@ impl<T> Worm<T> {
         if self.segs.iter().all(|s| s.health > 0.0) {
             return Split { worms: vec![self], gone: Vec::new() };
         }
-        let Worm { segs, vel, mode, home, goal, timer, cooldown, hit_cd, buried, age } = self;
+        let mut keep = self;
+        let segs = std::mem::take(&mut keep.segs);
         let mut out = Split { worms: Vec::new(), gone: Vec::new() };
         let mut pieces: Vec<(usize, Vec<Seg<T>>)> = Vec::new();
         for (i, s) in segs.into_iter().enumerate() {
@@ -336,12 +547,19 @@ impl<T> Worm<T> {
                 out.gone.extend(piece);
             } else if start == 0 {
                 // Still the old head: it carries on as it was.
-                out.worms.push(Worm { segs: piece, vel, mode, home, goal, timer, cooldown, hit_cd, buried, age });
+                out.worms.push(keep.with_segs(piece));
             } else {
                 // A new head: it heads on the way it was facing and hunts.
                 let head = piece[0].pos;
                 let dir = piece.get(1).map_or(Vec3::NEG_Y, |s| (head - s.pos).normalize_or(Vec3::NEG_Y));
-                out.worms.push(Worm { segs: piece, vel: dir * kind.wander_speed, mode: Mode::Burrow, home: head, goal: head, timer: 0.0, cooldown: kind.leap_cooldown * 0.5, hit_cd: kind.hit_every, buried, age });
+                let mut w = keep.with_segs(piece);
+                w.vel = dir * kind.wander_speed;
+                w.mode = Mode::Burrow;
+                (w.home, w.goal, w.timer) = (head, head, 0.0);
+                w.cooldown = kind.leap_cooldown * 0.5;
+                w.hit_cd = kind.hit_every;
+                (w.rear_top, w.aim) = (None, None);
+                out.worms.push(w);
             }
         }
         out
@@ -386,8 +604,16 @@ pub fn leap_velocity(kind: &WormKind, from: Vec3, target: Vec3) -> Vec3 {
 mod tests {
     use super::*;
 
-    fn kind() -> WormKind {
+    fn kinds() -> Vec<WormKind> {
         load(include_str!("../../../../assets/data/worm.ron")).unwrap()
+    }
+
+    fn kind() -> WormKind {
+        kinds().remove(0)
+    }
+
+    fn ice() -> WormKind {
+        kinds().into_iter().find(|k| k.id == "ice").expect("an ice worm in worm.ron")
     }
 
     fn dice() -> impl Dice {
@@ -528,7 +754,7 @@ mod tests {
     fn segments_take_their_own_damage() {
         let k = kind();
         let mut w = worm();
-        assert!(!w.hit(5, k.segment_health - 1.0));
+        assert_eq!(w.hit(5, k.segment_health - 1.0), Blow::Flesh);
         assert_eq!(w.segs[5].health, 1.0);
         assert!(w.segs.iter().enumerate().all(|(i, s)| i == 5 || s.health == s.max));
     }
@@ -574,6 +800,88 @@ mod tests {
         let mut gone: Vec<usize> = s.gone.iter().map(|g| g.part).collect();
         gone.sort();
         assert_eq!(gone, vec![0, 1, 2, n - 2, n - 1]);
+    }
+
+    #[test]
+    fn ice_cracks_before_flesh() {
+        let k = ice();
+        assert!(k.shell > 0.0);
+        let mut w = Worm::new(&k, Vec3::new(0.0, -8.0, 0.0), Vec3::X, |i| i);
+        assert_eq!(w.hit(3, k.shell * 0.5), Blow::Shell);
+        assert_eq!(w.segs[3].health, w.segs[3].max);
+        // The cracking blow spends itself on the ice, however hard.
+        assert_eq!(w.hit(3, 1000.0), Blow::Cracked);
+        assert_eq!(w.segs[3].health, w.segs[3].max);
+        assert_eq!(w.hit(3, 1.0), Blow::Flesh);
+        assert_eq!(w.segs[3].health, w.segs[3].max - 1.0);
+    }
+
+    /// At middle range the ice worm stands its head up out of the ground,
+    /// looks at you and spits, then sinks back in.
+    #[test]
+    fn ice_worm_rears_and_spits() {
+        let k = ice();
+        let r = k.rear.clone().unwrap();
+        let mut w = Worm::new(&k, Vec3::new(0.0, -6.0, 0.0), Vec3::NEG_Y, |i| i);
+        let you = Vec3::new((k.leap_range + r.range) / 2.0, 0.0, 0.0);
+        let mut d = dice();
+        let (mut reared, mut spat, mut stood, mut sank) = (false, 0, false, false);
+        for _ in 0..60 * 30 {
+            match w.step(&k, 1.0 / 60.0, Some(you), ground, &mut d) {
+                Some(Event::Rear(_)) => reared = true,
+                Some(Event::Spit(at)) => {
+                    spat += 1;
+                    assert!(at.y > 0.0, "spat from under the ground");
+                }
+                _ => {}
+            }
+            if w.mode == Mode::Rear && let Some(aim) = w.aim {
+                stood = true;
+                let to = Vec3::new(you.x - w.head().x, 0.0, you.z - w.head().z);
+                assert!(aim.dot(to) > 0.0, "not looking at you");
+            }
+            if stood && w.mode != Mode::Rear {
+                sank = true;
+            }
+        }
+        assert!(reared, "never reared");
+        assert!(stood, "head never stood up");
+        assert!(spat >= 2, "spat {spat} times");
+        assert!(sank, "never sank back");
+    }
+
+    /// The dev menu spawns the ice worm by its place in the list.
+    #[test]
+    fn ice_worm_is_where_the_dev_menu_looks() {
+        assert_eq!(kinds()[ICE_WORM].id, "ice");
+    }
+
+    #[test]
+    fn plain_worm_never_rears() {
+        let k = kind();
+        assert!(k.rear.is_none() && k.shell == 0.0);
+        let mut w = worm();
+        let mut d = dice();
+        for _ in 0..60 * 20 {
+            w.step(&k, 1.0 / 60.0, Some(Vec3::new(25.0, 0.0, 0.0)), ground, &mut d);
+            assert_ne!(w.mode, Mode::Rear);
+        }
+    }
+
+    #[test]
+    fn faster_where_it_swims_fast() {
+        let k = ice();
+        let run = |pace: f32| {
+            let mut w = Worm::new(&k, Vec3::new(0.0, -20.0, 0.0), Vec3::NEG_X, |i| i);
+            w.pace = pace;
+            w.mode = Mode::Burrow;
+            let mut d = dice();
+            for _ in 0..120 {
+                w.step(&k, 1.0 / 60.0, Some(Vec3::new(60.0, 0.0, 0.0)), ground, &mut d);
+            }
+            w.vel.length()
+        };
+        assert!(run(k.fast) > run(1.0) * 1.2);
     }
 
     #[test]

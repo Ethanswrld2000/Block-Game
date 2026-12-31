@@ -1,6 +1,8 @@
-// The giant burrowing worm (`game::worm`). One kind for now.
+// The giant burrowing worms (`game::worm`). The first kind is the plain giant worm.
 // Sizes and distances in blocks, speeds in blocks per second, turns in degrees per second.
+[
 (
+    id: "mire",
     name: "Mire Borer",
     segments: 30,
     // Head size; segments shrink towards the tail to `taper` of it.
@@ -46,4 +48,71 @@
     body_color: (0.55, 0.33, 0.27),
     ring_color: (0.33, 0.18, 0.15),
     fang_color: (0.86, 0.80, 0.66),
-)
+),
+// The ice worm of the Snowy Mountains. Shorter and thicker, armoured in ice, freezing to touch.
+// It skims fast through snow and ice, rears its head out of the snow at middle range to spit
+// icicle volleys, and only leaps when you're close. Crack a segment's ice before you can hurt it.
+(
+    id: "ice",
+    name: "Rime Gnawer",
+    segments: 22,
+    size: 3.0,
+    taper: 0.5,
+    length: 1.2,
+    spacing: 0.95,
+    head_health: 30.0,
+    segment_health: 16.0,
+    min_segments: 4,
+    wander_speed: 2.5,
+    burrow_speed: 8.0,
+    turn: 75.0,
+    wander_turn: 30.0,
+    wander_every: 14.0,
+    bend: 20.0,
+    turn_ease: 7.0,
+    sway: 10.0,
+    sway_rate: 0.22,
+    roam: 40.0,
+    sense: 40.0,
+    leap_range: 8.0,
+    leap_depth: 8.0,
+    leap_over: 4.0,
+    leap_cooldown: 6.0,
+    leap_speed: 18.0,
+    bite: 11.0,
+    body_damage: 5.0,
+    hit_every: 0.8,
+    head_color: (0.62, 0.74, 0.82),
+    body_color: (0.78, 0.86, 0.92),
+    ring_color: (0.40, 0.55, 0.68),
+    fang_color: (0.86, 0.95, 1.0),
+    // Ice on every segment: about two sword cuts to crack.
+    shell: 14.0,
+    shell_color: (0.70, 0.88, 1.0),
+    frost_hide: true,
+    rear: Some((
+        range: 26.0,
+        rise: 6.0,
+        speed: 7.0,
+        hold: 5.0,
+        every: 1.6,
+        count: 3,
+        spread: 9.0,
+        damage: 4.0,
+        bolt_speed: 22.0,
+        cause: Piercing,
+        color: (0.75, 0.92, 1.0),
+        cooldown: 5.0,
+    )),
+    fast_in: ["snow", "ice", "snow_layer_8"],
+    fast: 1.6,
+    wild: Some((
+        biomes: ["frost_peaks"],
+        every: 30.0,
+        chance: 0.12,
+        near: 30.0,
+        far: 50.0,
+        gone: 160.0,
+    )),
+),
+]
