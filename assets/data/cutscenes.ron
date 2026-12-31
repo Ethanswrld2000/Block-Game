@@ -201,7 +201,7 @@
     ),
     (
         // Story beat `bram_map` (story.ron), and the guide's campfire step: the map table is built. Bram takes
-        // you to it (you stand across the table from him) and shows you the Rotting Gate's X; the camera circles
+        // you to it (you stand across the table from him) and shows you the Hanging Wilds' X; the camera circles
         // you both once; then he points you to the campfire. Flag `bram_map` makes `map` mark the gate and open
         // his map (`map::show_gate`).
         id: "G_maptable",
@@ -661,6 +661,47 @@
             Wait(1.3),
             Camera(Mark((from: Player, offset: (0.0, 1.62, 10.0))), 1.0),
             Wait(0.9),
+        ],
+    ),
+    (
+        // The jungle's boss island (game::gorilla starts it when the island wakes, place `jungle_arena` = the
+        // boss spot). The evil ancestor shows the court visions through his telepathic portals, talks, and
+        // escapes through one; the great jungle gorilla drops in from the canopy when it ends.
+        id: "J_ancestor",
+        title: "The Sorter",
+        actors: {
+            "ancestor": (from: Place("jungle_arena"), offset: (0.0, 0.0, 0.0)),
+        },
+        steps: [
+            Portal((from: Place("jungle_arena"), offset: (-3.5, 2.2, -1.5)), 2.6, 3.8, 40.0),
+            Portal((from: Place("jungle_arena"), offset: (3.5, 2.2, -1.5)), 2.6, 3.8, 40.0),
+            Portal((from: Place("jungle_arena"), offset: (0.0, 2.6, -4.0)), 3.0, 4.4, 40.0),
+            Cut((from: Place("jungle_arena"), offset: (0.0, 3.0, 9.0)), Actor("ancestor")),
+            Face("ancestor", Mark((from: Place("jungle_arena"), offset: (0.0, 2.6, -4.0)))),
+            Sound("craft_shimmer"),
+            Say("ancestor", "J_ancestor_01"),
+            Face("ancestor", Mark((from: Place("jungle_arena"), offset: (-3.5, 2.2, -1.5)))),
+            Say("ancestor", "J_ancestor_02"),
+            Face("ancestor", Player),
+            CameraMove((from: Place("jungle_arena"), offset: (2.5, 2.2, 4.5)), Actor("ancestor"), 1.5),
+            Say("ancestor", "J_ancestor_03"),
+            Say("player", "J_ancestor_04"),
+            Say("ancestor", "J_ancestor_05"),
+            Say("ancestor", "J_ancestor_06"),
+            Say("player", "J_ancestor_07"),
+            Say("ancestor", "J_ancestor_08"),
+            Walk("ancestor", (from: Place("jungle_arena"), offset: (0.0, 0.0, -4.0))),
+            Sound("craft_shimmer"),
+            Flash(0.7),
+            Remove("ancestor"),
+            Wait(0.8),
+            Shake(0.5, 1.2),
+            Sound("growl_1"),
+            Camera(Mark((from: Place("jungle_arena"), offset: (0.0, 14.0, 0.0))), 1.2),
+            Wait(1.0),
+            Say("player", "J_ancestor_09"),
+            Flag("met_ancestor"),
+            Clue("the_sorter"),
         ],
     ),
 ]

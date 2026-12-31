@@ -135,6 +135,8 @@
         (name: "tuber_eye", title: "Mire Tuber Eye", kind: Block("tuber_0"), mass: 0.05),
         (name: "mire_tuber", title: "Mire Tuber", kind: Food(tier: 1, satiety: 12.0), mass: 0.4),
         (name: "cordage", title: "Cordage", kind: Material, mass: 0.1),
+        // Hangs from the block above (or the rope above); E grabs it and you can swing (game::rope).
+        (name: "rope", title: "Rope", kind: Block("rope"), mass: 0.2),
         (name: "coal", title: "Coal", kind: Material, mass: 0.3),
         (name: "raw_iron", title: "Raw Iron", kind: Material, mass: 0.8),
         (name: "raw_copper", title: "Raw Copper", kind: Material, mass: 0.8),
@@ -212,7 +214,7 @@
         (name: "focus_tonic", title: "Focus Tonic", kind: Food(tier: 0, satiety: 1.0), mass: 0.3, size: (1, 2), stack: 4),
         (name: "spirit_ember", title: "Spirit Ember", kind: Material, mass: 0.05, stack: 16),
         (name: "old_coin", title: "Old Coin", kind: Material, mass: 0.02, stack: 64),
-        // Only found below the Rotting Gate (loot.ron "rotting", "rotting_warden"); tier 2 and 3 urn steps need them.
+        // Only found in the astral plane (loot.ron "rotting", "rotting_warden"); tier 2 and 3 urn steps need them.
         (name: "mold_bloom", title: "Mold Bloom", kind: Material, mass: 0.05, stack: 32),
         (name: "deepstone_shard", title: "Deepstone Shard", kind: Material, mass: 0.3, stack: 32),
         (name: "warden_sigil", title: "Warden's Sigil", kind: Material, mass: 0.1, stack: 8),

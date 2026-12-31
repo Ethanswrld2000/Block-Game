@@ -525,6 +525,7 @@ struct Effects<'w> {
     spill: MessageWriter<'w, Spill>,
     encounter: MessageWriter<'w, StartEncounter>,
     hand_over: MessageWriter<'w, crate::npc::handover::HandOver>,
+    portal: MessageWriter<'w, crate::portal::OpenPortal>,
 }
 
 impl Effects<'_> {
@@ -808,6 +809,13 @@ fn direct(
             }
             Step::Sound(name) => {
                 sounds.write(PlaySound::new(name.clone()));
+            }
+            Step::Portal(mark, w, h, hold) => {
+                if let Some(at) = resolve(mark, &where_is) {
+                    let cam = scene.cam_at.unwrap_or(player.pos + Vec3::Y * player.eye);
+                    let yaw = yaw_of(Vec3::new(cam.x - at.x, 0.0, cam.z - at.z));
+                    fx.portal.write(crate::portal::OpenPortal { centre: at, lie: crate::portal::Lie::Upright { yaw }, size: Vec2::new(*w, *h), hold: *hold });
+                }
             }
             Step::Ship { name, at, yaw, look } => {
                 if let Some(at) = resolve(at, &where_is) {

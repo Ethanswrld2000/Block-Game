@@ -164,7 +164,7 @@
     ),
     (
         name: "Brindlespheimer",
-        title: "Wizard of the Rotting Gate",
+        title: "Wizard of the Mossy Stones",
         dialogue: "brindlespheimer",
         voice: (pitch: 0.84, rate: 3.0),
         walk: 1.6,
@@ -220,6 +220,31 @@
             trousers: (0.24, 0.24, 0.30),
             boots: (0.18, 0.14, 0.10),
             iris: (0.28, 0.40, 0.30),
+        ),
+    ),
+    (
+        // The evil ancestor (J_ancestor): built the serpentine court's sorting machines; his soul escaped
+        // to the jungle layer of the astral plane, where he shows the court visions of the dispersed kingdoms
+        // through telepathic portals. Pale, robed, a tall hood, violet eyes that glow.
+        name: "Corvane Hessly",
+        title: "The Sorter",
+        dialogue: "ancestor",
+        voice: (pitch: 0.7, rate: 2.6),
+        walk: 1.8,
+        looks: (
+            skin: (0.62, 0.66, 0.72),
+            hair: (0.20, 0.16, 0.30),
+            shirt: (0.16, 0.10, 0.24),
+            trousers: (0.12, 0.08, 0.20),
+            boots: (0.08, 0.06, 0.12),
+            iris: (0.78, 0.40, 1.00),
+            extras: [
+                (on: Hips, size: (0.56, 0.80, 0.36), at: (0.0, -0.42, 0.0), color: (0.16, 0.10, 0.24)),
+                (on: Head, size: (0.62, 0.30, 0.58), at: (0.0, 0.40, 0.03), color: (0.12, 0.08, 0.20)),
+                (on: Head, size: (0.30, 0.30, 0.30), at: (0.0, 0.66, 0.08), color: (0.12, 0.08, 0.20)),
+                (on: Torso, size: (0.62, 0.10, 0.10), at: (0.0, 0.28, -0.17), color: (0.60, 0.50, 0.25)),
+                (on: Torso, size: (0.10, 0.10, 0.04), at: (0.0, 0.16, -0.20), color: (0.70, 0.40, 1.00)),
+            ],
         ),
     ),
 ]

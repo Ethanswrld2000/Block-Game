@@ -45,6 +45,10 @@
     "silverwood_log_x": [("raw_wood", 2, 1.0)],
     "silverwood_log_z": [("raw_wood", 2, 1.0)],
     "silverwood_leaves": [("stick", 1, 0.5), ("plant_fiber", 1, 0.3)],
+    "jungle_log": [("raw_wood", 2, 1.0)],
+    "jungle_log_x": [("raw_wood", 2, 1.0)],
+    "jungle_log_z": [("raw_wood", 2, 1.0)],
+    "jungle_leaves": [("stick", 1, 0.5), ("plant_fiber", 1, 0.3)],
     // The Far Reach.
     "duskmoss": [("dirt", 1, 1.0), ("plant_fiber", 1, 0.35)],
     "lanternwood_log": [("raw_wood", 2, 1.0)],
@@ -76,6 +80,7 @@
     "vine_south": [("plant_fiber", 1, 0.4)],
     "vine_east": [("plant_fiber", 1, 0.4)],
     "vine_west": [("plant_fiber", 1, 0.4)],
+    "hanging_vine": [("plant_fiber", 1, 0.4)],
     "pebble": [("small_rock", 1, 1.0)],
     "wooden_door_open": [("wooden_door", 1, 1.0)],
     // Felled logs lying on their side give raw wood too.

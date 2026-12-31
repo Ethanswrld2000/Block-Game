@@ -395,6 +395,19 @@ impl HandAnim {
         }
     }
 
+    /// You stagger (`combat::stagger`): the cut under way, its recoil, a
+    /// charge and a queued cut are dropped.
+    pub fn knocked(&mut self) {
+        if self.right.striking {
+            self.right.t = None;
+            self.right.striking = false;
+        }
+        self.recoil = None;
+        self.charge = None;
+        self.queued = false;
+        self.lunge = (0.0, 0.0);
+    }
+
     /// Starts the step forward into `style` (nothing if it doesn't step).
     fn step_in(&mut self, style: Swing, heavy: bool) {
         let d = style.step(heavy);
@@ -685,7 +698,7 @@ fn use_hands(
         Option<Res<crate::world::Generator>>,
         ResMut<crate::survival::Survival>,
     ),
-    (blocks, boons, mut ore_chunks, bed, mut mine_station): (Res<Blocks>, Res<crate::delve::boons::Boons>, MessageWriter<OreChunk>, Res<crate::survival::camp::BedAim>, MessageWriter<crate::station::MineStation>),
+    (blocks, boons, mut ore_chunks, bed, mut mine_station, reeling, face_bat): (Res<Blocks>, Res<crate::delve::boons::Boons>, MessageWriter<OreChunk>, Res<crate::survival::camp::BedAim>, MessageWriter<crate::station::MineStation>, Res<crate::combat::stagger::Stagger>, Res<crate::bat::FaceBat>),
     mode: Res<MoveMode>,
     player: Res<Player>,
     body: Res<crate::player::Body>,
@@ -725,8 +738,9 @@ fn use_hands(
     }
     let landed = landed && !striking;
     anim.left.advance(dt);
-    // Clicks only act while the mouse is captured (the first click captures it).
-    if cursor.grab_mode == CursorGrabMode::None || body.frozen {
+    // Clicks only act while the mouse is captured (the first click captures it). A bat on your face
+    // takes every click (`bat::shake_off`).
+    if cursor.grab_mode == CursorGrabMode::None || body.frozen || reeling.locked() || face_bat.on.is_some() {
         mining.block = None;
         anim.charge = None;
         anim.queued = false;
@@ -909,7 +923,21 @@ fn use_hands(
         // Aiming at a plant puts the block in its place.
         let is_plant = |p: BlockPos| world.block(p).is_some_and(|b| blocks.registry.get(b).shape.is_detail());
         let into = if is_plant(hit.block) { hit.block } else { hit.before };
-        let free = world.block(into).is_some_and(|b| !blocks.registry.get(b).solid && !matches!(blocks.registry.get(b).shape, voxel::Shape::Torch | voxel::Shape::Model));
+        // Rope hangs: aimed at a rope, it goes on at the bottom of that rope;
+        // anywhere else only under something that holds it.
+        let is_rope = |p: BlockPos| world.block(p).is_some_and(|b| blocks.registry.get(b).shape == voxel::Shape::Rope);
+        let hanging = blocks.registry.get(place).shape == voxel::Shape::Rope;
+        let into = if hanging && is_rope(hit.block) {
+            let mut q = hit.block;
+            while is_rope(q) && q.y > worldgen::WORLD_FLOOR {
+                q.y -= 1;
+            }
+            q
+        } else {
+            into
+        };
+        let hung = !hanging || holds(&world, &blocks, blocks.registry.get(place), into, [0, 1, 0]);
+        let free = hung && world.block(into).is_some_and(|b| !blocks.registry.get(b).solid && !matches!(blocks.registry.get(b).shape, voxel::Shape::Torch | voxel::Shape::Model));
         // Never inside yourself (solid blocks only; a torch can go at your feet).
         let blocks_player = blocks.registry.get(place).solid && player.overlaps(into);
         // Nothing can be built at or above the world's ceiling.

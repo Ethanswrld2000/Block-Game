@@ -239,6 +239,11 @@ pub enum Shape {
     /// snow cover (drawn with the details) and puddles (`translucent`, drawn
     /// with the water). See `game::cover`.
     Layer,
+    /// A strand hanging free down the middle of the cell (rope, hanging
+    /// vine), held up by the block above or the strand above. Not meshed with
+    /// the chunk: the game draws each column of them as one swinging strand
+    /// (`game::rope`).
+    Rope,
 }
 
 impl Shape {
@@ -318,6 +323,7 @@ impl BlockDef {
             (Shape::Plant | Shape::Pebble | Shape::Layer, _) => vec![[0, -1, 0]],
             (Shape::Twig, Some(a)) => vec![a.offset()],
             (Shape::Vine, Some(a)) => vec![a.offset(), [0, 1, 0]],
+            (Shape::Rope, _) => vec![[0, 1, 0]],
             _ => Vec::new(),
         }
     }

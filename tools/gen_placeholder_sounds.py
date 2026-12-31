@@ -206,6 +206,83 @@ def main():
     dungeon()
     watcher()
     prism()
+    tensillator()
+    boss()
+    bats()
+
+
+def boss():
+    """`boss_gorilla`: the great jungle gorilla's bongo loop (game::gorilla, gorilla.ron `track`). 120 bpm,
+    48 beats (24 s) that loop exactly: a groove (beats 0-31), a crescendo of rolls (32-45), then BOOM on 46
+    and 47 and the drop on beat 0 of the next loop, where the third boom lands. Sounds wrap round the end so
+    the loop is seamless; keep the length and beats if you replace it."""
+    bpm, beats = 120.0, 48
+    spb = 60.0 / bpm
+    total = int(round(RATE * spb * beats))
+    out = np.zeros(total)
+    r = np.random.default_rng(48)
+
+    def put(x, at_beat, gain=1.0):
+        i = int(round(at_beat * spb * RATE)) % total
+        for k in range(len(x)):
+            out[(i + k) % total] += x[k] * gain
+
+    def drum(f0, f1, decay, slap=0.0):
+        tt = t(decay * 5)
+        f = f1 + (f0 - f1) * np.exp(-tt / 0.03)
+        body = np.sin(2 * np.pi * np.cumsum(f) / RATE) * env(len(tt), 0.001, decay)
+        hit = highpass(rng.uniform(-1, 1, len(tt)), 0.4) * env(len(tt), 0.0005, 0.012) * slap
+        return body + hit
+
+    hi = drum(520, 400, 0.07, 0.5)
+    lo = drum(330, 250, 0.11, 0.4)
+    conga = drum(200, 150, 0.18, 0.2)
+    tt = t(0.06)
+    shaker = highpass(rng.uniform(-1, 1, len(tt)), 0.6) * env(len(tt), 0.01, 0.02)
+    boom = drum(90, 42, 0.45, 0.6)
+    boom = boom + lowpass(rng.uniform(-1, 1, len(boom)), 0.01) * env(len(boom), 0.002, 0.5) * 6
+
+    # The groove: low on the beat, high answers, conga on 3, shakers on eighths.
+    pattern = [(0.0, lo), (0.5, hi), (0.75, hi), (1.5, hi), (2.0, conga), (2.5, hi), (3.0, lo), (3.5, hi), (3.75, hi)]
+    for bar in range(8):
+        for at, x in pattern:
+            put(x, bar * 4 + at, 0.8 + 0.2 * r.random())
+        for e in range(8):
+            put(shaker, bar * 4 + e * 0.5, 0.25 if e % 2 else 0.4)
+    # The crescendo: rolls getting thicker and louder, a rising swell under them.
+    for b in range(32, 46):
+        k = (b - 32) / 13.0
+        steps = 4 if b < 40 else 8
+        for s in range(steps):
+            put(hi if s % 2 else lo, b + s / steps, 0.35 + 0.75 * k)
+        put(conga, b, 0.5 + 0.6 * k)
+    sw0 = int(32 * spb * RATE)
+    sw1 = int(45.8 * spb * RATE)
+    n = sw1 - sw0
+    swell = lowpass(rng.uniform(-1, 1, n), 0.05) * np.linspace(0, 1, n) ** 2 * 0.9
+    out[sw0:sw1] += swell
+    # Boom, boom, and the drop on beat 0 (the loop's start): the heaviest, with the groove crashing back in.
+    put(boom, 46, 1.3)
+    put(boom, 47, 1.5)
+    put(boom, 0, 2.0)
+    put(conga, 0, 1.2)
+    put(lo, 0.25, 1.0)
+    save("boss_gorilla", out * 0.5)
+
+
+def bats():
+    """Bats: a thin chittering squeak, a leathery flap, a bite, a wet sucking pulse, and the squeal when torn off."""
+    tt = t(0.35)
+    f = 3200 + 900 * np.sin(2 * np.pi * 38 * tt)
+    save("bat_squeak", np.sin(2 * np.pi * np.cumsum(f) / RATE) * (0.5 + 0.5 * np.sign(np.sin(2 * np.pi * 26 * tt))) * env(len(tt), 0.005, 0.1) * 0.6)
+    tt = t(0.18)
+    save("bat_flap", lowpass(noise(0.18), 0.06) * np.sin(np.pi * tt / 0.18) ** 2 * 1.2)
+    tt = t(0.2)
+    save("bat_bite", highpass(noise(0.2), 0.4) * env(len(tt), 0.001, 0.03) + np.sin(2 * np.pi * 180 * tt) * env(len(tt), 0.002, 0.06) * 0.6)
+    tt = t(0.6)
+    save("bat_suck", lowpass(noise(0.6), 0.03) * (0.5 + 0.5 * np.sin(2 * np.pi * 3.3 * tt)) ** 2 * 2.0 + np.sin(2 * np.pi * (90 + 30 * np.sin(2 * np.pi * 3.3 * tt)) * tt) * 0.2)
+    tt = t(0.4)
+    save("bat_torn", np.sin(2 * np.pi * np.cumsum(2600 - 2400 * tt / 0.4) / RATE) * env(len(tt), 0.003, 0.12) + highpass(noise(0.4), 0.3) * env(len(tt), 0.002, 0.05) * 0.5)
 
 
 def watcher():
@@ -219,6 +296,20 @@ def watcher():
     save("watcher_lunge", highpass(noise(0.45), 0.08) * np.sin(np.pi * tt / 0.45) ** 3 + np.sin(2 * np.pi * np.cumsum(500 - 300 * tt / 0.45) / RATE) * env(len(tt), 0.02, 0.15) * 0.3)
     tt = t(0.3)
     save("watcher_hurt", np.sin(2 * np.pi * np.cumsum(1100 - 1500 * tt) / RATE) * env(len(tt), 0.005, 0.08) + lowpass(noise(0.3), 0.1) * env(len(tt), 0.002, 0.04))
+
+
+def tensillator():
+    """The tensillator: a wet, splintering rip, the whoosh of a throw, and a deep grinding groan when hit."""
+    tt = t(0.5)
+    crack = highpass(noise(0.5), 0.25) * env(len(tt), 0.002, 0.06) * 1.2
+    tear = lowpass(noise(0.5), 0.05) * np.sin(np.pi * tt / 0.5) ** 2 * (0.6 + 0.4 * np.sin(2 * np.pi * 31 * tt))
+    save("tensillator_rip", crack + tear * 2.5)
+    tt = t(0.4)
+    save("tensillator_throw", highpass(noise(0.4), 0.1) * np.sin(np.pi * tt / 0.4) ** 2 * 0.9)
+    tt = t(0.7)
+    f = 95 - 40 * tt / 0.7 + 8 * np.sin(2 * np.pi * 13 * tt)
+    groan = sum(np.sin(2 * np.pi * np.cumsum(f * m) / RATE) / m for m in (1, 2.02, 3.1))
+    save("tensillator_hurt", groan * env(len(tt), 0.01, 0.35) + lowpass(noise(0.7), 0.03) * env(len(tt), 0.005, 0.2) * 1.5)
 
 
 def prism():

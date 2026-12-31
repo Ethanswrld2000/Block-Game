@@ -27,6 +27,7 @@
         (station: "camp_mat", mix: [("flint", 2), ("stick", 1)], work: 4, makes: ("flint_spear", 1)),
         (station: "camp_mat", mix: [("small_rock", 4), ("stick", 4)], work: 3, makes: ("campfire", 1)),
         (station: "camp_mat", mix: [("plant_fiber", 3)], work: 2, makes: ("cordage", 1)),
+        (station: "camp_mat", mix: [("cordage", 2)], work: 2, makes: ("rope", 2)),
         (station: "camp_mat", mix: [("coal", 1), ("stick", 1)], work: 1, makes: ("torch", 4)),
         (station: "camp_mat", mix: [("peat", 1), ("stick", 1)], work: 1, makes: ("torch", 2)),
         (station: "camp_mat", mix: [("spirit_ember", 3), ("plant_fiber", 2)], work: 3, makes: ("ember_herb", 1)),
@@ -49,7 +50,7 @@
         (station: "camp_mat", mix: [("fur", 2), ("cordage", 1)], work: 3, makes: ("fur_boots", 1)),
         (station: "camp_mat", mix: [("hide", 1), ("swamp_reed", 3)], work: 4, makes: ("reed_breather", 1)),
         (station: "camp_mat", mix: [("plant_fiber", 10), ("cordage", 4)], work: 5, makes: ("reed_satchel", 1)),
-        // Tier 2: after the Rotting Gate (area 1).
+        // Tier 2: after the Hanging Wilds (area 1).
         (station: "camp_mat", mix: [("hide", 2), ("cordage", 3)], work: 4, makes: ("portable_bedroll", 1), unlock: "tier:2"),
         (station: "camp_mat", mix: [("raw_iron", 3), ("stick", 2)], work: 6, makes: ("iron_pickaxe", 1), unlock: "tier:2"),
         (station: "camp_mat", mix: [("raw_iron", 2), ("stick", 2)], work: 5, makes: ("iron_axe", 1), unlock: "tier:2"),

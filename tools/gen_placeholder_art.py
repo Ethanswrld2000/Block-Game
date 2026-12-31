@@ -1111,6 +1111,49 @@ def barrel_top(s):
 
 TILES += [("barrel_side", barrel_side), ("barrel_top", barrel_top)]
 
+# The Hanging Wilds (astral jungle): giant trees with pale mossy bark and deep, glossy leaves.
+TILES += [
+    ("jungle_log_side", lambda s: log_side(s, (58, 62, 40), (104, 110, 72))),
+    ("jungle_log_top", lambda s: log_top(s, (58, 62, 40), (176, 150, 96))),
+    ("jungle_leaves", lambda s: leaves(s, ((16, 70, 36), (30, 104, 46), (70, 150, 60)))),
+]
+
+def rope(s):
+    """A twisted hemp rope down the middle; see-through either side (game::rope)."""
+    img = np.zeros((T, T, 4))
+    shades = [(96, 70, 40), (140, 106, 62), (176, 140, 88)]
+    for y in range(T):
+        for x in range(13, 19):
+            # Diagonal twists: light on the upper left of each strand.
+            k = (x + y) % 6
+            c = shades[2] if k == 0 else shades[1] if k < 4 else shades[0]
+            if x == 13 or x == 18:
+                c = tuple(v * 0.7 for v in shades[0])
+            img[y, x] = (*c, 255)
+    return img
+
+
+def hanging_vine(s):
+    """One hanging vine strand with leaves (the rope's look for jungle vines)."""
+    img = np.zeros((T, T, 4))
+    r = np.random.default_rng(s)
+    for y in range(T):
+        x = 15 + int(round(np.sin(y * 0.35) * 1.0))
+        img[y, x] = (46, 78, 30, 255)
+        img[y, x + 1] = (62, 98, 38, 255)
+        if r.random() < 0.28:
+            side = 1 if r.random() < 0.5 else -1
+            for k in range(1, 4 + int(r.integers(0, 3))):
+                lx = x + (k + 1 if side > 0 else -k)
+                if 0 <= lx < T:
+                    img[y, lx] = (82, 128, 48, 255) if k < 3 else (66, 108, 40, 255)
+                    if y + 1 < T and k > 1:
+                        img[y + 1, lx] = (60, 100, 38, 255)
+    return img
+
+
+TILES += [("rope", rope), ("hanging_vine", hanging_vine)]
+
 def main():
     root = os.path.join(os.path.dirname(__file__), "..", "assets", "textures")
     os.makedirs(root, exist_ok=True)

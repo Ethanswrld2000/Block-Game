@@ -20,6 +20,7 @@
 //! in the distance.
 
 pub mod astral;
+pub mod overgrowth;
 mod biome;
 pub mod delve;
 mod dungeons;
@@ -33,6 +34,7 @@ mod trees;
 mod util;
 
 pub use astral::{in_astral, Area, House, Isle, IsleKind, ASTRAL};
+pub use overgrowth::{Strand, Tree};
 pub use biome::{Biome, Biomes, Guaranteed, Quadrant, Region, TreeKind};
 pub use delve::{in_old_pocket, in_pocket, Delves, Floor, FloorPlan, RoomType, POCKET};
 pub use dungeons::{Aabb, Dungeon, Look, SpawnKind, SpawnPoint};
@@ -950,6 +952,40 @@ mod tests {
         assert!(!at(mid, -1).is_air(), "bridge deck at {mid:?}");
         // Nothing when no area is open.
         assert_eq!(g.generate_astral(voxel::BlockPos::new(ASTRAL[0], ASTRAL[1], ASTRAL[2]).chunk(), None).is_uniform(), Some(BlockId::AIR));
+    }
+
+    #[test]
+    fn the_jungle_grows_giant_trees_and_hanging_vines() {
+        let g = wg();
+        let theme = g.delves.theme_named("jungle").unwrap();
+        let flora = g.delves.themes[theme].def.astral.clone().unwrap();
+        let area = Area::new(g.seed(), 1, 1, theme);
+        let at = |x: i32, y: i32, z: i32| {
+            let b = voxel::BlockPos::new(x, y, z);
+            let o = b.chunk().origin();
+            g.generate_astral(b.chunk(), Some(&area)).get((b.x - o.x) as usize, (b.y - o.y) as usize, (b.z - o.z) as usize)
+        };
+        let s = area.start();
+        // You still land on open ground beside the flame.
+        let e = area.entry();
+        assert!(at(e[0].floor() as i32, s.top, e[2].floor() as i32) != BlockId::AIR && at(e[0].floor() as i32, s.top + 1, e[2].floor() as i32).is_air());
+        let mut trunks = 0;
+        let mut vines = 0;
+        for cz in -2..=2 {
+            for cx in -2..=2 {
+                let Some(isle) = area.isle(cx, cz) else { continue };
+                for t in area.trees(&isle, &flora) {
+                    assert_eq!(at(t.x, t.top(), t.z), g.delves.themes[theme].flora.as_ref().unwrap().log, "{t:?}");
+                    trunks += 1;
+                }
+                for st in area.strands(&isle, &flora).into_iter().take(6) {
+                    let b = at(st.x, st.bottom(), st.z);
+                    vines += g.ids.vine.contains(&b) as usize;
+                }
+            }
+        }
+        assert!(trunks > 15, "{trunks} trees");
+        assert!(vines > 10, "{vines} vines");
     }
 
     #[test]

@@ -481,6 +481,11 @@ This is not a Minecraft clone: original names, art, creatures and systems only.
   first person). You move at `player::ATTACK_SLOW` (half) while cutting or recoiling, after a short step in (`Swing::step`:
   slashes 0.35, heavy moves 0.7, `interact::LUNGE_TIME`). Camera: `Swing::nudge` turns the view a little the way the blade
   goes when a cut lands (`feel::Kick.yaw`), impacts from `feel::SHAKE_FROM` shake it briefly (`Kick.jolt`).
+- Player stagger: `combat::stagger`. Cutting into a foe's raised guard too often staggers you: `hits_to_stagger` (a sword
+  guard takes 4 of your hits, a shield fewer the better it is, from items.ron `shield.cost`: iron 2, wood/hide 3), counted per
+  foe (`Foe.blocks`, forgotten after `FORGET` 3 s, reset by a blow that gets through). Anything can write
+  `stagger::Staggered { strength }` (0..1; the gorilla's ground pound): the view is thrown back and reels, eyes dip, both
+  arms fly up (`view`, `arms`), and for `LOCK` of it no cuts, kicks or guard, walking at `STAGGER_SLOW`. No damage or launch.
 - Foe guard: guarding foes drop into a fighting stance (`Drive.brace`, `motion::brace`: lead leg forward, knees bent, hips
   lowered, both feet down; sword side leads, shield side behind a shield) and a sword guard brings the free fist up
   (`Limbs::foe_guard`). Heavy cuts no longer glow red (only their slower wind-up shows them). Eyes are wide, low
@@ -893,6 +898,19 @@ This is not a Minecraft clone: original names, art, creatures and systems only.
   Colours (Ethan): blue, purple and green are the plane's general palette; the sky and haze stay violet (`zenith`,
   `horizon` in astral_weather.ron); motes are `BurstKind::AstralMote` (blue, purple or green stars), rift
   lightning is green (`lightning::RIFT`), and the dial's disc and ring use the same three.
+- The Hanging Wilds (astral jungle, Ethan: the first astral place now; the Rotting Gate's `rotting_bog` theme stays in
+  dungeons.ron for a later place): dungeons.ron chain 1 is theme `jungle` (name "The Hanging Wilds"; Messler is still its
+  prisoner). A theme with `astral: Some((..))` (`delve::FloraDef`, looked up into `Theme.flora`) is overgrown by
+  `worldgen::overgrowth` (pure): `Area::trees` puts big 2x2 `jungle_log` trees (buttress roots, branches of lying
+  `jungle_log_x/z` ending in leaf pads, a broad umbrella crown of `jungle_leaves`) on plain, flame and start islands, clear
+  of the middle, bridges, barrels, the house and each other; boss islands get `giants` round the arena between the pillars.
+  `Area::strands` lists every vine strand (`vine_*` blocks): under crowns and pads, ending `STRAND_CLEAR` (3) above the
+  ground over an island (giants' always reach that low, for swinging and the boss), full `vine_len` over the void; island
+  undersides near the edge hang strands too. Ground plants (`plants`, `plant_share`) and leaf bushes fill the rest.
+  Chunks reach higher and lower for it (`overgrowth_reach`). Wave and cultist spawns use `Area::open_spot` (off the trunks).
+  Foes: theme `foes` (`spirit_jaguar`; `spirit_warrior` to add once it is in foes.ron: the game test `every_theme_spawns_real_foes_of_the_right_role` needs every listed foe and the boss in foes.ron); `boss` is a placeholder
+  (`gloam_stalker`) until the great jungle gorilla takes it. Tiles `jungle_log_side/top`, `jungle_leaves` appended in
+  `gen_placeholder_art.py`.
 - Astral cultists: `astral::cult`. Some plain astral islands (ring 2+, astral.ron `cult`: chance, group size, `near`,
   sphere `margin`) hold a group of `astral_cultist`s (foes.ron: hooded, blue bolts, dagger up close). Within `near` they're
   set out round the island hidden but for glowing blue eyes, still and watching you (`combat::Lurking` keeps them out of
@@ -937,6 +955,13 @@ This is not a Minecraft clone: original names, art, creatures and systems only.
   dev menu's Creatures tab ("Giant worm") or Ctrl+Shift+U spawns one.
   Screenshots: `BLOCKGAME_WORM=19[:1.2]` runs a worm's hunt for a spot that far ahead of the camera until it's that many
   seconds into a leap, then holds it still.
+  Ice worm (worm.ron is a list of kinds; `ice`, the Rime Gnawer, index `rules::ICE_WORM`): every segment wears an ice
+  `shell` that takes blows first (`rules::Blow`: Shell/Cracked/Flesh/Dead; the cracking blow does nothing more, the plates
+  and spikes come off); `frost_hide` makes body touches Chill; `fast_in` blocks (snow, ice) speed it by `fast`
+  (`Worm.pace`); at middle range (`rear.range`, past `leap_range`) it rears its head `rise` out of the ground, looks at
+  you and spits icicle fans (`Mode::Rear`, `Event::Spit` -> `combat::Shoot`), then sinks back; it leaps only up close.
+  `wild` turns one up by itself in the Snowy Mountains (one at a time, gone past `gone`). Dev menu Creatures tab "Ice worm";
+  `BLOCKGAME_WORM_KIND=ice`, `BLOCKGAME_WORM=20:rear` holds it reared.
 - Watcher angel: `game::watcher` (numbers in `assets/data/watcher.ron`, pure rules in `watcher::rules`). A flying eye with
   feathered wings and a gold halo (box model: eyeball with veins, iris + pupil that move to where it looks, lids that blink,
   narrow while it circles and open wide to scream). States: Wander (drifts round where it came in) -> Circle (orbits you
@@ -957,6 +982,46 @@ This is not a Minecraft clone: original names, art, creatures and systems only.
   splits: one health pool (`Serpent::hit`), a blue bar under the boss bar. It arrives skull first up through a big flat
   `portal::OpenPortal` (`PORTAL_SCALE` skull sizes, held for `rules::rise_seconds`; `Mode::Rise`, eyes shut until it's out). In the astral plane it's rolled for every `spawn_roll` s while none
   is about (`serpent::rules::spawn_chance`: rare at threat 1, likelier each level) and goes when the visit ends; dev menu Creatures tab "Bone serpent". Not saved.
+- Tensillator: `game::tensillator` (numbers and model in `assets/data/tensillator.ron`, pure rules in `tensillator::rules`).
+  A walking heap of lumps on four mismatched legs with pieces (`pieces`: Bone/Blade/Plank/Rock/Pipe) stuck in it. Close by
+  (`reach`) it rips the piece nearest its arm out (Rip) and swings it `swings` times (Windup -> Swing), then pushes it back
+  (Reattach); from `throw_min`..`throw_max` it rips one out and throws it on a ballistic arc (`rules::aim_throw`; a held piece
+  is thrown too if you back off). Thrown or knocked-off pieces grow back after `regrow`; with none left it bashes with its arm.
+  Blows at least `shed_at` knock a piece off; dying, it comes apart. Guard blocks swings and throws (parry staggers it). On the
+  astral plane it comes only in the chains in `spawning.areas` (1 = the jungle), out of a flat portal; goes with the visit;
+  dev menu Creatures tab "Tensillator". Not saved. Sounds `tensillator_*` (`gen_placeholder_sounds.py --only tensillator_`).
+- Spiders: `game::spider` (kinds in `assets/data/spiders.ron`, pure rules in `spider::rules`): `cave_spider` and
+  `spirit_spider` (glowing blue/purple/green, for the spirit jungle; opaque glow, trails wisps). Box body (front body,
+  tipped abdomen with chevrons, eight eyes, fangs that spread when it rears, feelers) on eight 3-segment legs. They climb
+  with `game::crawler` (pure, reusable for any wall-walker): `crawler::path` A* over holds (open cells touching a solid
+  block by a face or edge; a step must keep a shared block to cling to, so never across open air; floor cheapest, ceiling
+  dearest), `Crawler` follows a way turning to the surface normal and falls when its hold goes, `crawler::legs` steps each
+  foot to the nearest surface by where it wants to be (`foothold`: straight down, else the closest solid block face), only
+  while the legs beside and across from it are down (wave gait), joints by two-bone IK with a steep tarsus. Modes:
+  Wander -> Hunt (repaths to you every 0.4 s) -> Windup (front legs up) -> bite -> Recover; drops from a ceiling onto you
+  (1.5x), leaps from the floor; blows knock it off (`Hurt`); a raised guard bounces bites. `SpawnSpiders { kind, at, count,
+  boost, astral }` puts them in (portal on the astral plane; astral ones go with the visit and their fall rolls its loot,
+  tag `astral::TAG | 0x60`). Dev menu Creatures tab "Climbers", Ctrl+Shift+B a cave spider. On the astral plane
+  `spider::packs` brings packs of spiders.ron `astral.kind` (spirit spiders) onto your island or a bridged one, only in the
+  chains listed in `astral.areas` (1, the spirit jungle), faster and more as `astral::rules::pressure` rises. Not saved.
+- Jungle creatures: `spirit_warrior` in foes.ron (NPC-rig ghost, green glow, feather crest, bark mask, flint spear) and the
+  existing `spirit_jaguar` are the jungle theme's foes. Bats: `game::bat` (kinds in `assets/data/bats.ron`, pure rules in
+  `bat::rules`): Roam -> Circle (jinking orbit over your head) -> Swoop (dive at your eyes) -> Climb; blows and a raised guard
+  throw them (Hurt). `spirit_bat`: glowing swarms of 4-7. `night_bat`: big and dark; a dive that meets you with your guard down
+  latches onto your face (`bat::FaceBat`; drawn in front of your eyes, wings wrapped round), drinks `drain` a second straight
+  from the Blood bar, and is torn off by `clicks` attack clicks (forgotten at `fade` a second), or lets go after `hold`; while
+  it's on, `interact` ignores clicks and each one punches. Flocks come during astral visits to bats.ron `places` (chain 1, the
+  jungle), sooner as the pressure grows. Dev menu Creatures tab: "Spirit bats", "Night bat". Sounds `bat_*`
+  (`gen_placeholder_sounds.py --only bat_`). Screenshots: `BLOCKGAME_BAT=spirit|night|face`. Not saved.
+- Eyeball wizard: `game::wizard` (numbers in `assets/data/wizard.ron`, pure rules in `wizard::rules`). A robed caster with an
+  eyeball head (iris follows you, blinks) floating `hover` over the ground (never over a drop deeper than `ledge`), staff in
+  its right hand. Wander -> Stalk (keeps `keep_near`..`keep_far` from you, sidestepping) -> Channel every `cast_every` s
+  (staff overhead, orb glows, a mark follows your feet) -> Loose: the mark stops and a meteor falls on it over `fall` s
+  (the Starfall streak, `astral::weather::star_streak`, with a glowing head and light); `damage` within 40% of `radius`,
+  less out to the edge. A blow knocks it back and breaks the cast. Astral places listed in `spawn.areas` (astral.ron
+  `chain`; 1 = the jungle) get them through portals near you, sooner with pressure (`rules::next_in`, `cap`); they go with
+  the visit, their fall rolls the astral loot (tag `TAG | 0x60`). Dev menu Creatures tab "Eyeball wizard"; `SpawnWizard`.
+  Not saved. Screenshots: `BLOCKGAME_WIZARD=stalk|channel|meteor`.
 - Void prism: off for now (Ethan: doesn't match the art style; prism.ron `enabled: false`: it never comes on the plane, Ctrl+Shift+L
   does nothing, and it isn't in the dev menu; the code stays). `game::prism` (numbers in `assets/data/prism.ron`, pure rules in `prism::rules`). A floating double pyramid
   (dark violet body, glowing green seam and edges, `double_pyramid` mesh) of the astral plane. Drift (hovers `range` 14
@@ -1047,6 +1112,28 @@ This is not a Minecraft clone: original names, art, creatures and systems only.
   (`player::stand_height`), other solid blocks whole; snow layers, puddles, plants, torches and chains are passed through.
   Used by the player, NPCs, foes, creatures (ledges up to `creatures::STEP_UP` 0.5 walked up) and dropped items
   (rest on table tops and seats; lifted out if a block is put over them).
+- Jungle boss: `game::gorilla` (numbers in `assets/data/gorilla.ron`, pure rules in `gorilla::rules`). A dungeon theme whose
+  `boss` is `gorilla::BOSS` ("great_gorilla") gets this fight instead of a foes.ron boss (`astral::visit`, `SpawnGorilla` with
+  the boss island's tag; its fall writes `FoeSlain`, so the place clears as usual). The first time, cutscene `J_ancestor`
+  plays first (place `jungle_arena` = the boss spot): the evil ancestor Corvane Hessly (npcs.ron `ancestor`) shows the
+  court visions through telepathic portals (cutscene step `Portal(mark, width, height, hold)`: a standing portal facing the
+  camera), talks, and escapes through one; then the gorilla drops in from 14 blocks up. It knuckle-runs, swipes, grabs you
+  (`Mode::Hold`: you're held over its head; hit it and it drops you) and throws you, and leaps to hanging vines (blocks
+  `rope`, `hanging_vine*`, `vine_*` strands 3+ long with air below) to swing with no damping, letting go aimed at you
+  `release_boost` faster. Musical: while it fights near you its bongo loop plays (`sound::BossMusic { track, clock }`: the
+  usual music stops; `clock` = real seconds since it started) and gorilla.ron `track` (bpm, loop beats, drop beats) times
+  `Mode::Pound`: boom on the two beats before each drop and on the drop; the third launches you up `pound_launch` and
+  staggers you if you're on the ground within `pound_radius`. Track: `boss_gorilla` (`gen_placeholder_sounds.py --only boss_`,
+  120 bpm, 48 beats = 24 s, drop on beat 0; keep the timing if it's replaced). Ctrl+Shift+G or the dev menu's Creatures tab
+  spawns one ahead (no cutscene). Not saved.
+- Ropes and hanging vines: `game::rope`. Blocks `rope` and `hanging_vine` are `shape: rope` (hang from the block or rope above,
+  `BlockDef::supports`; not in the chunk mesh: `World::rope_events` feeds `rope::Ropes`, which draws each column as one `Strand`
+  entity, crossed quads with the block's tile, so a vine is a rope with another tile). Use (E) within `rope::REACH` of a strand
+  takes hold; WASD leans the way you want to swing (relative to the view) and builds the swing; Use or Jump lets go with the
+  swing's speed (`player::walk` is off while holding, `rope::not_holding`). Pure pendulum in `rope::swing` (`Swing`, `Feel`:
+  gravity, damping, pump, `release_boost`, `max_angle`; `Feel::PLAYER` has natural damping); creatures that swing use
+  `rope::nearest`, their own `Feel` and `Strand::hold`. Rope: 2 cordage -> 2 rope at the crafting mat; placing rope on a rope adds
+  to its bottom. `game::velocity::Velocity` (blocks/s, from Transform movement) is required on `Foe`, `Creature` and `Npc`.
 - Next: see `docs/GAMEPLAY_LOOP.md`.
 
 ## Testing without a screen

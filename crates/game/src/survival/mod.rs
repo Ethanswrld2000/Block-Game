@@ -421,7 +421,7 @@ fn die_and_respawn(
     for mut tf in &mut cam {
         tf.translation = to + Vec3::Y * crate::player::EYE;
     }
-    toast.write(crate::notice::Notice::info(if override_at.is_some() { "You wake outside the Rotting Gate" } else if camp.bedroll.is_some() { "You wake at your camp" } else { "You wake at the edge of the swamp" }));
+    toast.write(crate::notice::Notice::info(if override_at.is_some() { "You wake at the mossy stones" } else if camp.bedroll.is_some() { "You wake at your camp" } else { "You wake at the edge of the swamp" }));
 }
 
 /// The Warmth spell takes the edge off the cold (but never makes you hot).

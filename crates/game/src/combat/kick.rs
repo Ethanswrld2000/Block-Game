@@ -111,6 +111,7 @@ pub(super) fn kick(
     mut sound: MessageWriter<PlaySound>,
     mut bursts: MessageWriter<Burst>,
     mut impact: MessageWriter<feel::Impact>,
+    reeling: Res<super::stagger::Stagger>,
 ) {
     let dt = time.delta_secs();
 
@@ -144,6 +145,7 @@ pub(super) fn kick(
         && !menus.open
         && !menus.still
         && *mode == MoveMode::Walk
+        && !reeling.locked()
     {
         stamina::spend(&mut survival.vitals.health, stamina::KICK);
         kicking.t = Some(0.0);

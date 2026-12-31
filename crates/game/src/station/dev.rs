@@ -165,9 +165,14 @@ enum Press {
     Npc(usize),
     Creature(usize),
     Foe(usize),
-    Worm,
+    Worm(usize),
     Watchers,
+    Bats(&'static str),
+    Wizard,
     Serpent,
+    Tensillator,
+    Spider(usize),
+    Gorilla,
     Season(usize),
     House,
     SkipTutorial,
@@ -292,7 +297,8 @@ pub(super) fn dev_click(
     (npcs, seasons, mut clock): (Res<NpcBook>, Res<Seasons>, ResMut<WorldClock>),
     (mut world, blocks): (ResMut<crate::world::World>, Res<crate::blocks::Blocks>),
     (creatures, foes, mut spawn_creature, mut spawn_foe): (Option<Res<Kinds>>, Res<FoeBook>, MessageWriter<SpawnCreature>, MessageWriter<SpawnFoe>),
-    (mut spawn_worm, mut spawn_serpent, mut spawn_watchers): (MessageWriter<SpawnWorm>, MessageWriter<SpawnSerpent>, MessageWriter<crate::watcher::SpawnWatchers>),
+    (mut spawn_worm, mut spawn_serpent, mut spawn_watchers, mut spawn_tens, mut spawn_gorilla, mut spawn_bats, mut spawn_wizard): (MessageWriter<SpawnWorm>, MessageWriter<SpawnSerpent>, MessageWriter<crate::watcher::SpawnWatchers>, MessageWriter<crate::tensillator::SpawnTensillator>, MessageWriter<crate::gorilla::SpawnGorilla>, MessageWriter<crate::bat::SpawnBats>, MessageWriter<crate::wizard::SpawnWizard>),
+    (spiders, mut spawn_spider): (Res<crate::spider::SpiderBook>, MessageWriter<crate::spider::SpawnSpiders>),
     mut skip: Skip,
 ) {
     let scrolled: f32 = wheel.read().map(|w| w.y).sum();
@@ -416,19 +422,45 @@ pub(super) fn dev_click(
                 toast.write(Notice::info(format!("Dev: a {} is in front of you", kind.title)));
             }
         }
-        Press::Worm => {
+        Press::Worm(kind) => {
             let fwd = cam.forward().as_vec3();
-            spawn_worm.write(SpawnWorm { at: player.pos + Vec3::new(fwd.x, 0.0, fwd.z).normalize_or(Vec3::NEG_Z) * WORM_AHEAD });
-            toast.write(Notice::info("Dev: a giant worm is under the ground ahead of you"));
+            spawn_worm.write(SpawnWorm { at: player.pos + Vec3::new(fwd.x, 0.0, fwd.z).normalize_or(Vec3::NEG_Z) * WORM_AHEAD, kind, wild: false });
+            let what = if kind == 0 { "a giant worm" } else { "an ice worm" };
+            toast.write(Notice::info(format!("Dev: {what} is under the ground ahead of you")));
         }
         Press::Watchers => {
             spawn_watchers.write(crate::watcher::ahead(&cam, 10.0, 3));
             toast.write(Notice::info("Dev: three watcher angels are ahead of you"));
         }
+        Press::Tensillator => {
+            let (at, _) = spot_ahead(&world, &blocks, player.pos, cam.forward().as_vec3());
+            spawn_tens.write(crate::tensillator::SpawnTensillator { at, boost: 1.0, astral: false });
+            toast.write(Notice::info("Dev: a tensillator is in front of you"));
+        }
+        Press::Bats(kind) => {
+            let n = if kind == "night_bat" { 1 } else { 5 };
+            spawn_bats.write(crate::bat::SpawnBats::ahead(&cam, kind, 8.0, n));
+            toast.write(Notice::info(if n == 1 { "Dev: a night bat is ahead of you" } else { "Dev: spirit bats are ahead of you" }));
+        }
+        Press::Wizard => {
+            let (at, _) = spot_ahead(&world, &blocks, player.pos, cam.forward().as_vec3());
+            spawn_wizard.write(crate::wizard::SpawnWizard { at, boost: 1.0, astral: false });
+            toast.write(Notice::info("Dev: an eyeball wizard is in front of you"));
+        }
         Press::Serpent => {
             let fwd = cam.forward().as_vec3();
             spawn_serpent.write(SpawnSerpent { at: player.pos + Vec3::new(fwd.x, 0.0, fwd.z).normalize_or(Vec3::NEG_Z) * SERPENT_AHEAD + Vec3::Y * 10.0, astral: false });
             toast.write(Notice::info("Dev: a bone serpent is in the sky ahead of you"));
+        }
+        Press::Spider(k) => {
+            if let Some(kind) = spiders.0.kinds.get(k) {
+                spawn_spider.write(crate::spider::SpawnSpiders::one(&kind.name, crate::spider::ahead(&player, &cam, 6.0)));
+                toast.write(Notice::info(format!("Dev: a {} is in front of you", kind.title)));
+            }
+        }
+        Press::Gorilla => {
+            spawn_gorilla.write(crate::gorilla::dev_spawn(&player, cam.forward().as_vec3()));
+            toast.write(Notice::info("Dev: a great jungle gorilla drops in ahead of you"));
         }
         Press::Season(k) => {
             clock.day = seasons.next_start(clock.day, k);
@@ -530,7 +562,7 @@ pub(super) fn dev_build(
     (book, urns): (Option<Res<UrnBook>>, Res<Urns>),
     (items, art, npcs): (Res<Items>, Res<ItemArt>, Res<NpcBook>),
     (seasons, clock): (Res<Seasons>, Res<WorldClock>),
-    (creatures, foes): (Option<Res<Kinds>>, Res<FoeBook>),
+    (creatures, foes, spiders): (Option<Res<Kinds>>, Res<FoeBook>, Res<crate::spider::SpiderBook>),
     mut root: Query<&mut Visibility, With<DevRoot>>,
     panel: Query<(Entity, Option<&Children>), With<DevPanel>>,
 ) {
@@ -565,7 +597,7 @@ pub(super) fn dev_build(
             Tab::Urns => urns_tab(c, theme, &book, &urns),
             Tab::Items => items_tab(c, theme, dev, &items, &art),
             Tab::Npcs => npcs_tab(c, theme, &npcs),
-            Tab::Creatures => creatures_tab(c, theme, creatures.as_deref(), &foes),
+            Tab::Creatures => creatures_tab(c, theme, creatures.as_deref(), &foes, &spiders),
             Tab::World => world_tab(c, theme, &seasons, &clock),
         }
     });
@@ -676,7 +708,7 @@ fn spawn_group(c: &mut ChildSpawnerCommands, theme: &Theme, heading: &str, butto
     });
 }
 
-fn creatures_tab(c: &mut ChildSpawnerCommands, theme: &Theme, creatures: Option<&Kinds>, foes: &FoeBook) {
+fn creatures_tab(c: &mut ChildSpawnerCommands, theme: &Theme, creatures: Option<&Kinds>, foes: &FoeBook, spiders: &crate::spider::SpiderBook) {
     c.spawn(text("Click one to put it a few blocks in front of you.", sizes::SMALL, colors::MUTED));
     let list = creatures.map_or(&[][..], |k| &k.list[..]);
     let of = |want: &dyn Fn(Temper) -> bool| list.iter().enumerate().filter(|(_, k)| want(k.temper)).map(|(i, k)| (Press::Creature(i), k.title.clone())).collect::<Vec<_>>();
@@ -686,7 +718,9 @@ fn creatures_tab(c: &mut ChildSpawnerCommands, theme: &Theme, creatures: Option<
     let (bosses, rest): (Vec<_>, Vec<_>) = foes.kinds.iter().enumerate().partition(|(_, k)| k.boss.is_some());
     spawn_group(c, theme, "Foes", rest.into_iter().map(|(i, k)| (Press::Foe(i), k.title.clone())).collect());
     spawn_group(c, theme, "Bosses", bosses.into_iter().map(|(i, k)| (Press::Foe(i), k.title.clone())).collect());
-    spawn_group(c, theme, "Giants", vec![(Press::Worm, "Giant worm".to_string()), (Press::Watchers, "Watcher angels".to_string()), (Press::Serpent, "Bone serpent".to_string())]);
+    spawn_group(c, theme, "Giants", vec![(Press::Worm(0), "Giant worm".to_string()), (Press::Worm(crate::worm::rules::ICE_WORM), "Ice worm".to_string()), (Press::Watchers, "Watcher angels".to_string()), (Press::Bats("spirit_bat"), "Spirit bats".to_string()), (Press::Bats("night_bat"), "Night bat".to_string()), (Press::Serpent, "Bone serpent".to_string()), (Press::Tensillator, "Tensillator".to_string()), (Press::Gorilla, "Jungle gorilla".to_string())]);
+    spawn_group(c, theme, "Climbers", spiders.0.kinds.iter().enumerate().map(|(i, k)| (Press::Spider(i), k.title.clone())).collect());
+    spawn_group(c, theme, "Casters", vec![(Press::Wizard, "Eyeball wizard".to_string())]);
 }
 
 fn world_tab(c: &mut ChildSpawnerCommands, theme: &Theme, seasons: &Seasons, clock: &WorldClock) {

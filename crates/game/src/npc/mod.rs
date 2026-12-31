@@ -104,6 +104,7 @@ const GRAVITY: f32 = 25.0;
 const HOP: f32 = 7.6;
 
 #[derive(Component, Debug)]
+#[require(crate::velocity::Velocity)]
 pub struct Npc {
     pub kind: usize,
     pub vel: Vec3,

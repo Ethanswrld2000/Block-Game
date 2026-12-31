@@ -28,7 +28,7 @@
     (id: "G_sleep_02", speaker: "bram", text: "When it gets dark, right click your bedroll to lie down. I'll keep watch."),
     (id: "G_maptable_01", speaker: "bram", text: "Come here. Let me show you something.", direction: "Walks to the map table"),
     (id: "G_maptable_02", speaker: "bram", text: "This is the island, or as much of it as you've seen. It fills in as you go.", direction: "Hand on the map"),
-    (id: "G_maptable_03", speaker: "bram", text: "See this X, closest to camp? That's the Rotting Gate.", direction: "Taps the X"),
+    (id: "G_maptable_03", speaker: "bram", text: "See this X, closest to camp? That's the Hanging Wilds.", direction: "Taps the X"),
     (id: "G_maptable_04", speaker: "bram", text: "Old stone, and things worth having inside. Nobody walks in, though."),
     (id: "G_maptable_05", speaker: "bram", text: "There's an odd old wizard among the big mossy stones who can send you. I've marked the stones for you."),
     (id: "G_maptable_06", speaker: "nayphen", text: "Then that's where I'm going."),
@@ -52,7 +52,7 @@
     (id: "G_crafter_01", speaker: "bram", text: "Four small rocks, four sticks and two mud at the carpentry station make a cooking pot."),
     (id: "G_slats_01", speaker: "bram", text: "Right click the carpentry station and saw raw wood into slats. Something to build with."),
     (id: "G_gate_01", speaker: "bram", text: "Morning. You made it through your first night."),
-    (id: "G_gate_02", speaker: "bram", text: "Time to meet that wizard. Brindlespheimer, among the big mossy stones. He'll send your spirit into the Rotting Gate. Follow the marker."),
+    (id: "G_gate_02", speaker: "bram", text: "Time to meet that wizard. Brindlespheimer, among the big mossy stones. He'll send your spirit into the Hanging Wilds. Follow the marker."),
     // C03 The mossy stones (first visit)
     (id: "C03_01", speaker: "brindlespheimer", text: "Ah. A... visitor.", direction: "Slow, flat, no expression"),
     (id: "C03_02", speaker: "nayphen", text: "Bram sent me. He said you know the way in."),
@@ -63,7 +63,7 @@
     (id: "C03_07", speaker: "brindlespheimer", text: "If you...", direction: "Stops. Stares. Never finishes"),
     (id: "C03_08", speaker: "brindlespheimer", text: "Talk to me and I will show you the vision. Pick a place, and your spirit goes there."),
     (id: "C03_09", speaker: "brindlespheimer", text: "Wait. How it works. I will say it plainly, once.", direction: "Snaps back into focus"),
-    (id: "C03_10", speaker: "brindlespheimer", text: "Every place I can show you is islands adrift in the plane, bridges between. The Rotting Gate is the first."),
+    (id: "C03_10", speaker: "brindlespheimer", text: "Every place I can show you is islands adrift in the plane, bridges between. The Hanging Wilds are the first."),
     (id: "C03_11", speaker: "brindlespheimer", text: "The longer you stay, the more come for you. Somewhere out there an island holds what the court hides, and something guards it."),
     (id: "C03_12", speaker: "brindlespheimer", text: "Walk into the circle of lights to come back. If your spirit falls, you wake here, by the stones. Ask me if you forget."),
     // C04 Sporrow (first visit)
@@ -79,7 +79,7 @@
     (id: "C05_04", speaker: "gilm", text: "Whatever you've been digging with, it's a disgrace."),
     (id: "C05_05", speaker: "nayphen", text: "Then come make me a better one. I've got a camp, and nobody there is afraid of fire."),
     (id: "C05_06", speaker: "gilm", text: "...Fine. But I work how I work.", direction: "Starts following"),
-    // C06 First urn (the Rotting Gate's last boss beaten, in the plane)
+    // C06 First urn (the Hanging Wilds' boss beaten, in the plane)
     (id: "C06_01", speaker: "nayphen", text: "An urn. Out here, in the plane?", direction: "Boss falls, urn revealed"),
     (id: "C06_02", speaker: "nayphen", text: "Bram will know what to do with this."),
     (id: "C06_03", speaker: "bram", text: "Carpentry. Walls, doors, a proper roof. Now we're a camp, not a crash site.", direction: "Back at camp"),
@@ -97,7 +97,7 @@
     (id: "C08_06", speaker: "liora", text: "Then you're lucky. I knew her.", direction: "Clue 1 added"),
     (id: "C08_07", speaker: "liora", text: "She didn't run blind. She was looking for something."),
     (id: "C08_08", speaker: "liora", text: "There was a rat at court she used to feed. If anyone saw what she was after, it was him.", direction: "Points to Messler"),
-    // C09 Messler (the Rotting Gate's boss room, in the plane)
+    // C09 Messler (the Hanging Wilds' boss island, in the plane)
     (id: "C09_01", speaker: "messler", text: "Oh, wonderful. Another one. Come to steal the urn? Take it. It's ugly.", direction: "Sitting on the urn"),
     (id: "C09_02", speaker: "nayphen", text: "You can talk."),
     (id: "C09_03", speaker: "messler", text: "A hundred and thirty years, and that's still the first thing everyone says."),
@@ -188,7 +188,7 @@
     // Barks
     (id: "BARK_BRAM_01", speaker: "bram", trigger: "idle_camp", text: "Fire first. Then food. Then worry about the rest."),
     (id: "BARK_BRAM_02", speaker: "bram", trigger: "dusk", text: "Strange things come out at night. Keep a torch close."),
-    (id: "BARK_BRAM_03", speaker: "bram", trigger: "talk_no_goal", text: "The Rotting Gate won't clear itself. The wizard at the stones can send you."),
+    (id: "BARK_BRAM_03", speaker: "bram", trigger: "talk_no_goal", text: "The Hanging Wilds won't clear themselves. The wizard at the stones can send you."),
     (id: "BARK_BRAM_04", speaker: "bram", trigger: "talk", text: "You ran from them. Good. Now let's make sure you stay gone."),
     (id: "BARK_BRAM_05", speaker: "bram", trigger: "storm_coming", text: "Sky's turning. Get under a roof, quick."),
     (id: "BARK_BRAM_06", speaker: "bram", trigger: "storm_coming", text: "Feel that wind? Something nasty's rolling in."),
@@ -282,7 +282,7 @@
     (id: "BRAM_FIRST_02", speaker: "bram", text: "The urn by your bedroll takes what you give it and makes it into something better. Feed it."),
     (id: "BRAM_WHY_01", speaker: "bram", text: "Because they'd want me not to."),
     (id: "BRAM_WHY_02", speaker: "bram", text: "The court burns what it can't own. You ran from it. That's enough for me."),
-    (id: "BRAM_EXPLORE_01", speaker: "bram", text: "There's a gate of rotten stone on my map. Nobody walks in. The wizard among the mossy stones sends your spirit."),
+    (id: "BRAM_EXPLORE_01", speaker: "bram", text: "There's a jungle marked on my map that nobody walks into. The wizard among the mossy stones sends your spirit."),
     (id: "BRAM_EXPLORE_02", speaker: "bram", text: "What's under it changes every time you go down. The things at the bottom guard old urns."),
     (id: "BRAM_FOLLOW_01", speaker: "bram", text: "Lead the way. I'll set myself down by your urn and keep the fire honest."),
     (id: "BRAM_STAY_01", speaker: "bram", text: "I'll be right here. Don't get yourself killed."),
@@ -401,4 +401,14 @@
     (id: "BRINDLESPHEIMER_CRYSTAL_HEART_02", speaker: "brindlespheimer", text: "There is only one. It grows on the Shardfall Isle, high above the clouds. I've put it on your map."),
     (id: "BRINDLESPHEIMER_CRYSTAL_NONE_01", speaker: "brindlespheimer", text: "You carry nothing the vision wants. Not yet."),
     (id: "BRINDLESPHEIMER_CRYSTAL_NONE_02", speaker: "brindlespheimer", text: "Vision crystals turn up when you finish a long journey somewhere on the island. People find them too. Ask around."),
+    // J_ancestor: the jungle's boss island. The evil ancestor among his telepathic portals.
+    (id: "J_ancestor_01", speaker: "ancestor", text: "Look, my court. The river folk are raising walls again. They think no one is watching.", direction: "Into the portals, his back to you"),
+    (id: "J_ancestor_02", speaker: "ancestor", text: "And the hill kingdom still hides its children's names. I'll find them for you.", direction: "Turning between portals"),
+    (id: "J_ancestor_03", speaker: "ancestor", text: "Ah. Someone with my eyes. A descendant, come all this way.", direction: "Turns, pleased"),
+    (id: "J_ancestor_04", speaker: "nayphen", text: "You're the one showing the court where everyone is."),
+    (id: "J_ancestor_05", speaker: "ancestor", text: "I built their sorting machines. Every face measured, every bloodline weighed and filed. The court paid me well for it."),
+    (id: "J_ancestor_06", speaker: "ancestor", text: "When my body gave out, my soul slipped down to this layer. From here I see every kingdom the court scattered. I show them all of it."),
+    (id: "J_ancestor_07", speaker: "nayphen", text: "Then it ends here."),
+    (id: "J_ancestor_08", speaker: "ancestor", text: "Not by your hand. My keeper will see you out.", direction: "Steps back into the portal"),
+    (id: "J_ancestor_09", speaker: "nayphen", text: "Keeper?", direction: "The canopy shakes above"),
 ]

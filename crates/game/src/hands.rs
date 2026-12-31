@@ -385,7 +385,7 @@ pub(crate) fn frozen_swing() -> Option<f32> {
     std::env::var("BLOCKGAME_SWING").ok()?.parse().ok()
 }
 
-#[allow(clippy::too_many_arguments)]
+#[allow(clippy::too_many_arguments, clippy::type_complexity)]
 pub(crate) fn pose_hands(
     anim: Res<HandAnim>,
     pov: Res<crate::pov::Pov>,
@@ -399,7 +399,7 @@ pub(crate) fn pose_hands(
     grab: Res<crate::station::grab::Grab>,
     chest: Res<crate::chest_lid::ChestOpen>,
     mut carried: Query<(&Carried, &mut Transform, &mut Visibility), Without<HandRoot>>,
-    (playing, talk, spirit, warp): (Res<crate::cutscene::Playing>, Res<crate::npc::talk::Talk>, Res<crate::dungeon::spirit::Spirit>, Res<crate::delve::warp::Warp>),
+    (playing, talk, spirit, warp, reeling): (Res<crate::cutscene::Playing>, Res<crate::npc::talk::Talk>, Res<crate::dungeon::spirit::Spirit>, Res<crate::delve::warp::Warp>, Res<crate::combat::stagger::Stagger>),
     potions: Res<crate::progress::Potions>,
     mut frozen: Local<Option<Option<f32>>>,
     mut roots: Query<(&HandRoot, &mut Transform, &mut Visibility)>,
@@ -490,6 +490,10 @@ pub(crate) fn pose_hands(
         } else {
             lag_rot * drop_rot * sprint_rot * swing_rot * Quat::from_rotation_x(0.5 * e) * Quat::from_rotation_y(side * 0.5 * e)
         };
+        // Staggered: both arms flung up and out (`combat::stagger`).
+        let (reel_pos, reel_rot) = crate::combat::stagger::arms(&reeling, side);
+        tf.translation += reel_pos;
+        tf.rotation = reel_rot * tf.rotation;
         // Carrying a 3D item: both fists on its sides, turned in against it,
         // the thing between them moving with the same sway, landings and look lag.
         if let Some(half) = carry {
