@@ -968,8 +968,9 @@ This is not a Minecraft clone: original names, art, creatures and systems only.
   Wander -> Hunt (repaths to you every 0.4 s) -> Windup (front legs up) -> bite -> Recover; drops from a ceiling onto you
   (1.5x), leaps from the floor; blows knock it off (`Hurt`); a raised guard bounces bites. `SpawnSpiders { kind, at, count,
   boost, astral }` puts them in (portal on the astral plane; astral ones go with the visit and their fall rolls its loot,
-  tag `astral::TAG | 0x60`). Dev menu Creatures tab "Climbers", Ctrl+Shift+B a cave spider. Nothing spawns them on its own
-  yet (the jungle will). Not saved.
+  tag `astral::TAG | 0x60`). Dev menu Creatures tab "Climbers", Ctrl+Shift+B a cave spider. On the astral plane
+  `spider::packs` brings packs of spiders.ron `astral.kind` (spirit spiders) onto your island or a bridged one, only in the
+  chains listed in `astral.areas` (1, the spirit jungle), faster and more as `astral::rules::pressure` rises. Not saved.
 - Void prism: off for now (Ethan: doesn't match the art style; prism.ron `enabled: false`: it never comes on the plane, Ctrl+Shift+L
   does nothing, and it isn't in the dev menu; the code stays). `game::prism` (numbers in `assets/data/prism.ron`, pure rules in `prism::rules`). A floating double pyramid
   (dark violet body, glowing green seam and edges, `double_pyramid` mesh) of the astral plane. Drift (hovers `range` 14

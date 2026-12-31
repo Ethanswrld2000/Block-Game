@@ -58,4 +58,21 @@
             fang_color: (0.62, 0.40, 0.95),
         ),
     ],
+    // Spiders on the astral plane: packs come up on the islands round you in the places listed in
+    // `areas` (astral.ron chain numbers; 1 = the spirit jungle), more often the longer you stay.
+    astral: (
+        kind: "spirit_spider",
+        areas: [1],
+        // Seconds into a visit before the first pack, then between packs at the start, and the shortest gap ever.
+        first: 20.0,
+        every: 30.0,
+        every_min: 10.0,
+        // Spiders per pack.
+        pack_min: 1,
+        pack_max: 3,
+        // Most up at once at the start, how many more per minute you stay, and the most ever.
+        cap: 4,
+        cap_per_minute: 0.5,
+        cap_max: 10,
+    ),
 )

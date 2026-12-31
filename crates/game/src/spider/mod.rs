@@ -9,6 +9,9 @@
 //! green for the spirit jungle. Anything can put spiders in the world with a
 //! `SpawnSpiders` message (through a portal on the astral plane, `astral: true`
 //! makes them go with the visit and roll its loot when they fall). The dev
+//! On the astral plane packs of spirit spiders come up on the islands round you
+//! in the places spiders.ron `astral.areas` lists (chain 1, the spirit jungle),
+//! sooner and more of them the longer you stay (`packs`). The dev
 //! menu's Creatures tab and Ctrl+Shift+B (Cmd on a Mac, a cave spider) put one
 //! ahead of you. Not saved.
 
@@ -57,7 +60,7 @@ impl Plugin for SpiderPlugin {
             .add_message::<SpawnSpiders>()
             .add_systems(crate::menu::GameStartup, setup)
             .add_systems(crate::menu::GameUpdate, aim.after(crate::creatures::aim).after(crate::player::PlayerSet).before(InteractSet))
-            .add_systems(crate::menu::GameUpdate, (spawn_key, spawn, take_hits, think, draw, crate::lost::cull::<Body>).chain().after(InteractSet));
+            .add_systems(crate::menu::GameUpdate, (spawn_key, packs, spawn, take_hits, think, draw, crate::lost::cull::<Body>).chain().after(InteractSet));
     }
 }
 
@@ -282,6 +285,69 @@ fn spawn(
             let e = build(&mut commands, &kit, &mut materials, k, kind, s, m.astral.then_some(astral.visits));
             commands.entity(e).insert(emerging);
         }
+    }
+}
+
+/// Packs on the astral plane, in the places spiders.ron lists: on your island
+/// or one bridged to it, sooner and more of them the longer you stay.
+#[allow(clippy::too_many_arguments)]
+fn packs(
+    astral: Res<crate::astral::Astral>,
+    data: Res<crate::astral::Data>,
+    book: Res<SpiderBook>,
+    player: Res<Player>,
+    (world, blocks): (Res<World>, Res<Blocks>),
+    q: Query<&Body>,
+    mut dice: ResMut<SpiderDice>,
+    mut spawn: MessageWriter<SpawnSpiders>,
+    // (visit number, seconds into it the next pack comes)
+    mut next: Local<Option<(u32, f32)>>,
+) {
+    let Some(v) = &astral.visit else {
+        *next = None;
+        return;
+    };
+    let p = &book.0.astral;
+    if !p.areas.contains(&v.chain) || !player.ready || !crate::astral::in_astral(player.pos) {
+        return;
+    }
+    let due = match *next {
+        Some((n, at)) if n == astral.visits => at,
+        _ => {
+            *next = Some((astral.visits, p.first));
+            p.first
+        }
+    };
+    if v.seconds < due {
+        return;
+    }
+    let pressure = crate::astral::rules::pressure(v.seconds);
+    let push = crate::astral::rules::pressure(0.0).every / pressure.every.max(0.1);
+    *next = Some((astral.visits, v.seconds + p.gap(push)));
+    let live = q.iter().filter(|b| b.visit == Some(astral.visits)).count() as u32;
+    let count = p.pack(dice.0.unit()).min(p.most(v.seconds).saturating_sub(live));
+    if count == 0 {
+        return;
+    }
+    let area = &v.area;
+    let here = worldgen::astral::Area::cell_at(player.pos.x, player.pos.z);
+    let mut isles = area.neighbours(here);
+    isles.extend(area.isle(here.0, here.1));
+    isles.retain(|i| i.kind != worldgen::astral::IsleKind::Boss);
+    if isles.is_empty() {
+        return;
+    }
+    let solid = solid_fn(&world, &blocks);
+    for _ in 0..8 {
+        let isle = isles[((dice.0.unit() * isles.len() as f32) as usize).min(isles.len() - 1)];
+        let at = Vec3::from_array(isle.spot(dice.0.unit() * std::f32::consts::TAU, dice.0.range(0.3, 0.8)));
+        // Not on top of you, and out of any trunk or rock: up to the first open cell.
+        if at.distance(player.pos) < 8.0 {
+            continue;
+        }
+        let Some(y) = (0..12).map(|d| at.y as i32 + d).find(|y| !solid(at.x.floor() as i32, *y, at.z.floor() as i32)) else { continue };
+        spawn.write(SpawnSpiders { kind: p.kind.clone(), at: Vec3::new(at.x, y as f32, at.z), count, boost: data.0.strength(v.chain) * pressure.boost, astral: true });
+        return;
     }
 }
 

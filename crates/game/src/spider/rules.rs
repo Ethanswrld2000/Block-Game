@@ -16,6 +16,41 @@ use crate::crawler::{self, Crawler, cell_of};
 #[derive(Debug, Clone, Deserialize)]
 pub struct Book {
     pub kinds: Vec<Kind>,
+    pub astral: Packs,
+}
+
+/// Spider packs on the astral plane.
+#[derive(Debug, Clone, Deserialize)]
+pub struct Packs {
+    pub kind: String,
+    /// astral.ron chain numbers of the places they come in.
+    pub areas: Vec<u8>,
+    pub first: f32,
+    pub every: f32,
+    pub every_min: f32,
+    pub pack_min: u32,
+    pub pack_max: u32,
+    pub cap: u32,
+    pub cap_per_minute: f32,
+    pub cap_max: u32,
+}
+
+impl Packs {
+    /// Seconds to the next pack once `seconds` into a visit (`push` = how much faster than at the start, >= 1).
+    pub fn gap(&self, push: f32) -> f32 {
+        (self.every / push.max(1.0)).max(self.every_min)
+    }
+
+    /// Most spiders up at once `seconds` into a visit.
+    pub fn most(&self, seconds: f32) -> u32 {
+        (self.cap + (seconds / 60.0 * self.cap_per_minute) as u32).min(self.cap_max)
+    }
+
+    /// Spiders in a pack, from a roll in 0..1.
+    pub fn pack(&self, roll: f32) -> u32 {
+        let span = self.pack_max.saturating_sub(self.pack_min) + 1;
+        self.pack_min + ((roll * span as f32) as u32).min(span - 1)
+    }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
@@ -69,6 +104,9 @@ pub fn load(text: &str) -> Result<Book, String> {
     let book: Book = ron::from_str(text).map_err(|e| e.to_string())?;
     if book.kinds.is_empty() {
         return Err("no spider kinds".into());
+    }
+    if book.find(&book.astral.kind).is_none() {
+        return Err(format!("astral kind {:?} isn't listed", book.astral.kind));
     }
     Ok(book)
 }
@@ -320,6 +358,15 @@ mod tests {
         let b = kinds();
         assert!(b.find("cave_spider").is_some());
         assert!(b.find("spirit_spider").is_some_and(|i| b.kinds[i].ghost));
+    }
+
+    #[test]
+    fn packs_grow_and_come_faster() {
+        let p = kinds().astral;
+        assert!(p.areas.contains(&1), "the spirit jungle");
+        assert!(p.gap(4.0) < p.gap(1.0) && p.gap(100.0) >= p.every_min);
+        assert!(p.most(600.0) > p.most(0.0) && p.most(1e6) == p.cap_max);
+        assert_eq!((p.pack(0.0), p.pack(0.999)), (p.pack_min, p.pack_max));
     }
 
     #[test]
