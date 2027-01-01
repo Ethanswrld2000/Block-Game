@@ -184,11 +184,13 @@ fn astral_arrival(
         arrivals.visit = Some(astral.visits);
         arrivals.next_roll = k.spawn_roll;
     }
-    if v.seconds < arrivals.next_roll {
+    // Nothing comes before the calm start of a visit is over (threat 4); times count from then.
+    let secs = crate::astral::rules::clock(v.seconds);
+    if secs < arrivals.next_roll {
         return;
     }
-    arrivals.next_roll = v.seconds + k.spawn_roll;
-    if serpents.iter().any(|(_, s)| s.astral) || dice.0.unit() >= rules::spawn_chance(k, rules::threat(v.seconds)) {
+    arrivals.next_roll = secs + k.spawn_roll;
+    if serpents.iter().any(|(_, s)| s.astral) || dice.0.unit() >= rules::spawn_chance(k, rules::threat(secs)) {
         return;
     }
     let a = dice.0.unit() * std::f32::consts::TAU;

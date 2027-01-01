@@ -45,9 +45,10 @@
         trail: 9.0,
         size: 0.55,
     ),
-    // On the astral plane: places (astral.ron `chain`) it comes to; then like the watchers, sooner the longer you stay.
+    // On the astral plane: places (astral.ron `chain`) it comes to (none for now: it's out of the spirit jungle);
+    // then like the watchers, sooner the longer you stay, counting from the calm start's end (threat 4).
     spawn: (
-        areas: [1],
+        areas: [],
         first: 50.0,
         every: 70.0,
         every_min: 30.0,

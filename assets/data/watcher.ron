@@ -43,7 +43,9 @@
     xp: 8.0,
     // Flocks on the astral plane (they come in from the open sky round you, near your height).
     flock: (
-        // Seconds into a visit before the first flock, then seconds between flocks at the start.
+        // Astral places (astral.ron `chain`) they come to; not the spirit jungle (1).
+        areas: [2, 3, 4, 5],
+        // Seconds past the calm start of a visit (threat 4) before a visit before the first flock, then seconds between flocks at the start.
         first: 45.0,
         every: 60.0,
         // Flocks come faster the longer you stay, never more often than this.

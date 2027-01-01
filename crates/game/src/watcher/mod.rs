@@ -332,6 +332,9 @@ fn flocks(
         return;
     }
     let f = &book.kind.flock;
+    if !f.areas.contains(&v.chain) {
+        return;
+    }
     let due = match *next {
         Some((n, at)) if n == astral.visits => at,
         _ => {
@@ -339,15 +342,17 @@ fn flocks(
             f.first
         }
     };
-    if v.seconds < due {
+    // Nothing comes before the calm start of a visit is over (threat 4); times count from then.
+    let secs = crate::astral::rules::clock(v.seconds);
+    if secs < due {
         return;
     }
-    let p = crate::astral::rules::pressure(v.seconds);
-    let gap = rules::next_in(f, p.every, crate::astral::rules::pressure(0.0).every);
-    *next = Some((astral.visits, v.seconds + gap));
+    let p = crate::astral::rules::late(secs);
+    let gap = rules::next_in(f, p.every, crate::astral::rules::late(0.0).every);
+    *next = Some((astral.visits, secs + gap));
     let live = eyes.iter().filter(|e| e.visit == Some(astral.visits)).count() as u32;
-    let room = rules::cap(f, v.seconds).saturating_sub(live);
-    let count = rules::size(v.seconds, dice.0.unit()).min(room);
+    let room = rules::cap(f, secs).saturating_sub(live);
+    let count = rules::size(secs, dice.0.unit()).min(room);
     if count == 0 {
         return;
     }

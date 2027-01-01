@@ -331,13 +331,15 @@ fn arrivals(
             s.first
         }
     };
-    if v.seconds < due {
+    // Nothing comes before the calm start of a visit is over (threat 4); times count from then.
+    let secs = crate::astral::rules::clock(v.seconds);
+    if secs < due {
         return;
     }
-    let p = crate::astral::rules::pressure(v.seconds);
-    *next = Some((astral.visits, v.seconds + rules::next_in(s, p.every, crate::astral::rules::pressure(0.0).every)));
+    let p = crate::astral::rules::late(secs);
+    *next = Some((astral.visits, secs + rules::next_in(s, p.every, crate::astral::rules::late(0.0).every)));
     let live = casters.iter().filter(|c| c.visit == Some(astral.visits)).count() as u32;
-    if live >= rules::cap(s, v.seconds) {
+    if live >= rules::cap(s, secs) {
         return;
     }
     for _ in 0..16 {

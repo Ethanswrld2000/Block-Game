@@ -63,15 +63,15 @@
     astral: (
         kind: "spirit_spider",
         areas: [1],
-        // Seconds into a visit before the first pack, then between packs at the start, and the shortest gap ever.
-        first: 20.0,
-        every: 30.0,
-        every_min: 10.0,
+        // Seconds past the calm start of a visit (threat 4) before the first pack, then between packs at the start, and the shortest gap ever.
+        first: 60.0,
+        every: 45.0,
+        every_min: 12.0,
         // Spiders per pack.
         pack_min: 1,
-        pack_max: 3,
+        pack_max: 2,
         // Most up at once at the start, how many more per minute you stay, and the most ever.
-        cap: 4,
+        cap: 3,
         cap_per_minute: 0.5,
         cap_max: 10,
     ),

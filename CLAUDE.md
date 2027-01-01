@@ -898,6 +898,10 @@ This is not a Minecraft clone: original names, art, creatures and systems only.
   plane; the islands you see there are the plane's own. Threat level: `astral::rules::threat` (1-10, one per
   `THREAT_STEP` 120 s, names in `THREAT_NAMES`; describes `pressure`, doesn't change it), shown under the dial with a
   bar to the next level (`weather_dial::threat_line`) and a notice when it rises.
+  Calm start (Ethan: the jungle overwhelmed at once): threat 1-3 (`rules::CALM`, 360 s) are only the theme's own foes,
+  one at a time (cap 1, +1 per level, a wave every 60 s easing to 28, health/damage 0.8 -> 1, first at `FIRST_WAVE` 45 s);
+  at threat 4 `pressure` is what the first minutes used to be (`rules::late`). Bats, spiders, watchers, wizards,
+  tensillators and serpents wait for the calm to end and count their `first`/caps from then (`rules::clock`).
   Colours (Ethan): blue, purple and green are the plane's general palette; the sky and haze stay violet (`zenith`,
   `horizon` in astral_weather.ron); motes are `BurstKind::AstralMote` (blue, purple or green stars), rift
   lightning is green (`lightning::RIFT`), and the dial's disc and ring use the same three.
@@ -972,7 +976,7 @@ This is not a Minecraft clone: original names, art, creatures and systems only.
   (`scream_mult`); guard kept up, a plain Windup -> Lunge after `circle_max`. A blow (`Strike`/`Swung`) throws it away
   tumbling (Hurt) -> Dazed (drifts, eye rolling) -> Regain (looks at you) -> Windup -> Lunge. A lunge caught on your guard
   bounces it off (parries slow time, the scream lunge costs twice the stamina). Eyes keep `ROOM` apart. On the astral
-  plane flocks of 1-3 (`rules::size`) come in from open air 22-34 blocks out at about your eye height, first after 45 s,
+  places in watcher.ron `flock.areas` (not the jungle) flocks of 1-3 (`rules::size`) come in from open air 22-34 blocks out at about your eye height, first after 45 s,
   then faster as `astral::rules::pressure` rises, capped by `rules::cap`; scaled by place strength and pressure; they go
   with the visit, and their fall rolls the astral loot (`FoeSlain` with the astral tag). Not saved. Ctrl+Shift+Y or the
   dev menu's Creatures tab spawns three; sounds `watcher_*` (`gen_placeholder_sounds.py --only watcher_`). Screenshots:
@@ -1017,7 +1021,8 @@ This is not a Minecraft clone: original names, art, creatures and systems only.
   latches onto your face (`bat::FaceBat`; drawn in front of your eyes, wings wrapped round), drinks `drain` a second straight
   from the Blood bar, and is torn off by `clicks` attack clicks (forgotten at `fade` a second), or lets go after `hold`; while
   it's on, `interact` ignores clicks and each one punches. Flocks come during astral visits to bats.ron `places` (chain 1, the
-  jungle), sooner as the pressure grows. Dev menu Creatures tab: "Spirit bats", "Night bat". Sounds `bat_*`
+  jungle), sooner as the pressure grows; a kind's own `places` overrides that: the jungle gets `spirit_night_bat` (the face
+  bat's glowing spirit version), not `night_bat`. Dev menu Creatures tab: "Spirit bats", "Night bat", "Spirit night bat". Sounds `bat_*`
   (`gen_placeholder_sounds.py --only bat_`). Screenshots: `BLOCKGAME_BAT=spirit|night|face`. Not saved.
 - Eyeball wizard: `game::wizard` (numbers in `assets/data/wizard.ron`, pure rules in `wizard::rules`). A robed caster with an
   eyeball head (iris follows you, blinks) floating `hover` over the ground (never over a drop deeper than `ledge`), staff in
@@ -1026,7 +1031,8 @@ This is not a Minecraft clone: original names, art, creatures and systems only.
   (the Starfall streak, `astral::weather::star_streak`, with a glowing head and light); `damage` within 40% of `radius`,
   less out to the edge. A blow knocks it back and breaks the cast. Astral places listed in `spawn.areas` (astral.ron
   `chain`; 1 = the jungle) get them through portals near you, sooner with pressure (`rules::next_in`, `cap`); they go with
-  the visit, their fall rolls the astral loot (tag `TAG | 0x60`). Dev menu Creatures tab "Eyeball wizard"; `SpawnWizard`.
+  the visit, their fall rolls the astral loot (tag `TAG | 0x60`); `spawn.areas` is empty for now (Ethan: not in the jungle).
+  Dev menu Creatures tab "Eyeball wizard"; `SpawnWizard`.
   Not saved. Screenshots: `BLOCKGAME_WIZARD=stalk|channel|meteor`.
 - Void prism: off for now (Ethan: doesn't match the art style; prism.ron `enabled: false`: it never comes on the plane, Ctrl+Shift+L
   does nothing, and it isn't in the dev menu; the code stays). `game::prism` (numbers in `assets/data/prism.ron`, pure rules in `prism::rules`). A floating double pyramid
