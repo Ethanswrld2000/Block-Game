@@ -17,9 +17,9 @@ pub(super) fn add(app: &mut App) {
         .add_systems(crate::menu::GameUpdate, update.after(super::steer).after(super::walk_deck));
 }
 
-const BAR_W: f32 = 150.0;
-const BAR_H: f32 = 12.0;
-const KEY_W: f32 = 62.0;
+const BAR_W: f32 = 90.0;
+const BAR_H: f32 = 9.0;
+const KEY_W: f32 = 40.0;
 
 /// The panel's root (always shown; the talk hides it with the rest of the HUD).
 #[derive(Component)]
@@ -86,14 +86,14 @@ fn spawn(mut commands: Commands, theme: Res<Theme>) {
                 Node {
                     display: Display::None,
                     flex_direction: FlexDirection::Column,
-                    row_gap: Val::Px(5.0),
-                    padding: UiRect::axes(Val::Px(12.0), Val::Px(10.0)),
+                    row_gap: Val::Px(3.0),
+                    padding: UiRect::axes(Val::Px(8.0), Val::Px(6.0)),
                     ..default()
                 },
                 theme.skin("panel_light"),
             ))
             .with_children(|col| {
-                col.spawn((Title, Text::new("Airship"), theme.bold(sizes::LABEL), TextColor(colors::HEADING)));
+                col.spawn((Title, Text::new("Airship"), theme.bold(sizes::SMALL), TextColor(colors::HEADING)));
                 col.spawn((Gauges, Node { flex_direction: FlexDirection::Column, row_gap: Val::Px(3.0), margin: UiRect::bottom(Val::Px(4.0)), ..default() }))
                     .with_children(|g| {
                         gauge_row(g, &theme, "Speed", Gauge::Speed, Some(Fill::Speed));
@@ -112,17 +112,17 @@ fn spawn(mut commands: Commands, theme: Res<Theme>) {
                     (true, false, Key::Bound(Action::Use), "Let go of the helm"),
                 ];
                 for (at_helm, by_helm, key, what) in rows {
-                    col.spawn((KeyRow { at_helm, by_helm }, Node { column_gap: Val::Px(8.0), align_items: AlignItems::Center, ..default() }))
+                    col.spawn((KeyRow { at_helm, by_helm }, Node { column_gap: Val::Px(6.0), align_items: AlignItems::Center, ..default() }))
                         .with_children(|r| {
                             r.spawn((
                                 KeyCap(key),
-                                Node { min_width: Val::Px(KEY_W), justify_content: JustifyContent::Center, padding: UiRect::axes(Val::Px(6.0), Val::Px(2.0)), ..default() },
+                                Node { min_width: Val::Px(KEY_W), justify_content: JustifyContent::Center, padding: UiRect::axes(Val::Px(4.0), Val::Px(1.0)), ..default() },
                                 theme.skin("button"),
                             ))
                             .with_children(|k| {
-                                k.spawn((KeyText(key), theme::text("", sizes::SMALL, colors::TEXT)));
+                                k.spawn((KeyText(key), theme::text("", sizes::TINY, colors::TEXT)));
                             });
-                            r.spawn(theme::text(what, sizes::SMALL, colors::MUTED));
+                            r.spawn(theme::text(what, sizes::TINY, colors::MUTED));
                         });
                 }
             });
@@ -131,14 +131,14 @@ fn spawn(mut commands: Commands, theme: Res<Theme>) {
 
 fn gauge_row(g: &mut ChildSpawnerCommands, theme: &Theme, label: &str, gauge: Gauge, fill: Option<Fill>) {
     g.spawn(Node { column_gap: Val::Px(8.0), align_items: AlignItems::Center, ..default() }).with_children(|r| {
-        r.spawn((theme::text(label, sizes::SMALL, colors::MUTED), Node { width: Val::Px(70.0), ..default() }));
+        r.spawn((theme::text(label, sizes::TINY, colors::MUTED), Node { width: Val::Px(44.0), ..default() }));
         if let Some(f) = fill {
-            r.spawn((Node { width: Val::Px(BAR_W), height: Val::Px(BAR_H), padding: UiRect::all(Val::Px(3.0)), ..default() }, theme.skin("bar")))
+            r.spawn((Node { width: Val::Px(BAR_W), height: Val::Px(BAR_H), padding: UiRect::all(Val::Px(2.0)), ..default() }, theme.skin("bar")))
                 .with_children(|b| {
                     b.spawn((f, Node { width: Val::Percent(0.0), height: Val::Percent(100.0), ..default() }, BackgroundColor(Color::srgb(0.55, 0.72, 0.9))));
                 });
         }
-        r.spawn((gauge, theme::text("", sizes::SMALL, colors::TEXT)));
+        r.spawn((gauge, theme::text("", sizes::TINY, colors::TEXT)));
     });
 }
 
