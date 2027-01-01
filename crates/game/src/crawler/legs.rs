@@ -118,6 +118,10 @@ pub fn foothold(solid: &impl Fn(i32, i32, i32) -> bool, ideal: Vec3, up: Vec3, r
         return Some(hit);
     }
     let c = IVec3::new(ideal.x.floor() as i32, ideal.y.floor() as i32, ideal.z.floor() as i32);
+    if solid(c.x, c.y, c.z) {
+        // The spot is buried: out onto the nearest face of its block that opens onto air.
+        return open_face(solid, c, ideal).filter(|(d, ..)| *d <= reach).map(|(_, p, n)| (p, n));
+    }
     let mut best: Option<(f32, Vec3, Vec3)> = None;
     for x in -1..=1 {
         for y in -1..=1 {
@@ -146,6 +150,33 @@ pub fn foothold(solid: &impl Fn(i32, i32, i32) -> bool, ideal: Vec3, up: Vec3, r
         }
     }
     best.map(|(_, p, n)| (p, n))
+}
+
+/// The nearest face of block `b` (which holds `p`) that opens onto air: its
+/// distance from `p`, the point on it, and its normal.
+fn open_face(solid: &impl Fn(i32, i32, i32) -> bool, b: IVec3, p: Vec3) -> Option<(f32, Vec3, Vec3)> {
+    let lo = b.as_vec3();
+    let mut best: Option<(f32, Vec3, Vec3)> = None;
+    for d in super::path::FACES {
+        let n = b + d;
+        if solid(n.x, n.y, n.z) {
+            continue;
+        }
+        let dv = d.as_vec3();
+        // Distance to that face along its axis, and the point on it.
+        let (dist, q) = match d {
+            IVec3 { x: 1, .. } => (lo.x + 1.0 - p.x, Vec3::new(lo.x + 1.0, p.y, p.z)),
+            IVec3 { x: -1, .. } => (p.x - lo.x, Vec3::new(lo.x, p.y, p.z)),
+            IVec3 { y: 1, .. } => (lo.y + 1.0 - p.y, Vec3::new(p.x, lo.y + 1.0, p.z)),
+            IVec3 { y: -1, .. } => (p.y - lo.y, Vec3::new(p.x, lo.y, p.z)),
+            IVec3 { z: 1, .. } => (lo.z + 1.0 - p.z, Vec3::new(p.x, p.y, lo.z + 1.0)),
+            _ => (p.z - lo.z, Vec3::new(p.x, p.y, lo.z)),
+        };
+        if best.is_none_or(|(bd, ..)| dist < bd) {
+            best = Some((dist, q, dv));
+        }
+    }
+    best
 }
 
 /// The first solid block along a ray (grid walk): where it's met and the face's normal.
@@ -224,7 +255,9 @@ pub fn step(legs: &mut [Leg], specs: &[LegSpec], frame: Frame, vel: Vec3, gait: 
             continue;
         }
         let wants = far > gait.stride || strained || !leg.gripping && far > gait.stride * 0.3;
-        if !wants || !waits_for(i, n).all(|o| legs[o].down()) {
+        // Past its full reach it can't wait for its neighbours: it would stretch.
+        let over = leg.foot.distance(hip) > reach;
+        if !wants || !over && !waits_for(i, n).all(|o| legs[o].down()) {
             continue;
         }
         let leg = &mut legs[i];
@@ -235,15 +268,34 @@ pub fn step(legs: &mut [Leg], specs: &[LegSpec], frame: Frame, vel: Vec3, gait: 
     }
 }
 
+/// Legs of a body in the air (falling, leaping, thrown): nothing to stand
+/// on, so each foot swings in towards a bent hanging spot under its hip.
+pub fn dangle(legs: &mut [Leg], specs: &[LegSpec], frame: Frame, dt: f32) {
+    let k = 1.0 - (-14.0 * dt).exp();
+    for (leg, spec) in legs.iter_mut().zip(specs) {
+        let hang = frame.at(spec.hip.lerp(spec.rest, 0.75));
+        let foot = leg.foot.lerp(hang, k);
+        *leg = Leg { gripping: false, ..Leg::new(foot, frame.up()) };
+    }
+}
+
 /// Hip, knee, ankle and foot of a leg from `hip` to `foot` on a body whose up
 /// is `up`: the knee bows up high over the hip, the tarsus comes down onto the
 /// foot steeply from the body's side.
+/// Every bone keeps its length: a foot out of reach is drawn at the end of the
+/// straightened leg, never with a stretched bone.
 pub fn joints(spec: &LegSpec, hip: Vec3, foot: Vec3, up: Vec3) -> [Vec3; 4] {
+    let reach = spec.reach() * 0.999;
+    let foot = hip + (foot - hip).clamp_length_max(reach);
     let out = {
         let d = foot - hip;
         (d - up * d.dot(up)).normalize_or(Vec3::X)
     };
-    let ankle = foot + (up * 0.85 - out * 0.35).normalize() * spec.tarsus;
+    let mut ankle = foot + (up * 0.85 - out * 0.35).normalize() * spec.tarsus;
+    if ankle.distance(hip) > (spec.femur + spec.tibia) * 0.999 {
+        // Too far for the steep tarsus: point it back at the hip instead.
+        ankle = foot + (hip - foot).normalize_or(up) * spec.tarsus;
+    }
     let knee = two_bone(hip, ankle, spec.femur, spec.tibia, up + out * 0.2);
     [hip, knee, ankle, foot]
 }
@@ -287,6 +339,42 @@ mod tests {
         let (p, n) = foothold(&ledge, Vec3::new(0.3, 0.1, 0.5), Vec3::Y, 1.0).unwrap();
         assert!(p.x.abs() < 1e-4 && n == Vec3::X, "{p} {n}");
         assert!(foothold(&|_, _, _| false, Vec3::ZERO, Vec3::Y, 1.0).is_none());
+    }
+
+    #[test]
+    fn a_foot_is_never_set_inside_a_block() {
+        // Solid below y 1: the ideal spot is buried in the floor.
+        let ground = |_: i32, y: i32, _: i32| y < 1;
+        let (p, n) = foothold(&ground, Vec3::new(0.5, 0.2, 0.5), Vec3::Y, 1.0).unwrap();
+        assert!((p.y - 1.0).abs() < 1e-4 && n == Vec3::Y, "{p} {n}");
+    }
+
+    #[test]
+    fn bones_never_stretch() {
+        let spec = LegSpec { hip: Vec3::ZERO, rest: Vec3::new(0.6, -0.3, 0.0), femur: 0.4, tibia: 0.45, tarsus: 0.3 };
+        let hip = Vec3::new(0.0, 0.3, 0.0);
+        for foot in [Vec3::new(5.0, 0.0, 0.0), Vec3::new(0.0, -4.0, 0.0), Vec3::new(1.0, 0.3, 0.0), Vec3::new(0.5, 0.0, 0.6)] {
+            let j = joints(&spec, hip, foot, Vec3::Y);
+            assert!(j[0].distance(j[1]) <= spec.femur + 1e-3, "femur {foot}");
+            assert!(j[1].distance(j[2]) <= spec.tibia + 1e-3, "tibia {foot}: {}", j[1].distance(j[2]));
+            assert!(j[2].distance(j[3]) <= spec.tarsus + 1e-3, "tarsus {foot}");
+        }
+    }
+
+    #[test]
+    fn a_foot_left_far_behind_steps_at_once() {
+        let spec = LegSpec { hip: Vec3::ZERO, rest: Vec3::new(0.5, -0.3, 0.0), femur: 0.4, tibia: 0.4, tarsus: 0.25 };
+        let specs = vec![spec; 8];
+        let frame = Frame { pos: Vec3::new(0.5, 0.3, 0.5), rot: Quat::IDENTITY };
+        let mut legs: Vec<Leg> = specs.iter().map(|s| Leg::new(frame.at(s.rest) - Vec3::Y * 0.3, Vec3::Y)).collect();
+        // Every neighbour mid-step, and leg 0 trailing past its reach.
+        for l in legs.iter_mut().skip(1) {
+            l.t = 0.5;
+        }
+        legs[0].foot = frame.pos + Vec3::new(-1.6, -0.3, 0.0);
+        let gait = Gait { stride: 0.3, time: 0.12, lift: 0.15 };
+        step(&mut legs, &specs, frame, Vec3::ZERO, gait, 1.0 / 60.0, &floor);
+        assert!(!legs[0].down(), "lifted without waiting");
     }
 
     #[test]
