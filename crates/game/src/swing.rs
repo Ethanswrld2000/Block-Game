@@ -645,6 +645,102 @@ pub fn blow_share(swing: Swing, seconds: f32) -> f32 {
     if seconds <= 0.0 { 1.0 } else { swing.period() / seconds }
 }
 
+/// Where a weapon is carried while it's put away: short ones (swords,
+/// daggers, hammers, pistols) hang at the left hip and are drawn across the
+/// body; long ones (spears, rifles) are slung across the back and drawn
+/// over the right shoulder.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Stow {
+    Hip,
+    Back,
+}
+
+impl Stow {
+    /// How an item this many inventory cells tall is carried.
+    pub fn of(cells_tall: u8) -> Self {
+        if cells_tall >= 4 { Stow::Back } else { Stow::Hip }
+    }
+}
+
+/// Seconds drawing or putting away a weapon takes.
+pub const DRAW_TIME: f32 = 0.55;
+/// Share of a draw at which the hand reaches the sheath and closes on the
+/// weapon (the weapon changes hands there). Putting away mirrors it.
+pub const DRAW_SWAP: f32 = 0.42;
+
+/// Drawing from the hip: the hand reaches down and across to the left hip,
+/// pulls the blade out up along itself, swings it up and out, settles.
+const DRAW_HIP: [Hand; 5] = [
+    REST,
+    key(DRAW_SWAP, [-0.24, -0.34, 0.26], [-1.3, 0.7, 0.5], Ease::InOut),
+    key(0.52, [-0.2, -0.28, 0.2], [-1.15, 0.6, 0.45], Ease::Out),
+    key(0.78, [0.05, 0.1, -0.02], [0.7, -0.2, -0.4], Ease::Out),
+    key(1.0, [0.0; 3], [0.0; 3], Ease::InOut),
+];
+
+/// Drawing from the back: up over the right shoulder, pulled up and
+/// forward over it, brought down in front.
+const DRAW_BACK: [Hand; 5] = [
+    REST,
+    key(DRAW_SWAP, [0.04, 0.34, 0.3], [1.6, 0.0, 0.3], Ease::InOut),
+    key(0.52, [0.04, 0.32, 0.24], [1.45, 0.0, 0.25], Ease::Out),
+    key(0.78, [0.04, 0.12, -0.05], [0.5, 0.0, -0.2], Ease::Out),
+    key(1.0, [0.0; 3], [0.0; 3], Ease::InOut),
+];
+
+/// The body's arms drawing from the hip: chest turned left, the right hand
+/// down at the left hip, tip down, the left hand steadying the sheath.
+const BODY_DRAW_HIP: [Body; 5] = [
+    limbs(0.0, HOLD, Ease::InOut),
+    limbs(DRAW_SWAP, [0.35, 0.08, -0.15, 0.0, 0.9, 0.5, 0.1, 0.4, 1.6, 0.0], Ease::InOut),
+    limbs(0.52, [0.3, 0.06, 0.1, 0.05, 0.8, 0.5, 0.1, 0.4, 1.3, 0.0], Ease::Out),
+    limbs(0.78, [-0.15, 0.0, 1.3, 0.25, -0.2, 0.4, 0.0, 0.15, -0.3, 0.0], Ease::Out),
+    limbs(1.0, HOLD, Ease::InOut),
+];
+
+/// The body's arms drawing from the back: the right arm up high, the hand
+/// behind the head, then brought over and down in front.
+const BODY_DRAW_BACK: [Body; 5] = [
+    limbs(0.0, HOLD, Ease::InOut),
+    limbs(DRAW_SWAP, [-0.1, -0.05, 2.6, 0.2, 0.1, 2.0, 0.0, 0.15, -1.2, 0.0], Ease::InOut),
+    limbs(0.52, [-0.1, -0.04, 2.5, 0.2, 0.1, 1.8, 0.0, 0.15, -1.0, 0.0], Ease::Out),
+    limbs(0.78, [0.0, 0.03, 1.2, 0.1, 0.0, 0.5, 0.0, 0.15, -0.2, 0.0], Ease::Out),
+    limbs(1.0, HOLD, Ease::InOut),
+];
+
+/// A draw (`drawing`) or putting away, `t` (0..1) through, as a share of
+/// the draw: putting away runs the draw backwards.
+fn draw_t(drawing: bool, t: f32) -> f32 {
+    let t = t.clamp(0.0, 1.0);
+    if drawing { t } else { 1.0 - t }
+}
+
+/// The first-person hand's offset and turn while drawing or putting away.
+pub fn draw_pose(stow: Stow, drawing: bool, t: f32) -> (Vec3, Quat) {
+    let keys: &[Hand] = match stow {
+        Stow::Hip => &DRAW_HIP,
+        Stow::Back => &DRAW_BACK,
+    };
+    let v = sample(keys, draw_t(drawing, t));
+    (Vec3::new(v[0], v[1], v[2]), Quat::from_euler(EulerRot::XYZ, v[3], v[4], v[5]))
+}
+
+/// The body's arms while drawing or putting away.
+pub fn draw_limbs(stow: Stow, drawing: bool, t: f32) -> Limbs {
+    let keys: &[Body] = match stow {
+        Stow::Hip => &BODY_DRAW_HIP,
+        Stow::Back => &BODY_DRAW_BACK,
+    };
+    Limbs::from_array(sample(keys, draw_t(drawing, t)))
+}
+
+/// Is the weapon in the hand, `t` (0..1) through a draw or putting away?
+/// Drawing, from the moment the hand reaches the sheath; putting away,
+/// until the mirrored moment.
+pub fn weapon_out(drawing: bool, t: f32) -> bool {
+    draw_t(drawing, t) >= DRAW_SWAP
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -850,5 +946,32 @@ mod tests {
         let time = (blows - 1.0) * s.period() + s.contact() * s.period();
         assert!((time - seconds).abs() < 0.25, "{time}");
         assert_eq!(blow_share(s, 0.0), 1.0);
+    }
+
+    #[test]
+    fn drawing_starts_and_ends_at_rest_and_swaps_at_the_sheath() {
+        for stow in [Stow::Hip, Stow::Back] {
+            for drawing in [true, false] {
+                for t in [0.0, 1.0] {
+                    let (p, r) = draw_pose(stow, drawing, t);
+                    assert!(p.length() < 1e-5 && r.angle_between(Quat::IDENTITY) < 1e-4, "{stow:?} {drawing} {t}");
+                    assert_eq!(draw_limbs(stow, drawing, t), Limbs::hold(), "{stow:?} {drawing} {t}");
+                }
+            }
+            // The hand is furthest from rest when the weapon changes hands.
+            let at = |t: f32| draw_pose(stow, true, t).0.length();
+            assert!(at(DRAW_SWAP) > at(0.2) && at(DRAW_SWAP) > at(0.9));
+        }
+        assert!(!weapon_out(true, DRAW_SWAP - 0.01) && weapon_out(true, DRAW_SWAP));
+        assert!(weapon_out(false, 1.0 - DRAW_SWAP - 0.01) && !weapon_out(false, 1.0 - DRAW_SWAP + 0.01));
+        // Putting away runs the draw backwards.
+        assert_eq!(draw_pose(Stow::Hip, false, 0.3), draw_pose(Stow::Hip, true, 0.7));
+    }
+
+    #[test]
+    fn long_weapons_go_on_the_back() {
+        assert_eq!(Stow::of(3), Stow::Hip);
+        assert_eq!(Stow::of(2), Stow::Hip);
+        assert_eq!(Stow::of(4), Stow::Back);
     }
 }

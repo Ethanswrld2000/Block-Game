@@ -69,11 +69,13 @@ fn spawn_body(
     let (root, rig) = body::build(&mut commands, &mut meshes, &mut materials, &looks.0, player.pos, 0.0);
     commands.spawn((Held::new(Hand::Right), crate::hands::BodyHand, Transform::from_scale(Vec3::splat(HELD_SCALE)), Visibility::default(), ChildOf(rig.hands[1])));
     commands.spawn((Held::new(Hand::Left), Transform::from_scale(Vec3::splat(HELD_SCALE)), Visibility::default(), ChildOf(rig.hands[0])));
+    // The weapon when it's put away: at the hip or across the back.
+    commands.spawn((Held::stowed(), Transform::from_scale(Vec3::splat(HELD_SCALE)), Visibility::default(), ChildOf(rig.anchors().torso)));
     let dressed = crate::inventory::preview::Dressed::new(rig.anchors());
     commands.entity(root).insert((PlayerBody, Name::new("Player body"), rig, dressed, Visibility::Hidden));
 }
 
-#[allow(clippy::too_many_arguments)]
+#[allow(clippy::too_many_arguments, clippy::type_complexity)]
 fn animate(
     real: Res<Time<Real>>,
     game: Res<Time>,
@@ -84,7 +86,7 @@ fn animate(
     wielded: Res<Wielded>,
     items: Res<Items>,
     cam: Single<&FlyCamera>,
-    (guard, kicking, playing, sleep): (Res<crate::combat::Guard>, Res<crate::combat::kick::Kicking>, Res<crate::cutscene::Playing>, Res<crate::survival::camp::Sleep>),
+    (guard, kicking, playing, sleep, hands): (Res<crate::combat::Guard>, Res<crate::combat::kick::Kicking>, Res<crate::cutscene::Playing>, Res<crate::survival::camp::Sleep>, Res<crate::interact::Hands>),
     mut frozen: Local<Option<Option<f32>>>,
     mut facing: Local<f32>,
     mut weight: Local<(Vec2, [Spring; 2])>,
@@ -114,6 +116,7 @@ fn animate(
         (Some(t), _) => Some(held.unwrap_or(Swing::Jab).limbs(t)),
         (None, Some(t)) => Some(arm.style.limbs(t)),
         (None, None) if anim.recoil.is_some() => anim.recoil.map(|(r, style, at)| crate::swing::recoil_limbs(style, at, r)),
+        (None, None) if hands.sheath.is_some() => hands.sheath.map(|s| crate::swing::draw_limbs(s.stow, s.drawing, s.t)),
         (None, None) => match anim.charge_level() {
             Some((heavy, k)) => Some(crate::swing::charge_limbs(heavy, k)),
             None if guard.shield.is_some() => Some(Limbs::hold().lerp(Limbs::shield(), guard.blend)),

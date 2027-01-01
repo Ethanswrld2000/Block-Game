@@ -573,7 +573,9 @@ This is not a Minecraft clone: original names, art, creatures and systems only.
   the inventory on this tab; the tree no longer has its own screen). Hands: `Inventory.left` is a real left-hand slot (any
   stack, out of the pockets, saved in inventory.ron); `Inventory.weapon` holds one `Item::is_weapon` (tool with no mining
   speeds); `interact::Hands { right, drawn }`: R (`interact::DRAW_KEY`) draws the weapon into the right hand, R or 1-9
-  puts it away. `interact::OffHand` mirrors the left hand; right click uses the right item if it has a right-click use,
+  puts it away. Drawing and putting away are animated (`interact::Sheath`, `swing::draw_pose`/`draw_limbs`, `DRAW_TIME`
+  0.55 s): the hand reaches to the left hip (or over the shoulder for `swing::Stow::Back` weapons, 4+ cells tall) and the
+  weapon changes hands at `DRAW_SWAP`; clicks wait until it's done. Put away, your body wears it there (`hands::Held::stowed`). `interact::OffHand` mirrors the left hand; right click uses the right item if it has a right-click use,
   else the left (`interact::right_click_hand`: place, eat); a torch in either hand lights and warms (`holding_torch`).
   Both first-person arms exist (`hands`); the left shows only while holding something. Look: new sprites in ui.png
   (`tab`, `tab_active`, `tab_hover`, `slot_glow`, `card`, `plinth`, `sil_*` empty-slot silhouettes, `icon_bag/figure/star/sword`;

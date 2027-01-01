@@ -64,6 +64,9 @@ pub(crate) struct Held {
     /// On a first-person arm: a 3D item (`item_3d`) isn't held in the fist
     /// but carried in both hands (`Carried`).
     view: bool,
+    /// Not in a hand: the weapon-slot weapon put away on your body, at the
+    /// hip or across the back (`swing::Stow`), while it isn't drawn.
+    stowed: bool,
 }
 
 /// What first person carries in both hands: an item with a 3D model
@@ -95,7 +98,12 @@ const FIST_LENGTH: f32 = 0.5;
 
 impl Held {
     pub(crate) fn new(hand: Hand) -> Self {
-        Self { hand, fixed: None, showing: None, home: None, view: false }
+        Self { hand, fixed: None, showing: None, home: None, view: false, stowed: false }
+    }
+
+    /// The weapon put away on your body (on the torso joint).
+    pub(crate) fn stowed() -> Self {
+        Self { stowed: true, ..Self::new(Hand::Right) }
     }
 
     pub(crate) fn hand(&self) -> Hand {
@@ -108,7 +116,18 @@ impl Held {
 
     /// A fist that always holds `item` (foes' weapons).
     pub(crate) fn holding(item: ItemId) -> Self {
-        Self { hand: Hand::Right, fixed: Some(item), showing: None, home: None, view: false }
+        Self { hand: Hand::Right, fixed: Some(item), showing: None, home: None, view: false, stowed: false }
+    }
+}
+
+/// Where a put-away weapon sits on the torso joint (blocks; the body faces
+/// -Z, its left is -X) and how it's turned. A held item points its tip along
+/// -Z from the grip: at the left hip it hangs tip down and back, across the
+/// back it points up over the left shoulder.
+fn stow_place(stow: crate::swing::Stow) -> (Vec3, Quat) {
+    match stow {
+        crate::swing::Stow::Hip => (Vec3::new(-0.29, 0.04, 0.02), Quat::from_rotation_x(-114f32.to_radians())),
+        crate::swing::Stow::Back => (Vec3::new(0.14, 0.1, 0.22), Quat::from_rotation_z(0.5) * Quat::from_rotation_x(std::f32::consts::FRAC_PI_2)),
     }
 }
 
@@ -240,7 +259,8 @@ fn update_held(
     art: Option<Res<ItemArt>>,
     models: Option<Res<ItemModels>>,
     potions: Res<crate::progress::Potions>,
-    mut held: Query<(Entity, &mut Held)>,
+    (inv, hands): (Res<crate::inventory::Inventory>, Res<crate::interact::Hands>),
+    mut held: Query<(Entity, &mut Held, &mut Transform)>,
     mut carried: Query<(Entity, &mut Carried)>,
     mut meshes: ResMut<Assets<Mesh>>,
     mut materials: ResMut<Assets<StandardMaterial>>,
@@ -266,9 +286,10 @@ fn update_held(
             commands.entity(e).with_children(|c| model.spawn(c, k, ()));
         }
     }
-    for (e, mut h) in &mut held {
+    for (e, mut h, mut tf) in &mut held {
         let id = match h.fixed {
             Some(item) => Some(item),
+            None if h.stowed => inv.weapon.filter(|_| !hands.weapon_out()),
             None if h.hand == Hand::Right => wielded.0,
             None => off.0,
         };
@@ -281,6 +302,10 @@ fn update_held(
         commands.entity(e).despawn_children();
         let Some(id) = id else { continue };
         let item = items.get(id);
+        if h.stowed {
+            let (at, turn) = stow_place(crate::swing::Stow::of(item.size.1));
+            *tf = Transform { translation: at, rotation: turn, scale: tf.scale };
+        }
         // A draught: its glass bottle, upright in the fist, the liquid sloshing (`potion`).
         if let Some(color) = crate::potion::color_of(&potions, &items, id) {
             let hand = h.view.then_some(h.hand);
@@ -399,7 +424,7 @@ pub(crate) fn pose_hands(
     grab: Res<crate::station::grab::Grab>,
     chest: Res<crate::chest_lid::ChestOpen>,
     mut carried: Query<(&Carried, &mut Transform, &mut Visibility), Without<HandRoot>>,
-    (playing, talk, spirit, warp, reeling): (Res<crate::cutscene::Playing>, Res<crate::npc::talk::Talk>, Res<crate::dungeon::spirit::Spirit>, Res<crate::delve::warp::Warp>, Res<crate::combat::stagger::Stagger>),
+    (playing, talk, spirit, warp, reeling, hands): (Res<crate::cutscene::Playing>, Res<crate::npc::talk::Talk>, Res<crate::dungeon::spirit::Spirit>, Res<crate::delve::warp::Warp>, Res<crate::combat::stagger::Stagger>, Res<crate::interact::Hands>),
     potions: Res<crate::progress::Potions>,
     mut frozen: Local<Option<Option<f32>>>,
     mut roots: Query<(&HandRoot, &mut Transform, &mut Visibility)>,
@@ -452,6 +477,12 @@ pub(crate) fn pose_hands(
             swing_pos = swing_pos.lerp(gp, guard.blend);
             swing_rot = swing_rot.slerp(gr, guard.blend);
         }
+        // Drawing the weapon or putting it away: the hand goes to the hip
+        // (or over the shoulder) and back (`swing::draw_pose`).
+        let sheathing = if hand == Hand::Right && t.is_none() { hands.sheath } else { None };
+        if let Some(s) = sheathing {
+            (swing_pos, swing_rot) = crate::swing::draw_pose(s.stow, s.drawing, s.t);
+        }
         let side = if hand == Hand::Right { 1.0 } else { -1.0 };
         let mirror = Vec3::new(side, 1.0, 1.0);
         let swing_rot = if hand == Hand::Right { swing_rot } else { Quat::from_xyzw(swing_rot.x, -swing_rot.y, -swing_rot.z, swing_rot.w) };
@@ -470,7 +501,7 @@ pub(crate) fn pose_hands(
         let to_mouth = if drinking { drink_pos } else { Vec3::new(-side * 0.2, 0.12 + chew, 0.12) * e };
         // Motion feel (`pov`), eased out while the hand is busy (a swing,
         // a guard, eating) so those poses stay as they are.
-        let busy = if t.is_some() || recoil.is_some() || charging.is_some() || e > 0.0 || (hand == Hand::Right && guard.blend > 0.001 && guard.shield.is_none()) || (shielding && guard.shield.is_some() && guard.blend > 0.001) { 1.0 } else { 0.0 };
+        let busy = if t.is_some() || sheathing.is_some() || recoil.is_some() || charging.is_some() || e > 0.0 || (hand == Hand::Right && guard.blend > 0.001 && guard.shield.is_none()) || (shielding && guard.shield.is_some() && guard.blend > 0.001) { 1.0 } else { 0.0 };
         let calm = 1.0 - busy;
         // Sprint carry: low, pulled in and tipped down, pumping with the stride.
         let k = pov.sprint * calm;
