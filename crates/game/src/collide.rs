@@ -6,7 +6,8 @@
 //! from the walls beside them, like the mesher), notched logs and chipped stone
 //! with what is left of them, dug-down soil (`dirt_layer_4`, ...) as high as its
 //! level, any other solid block as a whole cube. Snow layers, puddles, plants,
-//! torches and chains are walked through. Unloaded cells count as whole blocks
+//! torches and chains are walked through. Stations standing in the world
+//! (benches, urns, pots) stop movement with their bounding box. Unloaded cells count as whole blocks
 //! so nobody falls out of the world.
 //!
 //! The movement rules below are pure: they take a function that lists the
@@ -70,6 +71,9 @@ pub fn shape(def: &BlockDef, walls: Walls, local: [i32; 3]) -> Vec<([f32; 3], [f
 pub fn world_boxes<'a>(world: &'a World, blocks: &'a Blocks) -> impl Fn(BlockPos, &mut Vec<Aabb>) + 'a {
     move |p, out| {
         let at = Vec3::new(p.x as f32, p.y as f32, p.z as f32);
+        // Stations standing in this cell stop movement too.
+        let cell = Aabb { min: at, max: at + Vec3::ONE };
+        out.extend(world.station_boxes.iter().filter(|b| b.overlaps(&cell)));
         let Some(id) = world.block(p) else {
             out.push(Aabb { min: at, max: at + Vec3::ONE });
             return;
