@@ -7,7 +7,7 @@
 //! kick. Better shields (quality) take less and bash harder.
 //!
 //! The shield is strapped to the outside of the left forearm (`body_strap`,
-//! `view_strap`): it hangs face out at your side and rolls round the forearm
+//! `view_strap`), the fist on the grip at its middle: it hangs face out at your side and rolls round the forearm
 //! to face the front as the arm comes up to block. The pose of the bash and
 //! the straps are pure, tested.
 
@@ -55,9 +55,8 @@ fn model_to_held() -> Quat {
     Quat::from_rotation_x(std::f32::consts::FRAC_PI_2)
 }
 
-/// How far up a body's forearm (from the fist towards the elbow) the shield's
-/// middle sits, and how far out from the forearm's middle line.
-pub const BODY_ALONG: f32 = 0.11;
+/// How far out from the fist's middle line a body's shield sits. The fist
+/// holds the grip at the shield's middle.
 pub const BODY_OUT: f32 = 0.055;
 
 /// A shield on a body's left forearm (NPC rig: the fist's frame, the forearm
@@ -69,11 +68,13 @@ pub const BODY_OUT: f32 = 0.055;
 pub fn body_strap(up: f32, scale: f32) -> Transform {
     let roll = Quat::from_rotation_y(-std::f32::consts::FRAC_PI_2 * (1.0 - up.clamp(0.0, 1.0)));
     let face = roll * Vec3::Z;
-    Transform::from_translation(Vec3::Y * BODY_ALONG + face * BODY_OUT).with_rotation(roll * model_to_held()).with_scale(Vec3::splat(scale))
+    Transform::from_translation(face * BODY_OUT).with_rotation(roll * model_to_held()).with_scale(Vec3::splat(scale))
 }
 
-/// Where along the first-person sleeve (from the fist back towards the
-/// camera, +Z) the shield's middle sits, how far out from it, and its scale.
+/// How far out from the first-person fist the shield sits (the fist holds
+/// the grip at its middle), and its scale. It used to sit `VIEW_ALONG` up the
+/// sleeve from the fist; `swing::shield_pose` moves the fist that far instead,
+/// so the shield covers the same part of the view.
 pub const VIEW_ALONG: f32 = 0.17;
 pub const VIEW_OUT: f32 = 0.06;
 pub const VIEW_SCALE: f32 = 1.15;
@@ -88,7 +89,7 @@ pub fn view_strap(up: f32) -> Transform {
     let down = Quat::from_mat3(&Mat3::from_cols(Vec3::NEG_Y, Vec3::Z, Vec3::NEG_X));
     let rot = Quat::from_rotation_z(std::f32::consts::FRAC_PI_2 * up.clamp(0.0, 1.0)) * down;
     let face = rot * Vec3::Z;
-    Transform::from_translation(Vec3::Z * VIEW_ALONG + face * VIEW_OUT).with_rotation(rot * model_to_held()).with_scale(Vec3::splat(VIEW_SCALE))
+    Transform::from_translation(face * VIEW_OUT).with_rotation(rot * model_to_held()).with_scale(Vec3::splat(VIEW_SCALE))
 }
 
 /// Left click behind a raised shield: bash the foe in front.
@@ -193,7 +194,8 @@ mod tests {
             let t = body_strap(up, 1.0);
             let (face, _) = face_and_top(t);
             assert!((t.translation.dot(face) - BODY_OUT).abs() < 1e-5);
-            assert!((t.translation.y - BODY_ALONG).abs() < 1e-5);
+            // Held at its middle: the fist is on the line through its centre.
+            assert!(t.translation.y.abs() < 1e-5);
         }
     }
 

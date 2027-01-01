@@ -213,10 +213,10 @@ fn build_models(art: Option<ResMut<ItemArt>>, images: Res<Assets<Image>>, mut me
                     && (y as u32) < r.height()
                     && img.get_color_at(r.min.x + x as u32, r.min.y + y as u32).is_ok_and(|c| c.alpha() > 0.5)
             };
-            // A shield is a real round shield with its picture on the face;
-            // tools and weapons in models.ron are shaped in 3D.
+            // A shield is its sprite in voxels, bowed out with a boss and a
+            // grip; tools and weapons in models.ron are shaped in 3D.
             if shield {
-                return Some(meshes.add(shield_mesh(r, size)));
+                return Some(meshes.add(shield_mesh(r, size, solid)));
             }
             if let Some(form) = forms.get(&item.name) {
                 let depth = |x: i32, y: i32| if solid(x, y) { form.thickness(x as u32, y as u32) } else { 0.0 };
@@ -304,105 +304,97 @@ pub fn extrude(r: URect, sheet: UVec2, solid: impl Fn(i32, i32) -> bool) -> Mesh
         .with_inserted_indices(Indices::U32(idx))
 }
 
+/// Steps a shield's surface heights snap to, in pixels, so its bow and boss
+/// come out as whole voxel terraces.
+const SHIELD_STEP: f32 = 0.5;
+
 /// A shield's model from its round sprite, one unit per pixel, centred, its
-/// face (the sprite) towards +Z: a disc bowed outward, the picture mapped
-/// straight onto the front and the inside, a raised boss in the middle, a
-/// rim round the edge, and a grip bar across the back.
-pub fn shield_mesh(r: URect, sheet: UVec2) -> Mesh {
-    const RINGS: usize = 12;
-    const SEGMENTS: usize = 40;
+/// face (the sprite) towards +Z, built of voxels like any other sprite model:
+/// every opaque pixel is a column, so the outline is the sprite's own pixel
+/// edge. The columns bow outward towards the middle and rise into a boss
+/// there (heights snapped to `SHIELD_STEP`); a grip bar runs across the back
+/// at the middle, where the hand holds it.
+pub fn shield_mesh(r: URect, sheet: UVec2, solid: impl Fn(i32, i32) -> bool) -> Mesh {
     /// Thickness of the boards, how far the middle bows out, and the boss.
     const THICK: f32 = 1.6;
     const BOW: f32 = 3.0;
     const BOSS: (f32, f32) = (4.0, 2.2);
-    let (w, h) = (r.width() as f32, r.height() as f32);
-    let radius = w.min(h) / 2.0 - 0.3;
+    let (w, h) = (r.width() as i32, r.height() as i32);
+    let radius = (w.min(h) as f32 / 2.0).max(1.0);
     let (sw, sh) = (sheet.x as f32, sheet.y as f32);
-    // Model (x, y) to the sprite pixel under it (y down), kept inside the sprite.
-    let tex = |x: f32, y: f32| [(r.min.x as f32 + (w / 2.0 + x).clamp(0.5, w - 0.5)) / sw, (r.min.y as f32 + (h / 2.0 - y).clamp(0.5, h - 0.5)) / sh];
-    let bow = |d: f32| BOW * (1.0 - (d / radius).powi(2));
+    let snap = |v: f32| (v / SHIELD_STEP).round() * SHIELD_STEP;
+    let bow = |d: f32| BOW * (1.0 - (d / radius).powi(2)).max(0.0);
     let boss = |d: f32| BOSS.1 * (1.0 - (d / BOSS.0).powi(2)).max(0.0).sqrt();
-    let front = |d: f32| THICK / 2.0 + bow(d) + boss(d);
-    let back = |d: f32| -THICK / 2.0 + bow(d);
-    let (mut pos, mut uv, mut idx) = (Vec::<[f32; 3]>::new(), Vec::<[f32; 2]>::new(), Vec::<u32>::new());
-    // Rings packed closer near the boss so it stays round.
-    let ring = |i: usize| {
-        let t = i as f32 / RINGS as f32;
-        radius * t.powf(1.3)
-    };
-    let dir = |j: usize| {
-        let a = j as f32 / SEGMENTS as f32 * std::f32::consts::TAU;
-        Vec2::new(a.cos(), a.sin())
-    };
-    // A surface of revolution: rings x segments, `z(d)`; `out` faces it to +Z.
-    let surface = |pos: &mut Vec<[f32; 3]>, uv: &mut Vec<[f32; 2]>, idx: &mut Vec<u32>, z: &dyn Fn(f32) -> f32, out: bool| {
-        let start = pos.len() as u32;
-        for i in 0..=RINGS {
-            for j in 0..=SEGMENTS {
-                let p = dir(j) * ring(i);
-                pos.push([p.x, p.y, z(ring(i))]);
-                uv.push(tex(p.x, p.y));
-            }
+    // Sprite pixel (x, y) (y down) to its cell's low corner in model space (y up).
+    let lo = |x: i32, y: i32| Vec2::new(x as f32 - w as f32 / 2.0, h as f32 / 2.0 - y as f32 - 1.0);
+    // A pixel's column: (back, front) in z, or None where it's empty.
+    let span = |x: i32, y: i32| -> Option<(f32, f32)> {
+        if !solid(x, y) {
+            return None;
         }
-        let row = (SEGMENTS + 1) as u32;
-        for i in 0..RINGS as u32 {
-            for j in 0..SEGMENTS as u32 {
-                let (a, b, c, d) = (start + i * row + j, start + i * row + j + 1, start + (i + 1) * row + j + 1, start + (i + 1) * row + j);
-                if out {
-                    idx.extend([a, d, c, a, c, b]);
-                } else {
-                    idx.extend([a, b, c, a, c, d]);
+        let d = (lo(x, y) + Vec2::splat(0.5)).length();
+        Some((snap(-THICK / 2.0 + bow(d)), snap(THICK / 2.0 + bow(d) + boss(d))))
+    };
+    let tex = |x: i32, y: i32| [(r.min.x as f32 + x as f32 + 0.5) / sw, (r.min.y as f32 + y as f32 + 0.5) / sh];
+    let (mut pos, mut nor, mut uv, mut idx) = (Vec::<[f32; 3]>::new(), Vec::<[f32; 3]>::new(), Vec::<[f32; 2]>::new(), Vec::<u32>::new());
+    // A flat quad, wound counter-clockwise seen from the side `n` points to.
+    let mut quad = |c: [Vec3; 4], n: Vec3, t: [f32; 2]| {
+        let c = if (c[1] - c[0]).cross(c[2] - c[0]).dot(n) < 0.0 { [c[0], c[3], c[2], c[1]] } else { c };
+        let start = pos.len() as u32;
+        pos.extend(c.map(|v| v.to_array()));
+        nor.extend([n.to_array(); 4]);
+        uv.extend([t; 4]);
+        idx.extend([start, start + 1, start + 2, start, start + 2, start + 3]);
+    };
+    for y in 0..h {
+        for x in 0..w {
+            let Some((b, f)) = span(x, y) else { continue };
+            let (l, t) = (lo(x, y), tex(x, y));
+            let (x0, x1, y0, y1) = (l.x, l.x + 1.0, l.y, l.y + 1.0);
+            quad([Vec3::new(x0, y0, f), Vec3::new(x1, y0, f), Vec3::new(x1, y1, f), Vec3::new(x0, y1, f)], Vec3::Z, t);
+            quad([Vec3::new(x0, y0, b), Vec3::new(x1, y0, b), Vec3::new(x1, y1, b), Vec3::new(x0, y1, b)], Vec3::NEG_Z, t);
+            // Sides: whatever part of this column the neighbour's doesn't cover.
+            for (dx, dy, n) in [(1, 0, Vec3::X), (-1, 0, Vec3::NEG_X), (0, -1, Vec3::Y), (0, 1, Vec3::NEG_Y)] {
+                let open: Vec<(f32, f32)> = match span(x + dx, y + dy) {
+                    None => vec![(b, f)],
+                    Some((nb, nf)) => [(b, f.min(nb)), (b.max(nf), f)].into_iter().filter(|(a, z)| z - a > 1e-4).collect(),
+                };
+                for (z0, z1) in open {
+                    let c = match (dx, dy) {
+                        (1, _) => [Vec3::new(x1, y0, z0), Vec3::new(x1, y1, z0), Vec3::new(x1, y1, z1), Vec3::new(x1, y0, z1)],
+                        (-1, _) => [Vec3::new(x0, y0, z0), Vec3::new(x0, y1, z0), Vec3::new(x0, y1, z1), Vec3::new(x0, y0, z1)],
+                        (_, -1) => [Vec3::new(x0, y1, z0), Vec3::new(x1, y1, z0), Vec3::new(x1, y1, z1), Vec3::new(x0, y1, z1)],
+                        _ => [Vec3::new(x0, y0, z0), Vec3::new(x1, y0, z0), Vec3::new(x1, y0, z1), Vec3::new(x0, y0, z1)],
+                    };
+                    quad(c, n, t);
                 }
             }
         }
-    };
-    surface(&mut pos, &mut uv, &mut idx, &front, true);
-    surface(&mut pos, &mut uv, &mut idx, &back, false);
-    // The rim: a band round the edge, coloured from the sprite's own edge.
-    let start = pos.len() as u32;
-    for j in 0..=SEGMENTS {
-        let p = dir(j) * radius;
-        let edge = dir(j) * (radius - 1.5);
-        pos.push([p.x, p.y, front(radius)]);
-        pos.push([p.x, p.y, back(radius)]);
-        uv.extend([tex(edge.x, edge.y); 2]);
     }
-    for j in 0..SEGMENTS as u32 {
-        let (a, b, c, d) = (start + j * 2, start + j * 2 + 1, start + j * 2 + 3, start + j * 2 + 2);
-        idx.extend([a, b, c, a, c, d]);
-    }
-    // The grip: a bar across the back, from the rim's colour.
-    let grip_uv = {
-        let e = dir(SEGMENTS / 4) * (radius - 1.5);
-        tex(e.x, e.y)
-    };
-    let z0 = back(0.0);
-    let (gx, gy, gz) = (6.0, 1.4, 2.4);
-    let corners = |x: f32, y: f32, z: f32| [x, y, z];
+    // The grip: a bar across the back at the middle (where the fist holds
+    // it), on two posts, coloured from a pixel near the rim.
+    let grip_uv = tex(w / 2, (h / 2 - radius as i32 + 2).max(0));
+    let z0 = snap(-THICK / 2.0 + BOW);
+    let (gx, gy, gz) = (6.0, 1.5, 2.5);
     let boxes = [
-        // The bar, and the two posts holding it off the boards.
-        (Vec3::new(-gx, -gy, z0 - gz), Vec3::new(gx, gy, z0 - gz + 1.2)),
-        (Vec3::new(-gx, -gy, z0 - gz + 1.2), Vec3::new(-gx + 1.5, gy, z0 + 0.3)),
-        (Vec3::new(gx - 1.5, -gy, z0 - gz + 1.2), Vec3::new(gx, gy, z0 + 0.3)),
+        (Vec3::new(-gx, -gy, z0 - gz), Vec3::new(gx, gy, z0 - gz + 1.0)),
+        (Vec3::new(-gx, -gy, z0 - gz + 1.0), Vec3::new(-gx + 1.5, gy, z0)),
+        (Vec3::new(gx - 1.5, -gy, z0 - gz + 1.0), Vec3::new(gx, gy, z0)),
     ];
-    for (lo, hi) in boxes {
-        let v = [
-            corners(lo.x, lo.y, lo.z), corners(hi.x, lo.y, lo.z), corners(hi.x, hi.y, lo.z), corners(lo.x, hi.y, lo.z),
-            corners(lo.x, lo.y, hi.z), corners(hi.x, lo.y, hi.z), corners(hi.x, hi.y, hi.z), corners(lo.x, hi.y, hi.z),
-        ];
-        // Each face its own four corners (flat shading), counter-clockwise from outside.
-        for f in [[4, 5, 6, 7], [1, 0, 3, 2], [5, 1, 2, 6], [0, 4, 7, 3], [7, 6, 2, 3], [0, 1, 5, 4]] {
-            let s0 = pos.len() as u32;
-            pos.extend(f.map(|k| v[k]));
-            uv.extend([grip_uv; 4]);
-            idx.extend([s0, s0 + 1, s0 + 2, s0, s0 + 2, s0 + 3]);
-        }
+    for (a, c) in boxes {
+        let (x0, y0, zz0, x1, y1, zz1) = (a.x, a.y, a.z, c.x, c.y, c.z);
+        quad([Vec3::new(x0, y0, zz1), Vec3::new(x1, y0, zz1), Vec3::new(x1, y1, zz1), Vec3::new(x0, y1, zz1)], Vec3::Z, grip_uv);
+        quad([Vec3::new(x0, y0, zz0), Vec3::new(x1, y0, zz0), Vec3::new(x1, y1, zz0), Vec3::new(x0, y1, zz0)], Vec3::NEG_Z, grip_uv);
+        quad([Vec3::new(x1, y0, zz0), Vec3::new(x1, y1, zz0), Vec3::new(x1, y1, zz1), Vec3::new(x1, y0, zz1)], Vec3::X, grip_uv);
+        quad([Vec3::new(x0, y0, zz0), Vec3::new(x0, y1, zz0), Vec3::new(x0, y1, zz1), Vec3::new(x0, y0, zz1)], Vec3::NEG_X, grip_uv);
+        quad([Vec3::new(x0, y1, zz0), Vec3::new(x1, y1, zz0), Vec3::new(x1, y1, zz1), Vec3::new(x0, y1, zz1)], Vec3::Y, grip_uv);
+        quad([Vec3::new(x0, y0, zz0), Vec3::new(x1, y0, zz0), Vec3::new(x1, y0, zz1), Vec3::new(x0, y0, zz1)], Vec3::NEG_Y, grip_uv);
     }
     Mesh::new(PrimitiveTopology::TriangleList, RenderAssetUsages::RENDER_WORLD | RenderAssetUsages::MAIN_WORLD)
         .with_inserted_attribute(Mesh::ATTRIBUTE_POSITION, pos)
+        .with_inserted_attribute(Mesh::ATTRIBUTE_NORMAL, nor)
         .with_inserted_attribute(Mesh::ATTRIBUTE_UV_0, uv)
         .with_inserted_indices(Indices::U32(idx))
-        .with_computed_smooth_normals()
 }
 
 #[cfg(test)]
@@ -430,6 +422,25 @@ mod tests {
             for (name, (x, y, sw, sh)) in spec.sprites {
                 assert!(x + sw <= w && y + sh <= h, "{name} runs off {}", sheet.path());
             }
+        }
+    }
+
+    #[test]
+    fn a_shield_keeps_its_pixel_outline() {
+        // A plus sign: five pixels. Every side of the outline is a flat quad
+        // on a pixel edge, so no vertex sits off the pixel grid in x or y.
+        let plus = |x: i32, y: i32| (x == 1 && (0..3).contains(&y)) || (y == 1 && (0..3).contains(&x));
+        let m = shield_mesh(URect::new(0, 0, 3, 3), UVec2::new(3, 3), plus);
+        let Some(bevy::mesh::VertexAttributeValues::Float32x3(pos)) = m.attribute(Mesh::ATTRIBUTE_POSITION) else { panic!() };
+        // Every vertex is on a pixel edge (the grip bar's ends reach past the sprite).
+        for p in pos {
+            for v in [p[0] + 1.5, p[1] + 1.5] {
+                assert!((v - v.round()).abs() < 1e-5 || v.abs() > 3.0, "{p:?}");
+            }
+        }
+        // Heights snap to whole steps.
+        for p in pos {
+            assert!(((p[2] / SHIELD_STEP) - (p[2] / SHIELD_STEP).round()).abs() < 1e-4, "{p:?}");
         }
     }
 
