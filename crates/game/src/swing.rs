@@ -503,7 +503,11 @@ pub fn recoil_limbs(style: Swing, at: f32, r: f32) -> Limbs {
 pub fn shield_pose(up: f32, bash: Option<f32>) -> (Vec3, Quat) {
     let v: [f32; 6] = std::array::from_fn(|i| SHIELD_REST[i] + (SHIELD_UP[i] - SHIELD_REST[i]) * up.clamp(0.0, 1.0));
     let shove = bash.map_or(0.0, crate::combat::shield::bash_reach);
-    (Vec3::new(v[0], v[1], v[2] - shove * 0.22), Quat::from_euler(EulerRot::XYZ, v[3], v[4], v[5]))
+    let rot = Quat::from_euler(EulerRot::XYZ, v[3], v[4], v[5]);
+    // The fist holds the shield's middle: it sits that far back along the
+    // sleeve from where the shield's middle is wanted (`combat::shield::view_strap`).
+    let grip = rot * Vec3::Z * crate::combat::shield::VIEW_ALONG;
+    (Vec3::new(v[0], v[1], v[2] - shove * 0.22) + grip, rot)
 }
 
 impl Swing {
