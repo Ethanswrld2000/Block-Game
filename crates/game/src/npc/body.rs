@@ -298,10 +298,19 @@ impl Kit<'_> {
     }
 }
 
-fn spawn(mut commands: Commands, mut msgs: MessageReader<SpawnNpc>, book: Res<NpcBook>, mut meshes: ResMut<Assets<Mesh>>, mut materials: ResMut<Assets<StandardMaterial>>) {
+fn spawn(
+    mut commands: Commands,
+    mut msgs: MessageReader<SpawnNpc>,
+    book: Res<NpcBook>,
+    (world, blocks): (Res<crate::world::World>, Res<crate::blocks::Blocks>),
+    mut meshes: ResMut<Assets<Mesh>>,
+    mut materials: ResMut<Assets<StandardMaterial>>,
+) {
     for m in msgs.read() {
         let Some(kind) = book.kinds.get(m.npc.kind) else { continue };
-        let (root, rig) = build(&mut commands, &mut meshes, &mut materials, &kind.looks, m.at, m.npc.yaw);
+        // Never inside a block (a chair, a dug-down layer), unless it rides a ship's deck.
+        let at = if m.npc.riding { m.at } else { crate::collide::fit_in(&world, &blocks, m.at, super::HALF, super::HEIGHT * kind.looks.scale) };
+        let (root, rig) = build(&mut commands, &mut meshes, &mut materials, &kind.looks, at, m.npc.yaw);
         commands.entity(root).insert((Name::new(kind.name.clone()), clone_npc(&m.npc), rig));
     }
 }

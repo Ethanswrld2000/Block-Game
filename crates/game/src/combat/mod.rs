@@ -436,6 +436,7 @@ fn spawn(
 ) {
     for m in msgs.read() {
         let Some(k) = book.kinds.get(m.kind) else { continue };
+        let m = &SpawnFoe { at: crate::collide::fit_in(&world, &blocks, m.at, HALF, HEIGHT * k.looks.scale), ..*m };
         let yaw = yaw_of(player.pos - m.at);
         // Fresh foes rise out of a portal, eyes shut till they're out.
         let scale = k.looks.scale * if m.elite { data::ELITE_SCALE } else { 1.0 };

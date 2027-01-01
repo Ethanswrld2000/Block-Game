@@ -343,6 +343,7 @@ fn spawn_asked(
         let k = kinds.get(m.kind);
         let lift = if k.temper == Temper::Spirit { 0.6 } else { 0.0 };
         let Some(spec) = &k.critter else {
+            let m = &SpawnCreature { at: fit_creature(&world, &blocks, k, m.at), ..*m };
             let e = spawn_creature(&mut commands, &kinds, &assets, m.kind, m.at + Vec3::Y * lift, m.yaw);
             come_in(&mut commands, k, e, &world, &blocks, m.at, m.yaw, &mut portals);
             continue;
@@ -362,6 +363,15 @@ fn come_in(commands: &mut Commands, k: &data::Kind, e: Entity, world: &World, bl
     }
     let (_, em) = crate::portal::arrive(world, blocks, at, k.height, k.half * 2.0, yaw, portals);
     commands.entity(e).insert(em);
+}
+
+/// Where a walking creature of kind `k` can stand at `at` without being inside a
+/// block by its real shape (spirits pass through walls, critters fly: as given).
+fn fit_creature(world: &World, blocks: &Blocks, k: &data::Kind, at: Vec3) -> Vec3 {
+    if matches!(k.temper, Temper::Critter | Temper::Spirit) {
+        return at;
+    }
+    crate::collide::fit_in(world, blocks, at, k.half, k.height)
 }
 
 /// Spawn a creature standing at `pos` (feet), facing `yaw`.
@@ -599,7 +609,7 @@ fn spawn_around(
             let (dx, dz) = (rng.range(-3.0, 3.0) * (i > 0) as u8 as f32, rng.range(-3.0, 3.0) * (i > 0) as u8 as f32);
             let (gx, gz) = ((at.x + dx).floor() as i32, (at.z + dz).floor() as i32);
             let Some(gy) = ground_near(&world, &blocks, gx, gz, y + 3, y - 3, true) else { continue };
-            let pos = Vec3::new(gx as f32 + 0.5, gy as f32 + if k.temper == Temper::Spirit { 0.6 } else { 0.0 }, gz as f32 + 0.5);
+            let pos = fit_creature(&world, &blocks, k, Vec3::new(gx as f32 + 0.5, gy as f32 + if k.temper == Temper::Spirit { 0.6 } else { 0.0 }, gz as f32 + 0.5));
             let yaw = rng.range(0.0, std::f32::consts::TAU);
             let e = spawn_creature(&mut commands, &kinds, &assets, kind, pos, yaw);
             come_in(&mut commands, k, e, &world, &blocks, pos, yaw, &mut portals);
@@ -641,7 +651,8 @@ fn spawn_wights(
         for _ in 0..hi.max(lo) {
             let (x, z) = (b.hall[0] + dice.0.range(-4.0, 4.0) as i32, b.hall[2] + dice.0.range(-4.0, 4.0) as i32);
             if let Some(y) = ground_near(&world, &blocks, x, z, b.hall[1] + 3, b.hall[1] - 3, true) {
-                let (at, yaw) = (Vec3::new(x as f32 + 0.5, y as f32, z as f32 + 0.5), dice.0.range(0.0, std::f32::consts::TAU));
+                let at = fit_creature(&world, &blocks, kinds.get(wight), Vec3::new(x as f32 + 0.5, y as f32, z as f32 + 0.5));
+                let yaw = dice.0.range(0.0, std::f32::consts::TAU);
                 let e = spawn_creature(&mut commands, &kinds, &assets, wight, at, yaw);
                 come_in(&mut commands, kinds.get(wight), e, &world, &blocks, at, yaw, &mut portals);
                 let mut c = Creature::new(wight, kinds.get(wight).health, yaw);
