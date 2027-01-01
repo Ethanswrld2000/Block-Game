@@ -9,6 +9,7 @@
 //! - `wren`: Wren lands by the vehicle urn every other day.
 
 pub mod services;
+pub mod shop;
 pub mod wren;
 
 use std::collections::BTreeSet;
@@ -30,7 +31,7 @@ impl Plugin for CastPlugin {
             .add_systems(crate::menu::GameUpdate, (set_star_urn, place_cast, keep_brindlespheimer).before(crate::npc::NpcSet).after(crate::player::PlayerSet))
             .add_systems(crate::menu::GameUpdate, save_now_and_then)
             .add_systems(Last, save_on_exit.run_if(crate::menu::in_game))
-            .add_plugins((services::ServicesPlugin, wren::WrenPlugin));
+            .add_plugins((services::ServicesPlugin, shop::ShopPlugin, wren::WrenPlugin));
     }
 }
 

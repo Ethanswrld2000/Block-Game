@@ -10,7 +10,7 @@
 //!   pockets) and teaches the next recipe of `messler_teaches` -> `fed` / `fed_all` / `no_food`.
 //! - `commission:<n>` (Gilm, Liora): hand over `needs`, get `makes` ->
 //!   `commission_done` / `commission_short`. Gilm only offers what you can't make yet.
-//! - `trade:<id>` (Wren): today's stock -> `trade_done` / `trade_short`.
+//! - `shop` (Wren, Tallow): ends the talk and opens the shop menu (`cast::shop`).
 //! - `crystal` (Brindlespheimer): takes a crystal you carry for the next place in his vision
 //!   that asks for one (astral.ron `crystal`; story flag `crystal:<chain>`) -> `crystal_taken` /
 //!   `crystal_none` (nothing to give). Taking the fourth crystal marks the Shardfall Isle on the map.
@@ -100,6 +100,8 @@ pub struct Trades {
 
 #[derive(Deserialize, Debug, Clone)]
 pub struct Trade {
+    /// Names the ware in the data (not shown).
+    #[allow(dead_code)]
     pub id: String,
     pub gives: (String, u32),
     pub wants: BTreeMap<String, u32>,
@@ -170,8 +172,8 @@ fn plain_choice(text: String, service: String, needs: Vec<String>, without: Vec<
 
 // ---- Systems ----
 
-/// The commission and trade replies, from the data.
-fn add_choices(mut book: ResMut<NpcBook>, data: Res<Services>, trades: Res<Trades>, items: Res<Items>) {
+/// The commission replies, from the data.
+fn add_choices(mut book: ResMut<NpcBook>, data: Res<Services>, items: Res<Items>) {
     let mut add = |tree: &str, node: &str, made: Vec<Choice>| {
         let Some(n) = book.trees.get_mut(tree).and_then(|t| t.nodes.get_mut(node)) else {
             warn!("dialogue.ron: no node `{node}` in `{tree}` for its services");
@@ -198,38 +200,17 @@ fn add_choices(mut book: ResMut<NpcBook>, data: Res<Services>, trades: Res<Trade
             .collect();
         add(tree, "commission", made);
     }
-    let made = trades
-        .trades
-        .iter()
-        .map(|t| {
-            let (n, c) = &t.gives;
-            let gives = list(&items, &BTreeMap::from([(n.clone(), *c)]));
-            plain_choice(format!("{gives} for {}", list(&items, &t.wants)), format!("trade:{}", t.id), vec![format!("stock:{}", t.id)], Vec::new())
-        })
-        .collect();
-    add("wren", "trade", made);
-    let made = trades
-        .shop
-        .iter()
-        .map(|t| {
-            let (n, c) = &t.gives;
-            let gives = list(&items, &BTreeMap::from([(n.clone(), *c)]));
-            plain_choice(format!("{gives} for {}", list(&items, &t.wants)), format!("trade:{}", t.id), Vec::new(), Vec::new())
-        })
-        .collect();
-    add("tallow", "trade", made);
 }
 
-/// While you talk: which replies count (what you can already make, today's stock).
+/// While you talk: which replies count (what you can already make).
 #[allow(clippy::too_many_arguments)]
 fn offers(
     mut talk: ResMut<Talk>,
     book: Res<NpcBook>,
     npcs: Query<&Npc>,
-    (data, trades): (Res<Services>, Res<Trades>),
+    data: Res<Services>,
     benches: Res<Benches>,
     items: Res<Items>,
-    clock: Res<WorldClock>,
     story: Option<Res<crate::cutscene::Story>>,
     below: Option<Res<crate::delve::Below>>,
 ) {
@@ -254,11 +235,6 @@ fn offers(
     for n in 1..=below.as_ref().map_or(0, |b| b.chain_cleared()) {
         extra.insert(cleared_flag(n));
     }
-    if tree == "wren" {
-        for i in stock(clock.day, trades.per_visit, trades.trades.len()) {
-            extra.insert(format!("stock:{}", trades.trades[i].id));
-        }
-    }
     // Keep what others put there (`delve` adds the dungeon at hand).
     extra.extend(talk.extra.iter().filter(|f| !f.starts_with("knows:") && !f.starts_with("stock:") && !f.starts_with("got:") && !f.starts_with("cleared:")).cloned());
     if talk.extra != extra {
@@ -272,12 +248,12 @@ fn serve(
     mut talk: ResMut<Talk>,
     book: Res<NpcBook>,
     npcs: Query<&Npc>,
-    (data, trades, items): (Res<Services>, Res<Trades>, Res<Items>),
+    (data, items): (Res<Services>, Res<Items>),
     (mut inv, wielded, benches, mut urns): (ResMut<Inventory>, Res<Wielded>, Res<Benches>, ResMut<Urns>),
     (weather, kinds, clock): (Res<WeatherState>, Res<WeatherKinds>, Res<WorldClock>),
     player: Res<Player>,
     (mut spill, mut toast, mut story): (MessageWriter<Spill>, MessageWriter<Notice>, Option<ResMut<crate::cutscene::Story>>),
-    mut hand_over: MessageWriter<crate::npc::handover::HandOver>,
+    (mut hand_over, mut open_shop): (MessageWriter<crate::npc::handover::HandOver>, MessageWriter<super::shop::OpenShop>),
     (astral, generator, mut waypoints): (Res<crate::astral::Data>, Option<Res<crate::world::Generator>>, ResMut<crate::map::Waypoints>),
 ) {
     let Some(service) = talk.take_service() else { return };
@@ -345,20 +321,12 @@ fn serve(
                 ("commission_short", HashMap::from([("missing".to_string(), list(&items, &short.into_iter().collect()))]))
             }
         }
-        ("trade", id) => {
-            let Some(t) = trades.trades.iter().chain(&trades.shop).find(|t| t.id == id) else { return };
-            let short = missing(&t.wants, |n| have(&inv, n));
-            if short.is_empty() {
-                for (n, c) in &t.wants {
-                    if let Some(id) = items.id(n) {
-                        inv.take(id, *c);
-                    }
-                }
-                give(&mut inv, &t.gives.0, t.gives.1);
-                ("trade_done", HashMap::from([("got".to_string(), list(&items, &BTreeMap::from([t.gives.clone()])))]))
-            } else {
-                ("trade_short", HashMap::from([("missing".to_string(), list(&items, &short.into_iter().collect()))]))
-            }
+        ("shop", _) => {
+            // A real shop menu, not a string of replies: the talk closes and the menu opens after it.
+            let Some(npc) = talk.with() else { return };
+            open_shop.write(super::shop::OpenShop { npc, merchant: tree.clone() });
+            talk.leave();
+            return;
         }
         ("crystal", _) => {
             let Some(st) = story.as_mut() else { return };
@@ -496,8 +464,13 @@ mod tests {
             assert!(items.id(&t.gives.0).is_some(), "{}", t.gives.0);
             assert!(t.wants.keys().all(|n| items.id(n).is_some()), "{:?}", t.wants);
         }
-        for n in ["trade", "trade_done", "trade_short"] {
-            assert!(trees["wren"].nodes.contains_key(n));
+        for t in &trades.shop {
+            assert!(items.id(&t.gives.0).is_some(), "{}", t.gives.0);
+            assert!(t.wants.keys().all(|n| items.id(n).is_some()), "{:?}", t.wants);
+        }
+        for tree in ["wren", "tallow"] {
+            let shop = trees[tree].nodes.values().flat_map(|n| &n.choices).any(|c| c.service.as_deref() == Some("shop"));
+            assert!(shop, "{tree} has no way into the shop");
         }
         for n in ["fed", "fed_all", "no_food"] {
             assert!(trees["messler"].nodes.contains_key(n));

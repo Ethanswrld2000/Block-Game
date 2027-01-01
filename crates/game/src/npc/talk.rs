@@ -160,6 +160,12 @@ impl Talk {
         self.service.take()
     }
 
+    /// End the talk (the bars ease out, then everything is put back).
+    pub fn leave(&mut self) {
+        self.leaving = true;
+        self.choosing = false;
+    }
+
     /// Go on to a node of the tree (it starts on the next run).
     pub fn go_to(&mut self, node: &str) {
         self.node = node.to_string();
