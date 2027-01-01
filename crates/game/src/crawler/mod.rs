@@ -11,6 +11,8 @@ use bevy::math::{IVec3, Quat, Vec3};
 
 /// Blocks per second per second a crawler falls when it lets go.
 pub const GRAVITY: f32 = 24.0;
+/// Longest piece of a fall moved at once (so nothing is skipped).
+const FALL_PIECE: f32 = 0.2;
 
 /// A body that clings and climbs.
 #[derive(Debug, Clone)]
@@ -66,22 +68,32 @@ impl Crawler {
     pub fn step(&mut self, solid: &impl Fn(i32, i32, i32) -> bool, speed: f32, dt: f32) -> bool {
         if self.falling {
             self.vel.y -= GRAVITY * dt;
-            let next = self.pos + self.vel * dt;
-            let c = cell_of(next);
-            // Land on whatever it meets.
-            if solid(c.x, c.y, c.z) {
+            // Move in short pieces, so a fast fall or leap can't skip a block,
+            // and test the body's leading edge as well as its middle.
+            let motion = self.vel * dt;
+            let pieces = (motion.length() / FALL_PIECE).ceil().max(1.0);
+            let part = motion / pieces;
+            for _ in 0..pieces as usize {
+                let next = self.pos + part;
                 let here = cell_of(self.pos);
-                if path::holds(solid, here) {
-                    self.cell = here;
-                    self.falling = false;
-                    self.vel = Vec3::ZERO;
-                    self.way.clear();
-                    return true;
+                let c = cell_of(next);
+                let lead = cell_of(next + part.normalize_or_zero() * self.ride);
+                let grip = path::holds(solid, here);
+                if solid(c.x, c.y, c.z) || (grip && solid(lead.x, lead.y, lead.z)) {
+                    // Land on whatever it meets.
+                    if grip {
+                        self.cell = here;
+                        self.falling = false;
+                        self.vel = Vec3::ZERO;
+                        self.way.clear();
+                        return true;
+                    }
+                    // Only a corner in the way: stop going sideways (or up) and drop.
+                    self.vel = Vec3::new(0.0, self.vel.y.min(0.0), 0.0);
+                    return false;
                 }
-                self.vel = Vec3::ZERO;
-                return false;
+                self.pos = next;
             }
-            self.pos = next;
             self.up = self.up.lerp(Vec3::Y, (dt * 4.0).min(1.0)).normalize_or(Vec3::Y);
             self.rot = legs::facing(self.up, self.rot * Vec3::NEG_Z, Vec3::NEG_Z);
             return false;
@@ -102,6 +114,11 @@ impl Crawler {
         let go = (speed * dt).min(to.length());
         let before = self.pos;
         self.pos += to.normalize_or_zero() * go;
+        // Pushed into a block (by a packmate, or a block put down on it): back to its hold.
+        let inside = cell_of(self.pos);
+        if solid(inside.x, inside.y, inside.z) {
+            self.pos = self.anchor(solid, self.cell);
+        }
         if let Some(n) = self.way.first().copied()
             && to.length() < 0.2
         {
@@ -134,9 +151,44 @@ impl Crawler {
         self.way.clear();
     }
 
+    /// Nudge the body by `by` unless that would put its middle in a block.
+    pub fn nudge(&mut self, solid: &impl Fn(i32, i32, i32) -> bool, by: Vec3) {
+        let c = cell_of(self.pos + by);
+        if !solid(c.x, c.y, c.z) {
+            self.pos += by;
+        }
+    }
+
     pub fn frame(&self) -> legs::Frame {
         legs::Frame { pos: self.pos, rot: self.rot }
     }
+}
+
+/// How far to shift a body at `frame` so none of `points` (in its own frame)
+/// is inside a block: out along its up first (off the surface it's on), else
+/// back or forward along its length; up to `max`. Zero when it's clear.
+pub fn clearance(solid: &impl Fn(i32, i32, i32) -> bool, frame: legs::Frame, points: &[Vec3], max: f32) -> Vec3 {
+    let clear = |off: Vec3| {
+        points.iter().all(|p| {
+            let c = cell_of(frame.at(*p) + off);
+            !solid(c.x, c.y, c.z)
+        })
+    };
+    if clear(Vec3::ZERO) {
+        return Vec3::ZERO;
+    }
+    let up = frame.up();
+    let fwd = frame.rot * Vec3::NEG_Z;
+    let steps = (max / 0.04).ceil() as i32;
+    for i in 1..=steps {
+        let d = max * i as f32 / steps as f32;
+        for dir in [up, -fwd, fwd] {
+            if clear(dir * d) {
+                return dir * d;
+            }
+        }
+    }
+    Vec3::ZERO
 }
 
 #[cfg(test)]
@@ -162,6 +214,52 @@ mod tests {
         assert!(climbed, "stood on the wall's face on the way");
         assert_eq!(c.cell, IVec3::new(0, 3, 0));
         assert!(c.up.y > 0.9, "upright on top");
+    }
+
+    #[test]
+    fn a_fast_fall_never_passes_through_a_floor() {
+        // A one-block floor at y 0, nothing under it; dropped from high up, very fast.
+        let solid = |_: i32, y: i32, _: i32| y == 0;
+        let mut c = Crawler::new(Vec3::new(0.5, 30.5, 0.5), 0.29);
+        c.vel = Vec3::new(0.0, -60.0, 0.0);
+        for _ in 0..200 {
+            c.step(&solid, 4.0, 1.0 / 20.0);
+        }
+        assert!(!c.falling, "landed");
+        assert!(c.pos.y > 1.0, "on top of the floor, not through it: {}", c.pos);
+    }
+
+    #[test]
+    fn a_sideways_throw_stops_at_a_wall() {
+        // Floor below y 0, a wall at x 3.
+        let solid = |x: i32, y: i32, _: i32| y < 0 || x == 3;
+        let mut c = Crawler::new(Vec3::new(0.5, 1.5, 0.5), 0.29);
+        c.let_go(Vec3::new(40.0, 2.0, 0.0));
+        for _ in 0..100 {
+            c.step(&solid, 4.0, 1.0 / 20.0);
+            assert!(c.pos.x < 3.0, "never inside the wall: {}", c.pos);
+        }
+        assert!(!c.falling);
+    }
+
+    #[test]
+    fn a_push_into_a_block_is_refused() {
+        let solid = |x: i32, y: i32, _: i32| y < 0 || x == 1;
+        let mut c = Crawler::new(Vec3::new(0.5, 0.25, 0.5), 0.25);
+        c.nudge(&solid, Vec3::new(0.8, 0.0, 0.0));
+        assert_eq!(c.pos.x, 0.5);
+        c.nudge(&solid, Vec3::new(0.3, 0.0, 0.0));
+        assert!((c.pos.x - 0.8).abs() < 1e-5);
+    }
+
+    #[test]
+    fn clearance_lifts_a_body_out_of_the_floor() {
+        let solid = |_: i32, y: i32, _: i32| y < 0;
+        let frame = legs::Frame { pos: Vec3::new(0.5, 0.1, 0.5), rot: Quat::IDENTITY };
+        let off = clearance(&solid, frame, &[Vec3::new(0.0, -0.2, 0.0)], 0.5);
+        assert!(off.y >= 0.1 && off.x == 0.0 && off.z == 0.0, "{off}");
+        let frame = legs::Frame { pos: Vec3::new(0.5, 0.5, 0.5), rot: Quat::IDENTITY };
+        assert_eq!(clearance(&solid, frame, &[Vec3::new(0.0, -0.2, 0.0)], 0.5), Vec3::ZERO);
     }
 
     #[test]

@@ -997,7 +997,10 @@ This is not a Minecraft clone: original names, art, creatures and systems only.
   block by a face or edge; a step must keep a shared block to cling to, so never across open air; floor cheapest, ceiling
   dearest), `Crawler` follows a way turning to the surface normal and falls when its hold goes, `crawler::legs` steps each
   foot to the nearest surface by where it wants to be (`foothold`: straight down, else the closest solid block face), only
-  while the legs beside and across from it are down (wave gait), joints by two-bone IK with a steep tarsus. Modes:
+  while the legs beside and across from it are down (wave gait), joints by two-bone IK with a steep tarsus (`legs::joints` never stretches a bone: a foot past reach is drawn at the
+  straightened leg's end, and such a foot steps without waiting; feet never go inside blocks; in the air the legs hang,
+  `legs::dangle`). Falls and leaps move in 0.2-block pieces with the body's leading edge tested, so nothing is skipped;
+  pushes into blocks are refused (`Crawler::nudge`); `crawler::clearance` shifts the drawn body so its shell stays out of blocks. Modes:
   Wander -> Hunt (repaths to you every 0.4 s) -> Windup (front legs up) -> bite -> Recover; drops from a ceiling onto you
   (1.5x), leaps from the floor; blows knock it off (`Hurt`); a raised guard bounces bites. `SpawnSpiders { kind, at, count,
   boost, astral }` puts them in (portal on the astral plane; astral ones go with the visit and their fall rolls its loot,

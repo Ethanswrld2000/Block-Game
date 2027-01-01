@@ -23,7 +23,7 @@ use crate::blocks::Blocks;
 use crate::camera::FlyCamera;
 use crate::combat::feel::{Impact, SlowMo};
 use crate::combat::{Guard, ahead_of, stamina};
-use crate::crawler::legs::{self, Gait, Leg, LegSpec};
+use crate::crawler::{self, legs::{self, Gait, Leg, LegSpec}};
 use crate::creatures::brain::Rng;
 use crate::interact::{Aimed, InteractSet, Strike, Swung};
 use crate::items::Items;
@@ -49,6 +49,18 @@ const YOU_HEIGHT: f32 = 1.8;
 const SLAIN_TAG: u32 = crate::astral::TAG | 0x60;
 /// Spiders keep this far apart.
 const ROOM: f32 = 0.9;
+/// Points on the body's outside (size 1, its own frame) kept out of blocks:
+/// face, front body's underside, abdomen's belly, back end and top.
+const SHELL: [Vec3; 8] = [
+    Vec3::new(0.0, 0.0, -0.36),
+    Vec3::new(-0.14, -0.07, -0.12),
+    Vec3::new(0.14, -0.07, -0.12),
+    Vec3::new(-0.2, -0.06, 0.32),
+    Vec3::new(0.2, -0.06, 0.32),
+    Vec3::new(0.0, 0.12, 0.58),
+    Vec3::new(0.0, 0.26, 0.36),
+    Vec3::new(0.0, -0.08, 0.5),
+];
 
 pub struct SpiderPlugin;
 
@@ -110,6 +122,8 @@ pub struct Body {
     /// 0..1: front legs raised to strike.
     rear: f32,
     wisp: f32,
+    /// Drawn shift that keeps the body's shell out of blocks (eased).
+    lift: Vec3,
 }
 
 /// One leg segment (0 femur, 1 tibia, 2 tarsus) or joint knob (3 knee, 4 ankle).
@@ -190,7 +204,7 @@ fn build(commands: &mut Commands, kit: &Kit, materials: &mut Assets<StandardMate
     let z = k.size;
     let e = commands
         .spawn((
-            Body { s, kind, visit, legs: legs_now, specs, mat: mat.clone(), base, flash: 0.0, rear: 0.0, wisp: 0.0 },
+            Body { s, kind, visit, legs: legs_now, specs, mat: mat.clone(), base, flash: 0.0, rear: 0.0, wisp: 0.0, lift: Vec3::ZERO },
             Transform::from_translation(at),
             Visibility::default(),
             Name::new(k.title.clone()),
@@ -476,7 +490,7 @@ fn think(
             for (o, p) in &at {
                 let d = b.s.c.pos - *p;
                 if *o != e && d.length() < ROOM * k.size && d.length() > 1e-3 {
-                    b.s.c.pos += d.normalize() * (ROOM * k.size - d.length()) * 2.0 * dt;
+                    b.s.c.nudge(&solid, d.normalize() * (ROOM * k.size - d.length()) * 2.0 * dt);
                 }
             }
         }
@@ -568,12 +582,21 @@ fn draw(
             // Rising out of a portal: the portal moves it; the crawler follows.
             b.s.c.pos = tf.translation;
         }
-        let frame = legs::Frame { pos: b.s.c.pos, rot: b.s.c.rot };
-        tf.translation = b.s.c.pos;
+        // Keep the body's shell out of blocks (in corners and on the way round edges).
+        let shell: Vec<Vec3> = SHELL.iter().map(|p| *p * k.size).collect();
+        let want = crawler::clearance(&solid, legs::Frame { pos: b.s.c.pos, rot: b.s.c.rot }, &shell, 0.6 * k.size);
+        b.lift = b.lift.lerp(want, 1.0 - (-20.0 * dt).exp());
+        let frame = legs::Frame { pos: b.s.c.pos + b.lift, rot: b.s.c.rot };
+        tf.translation = frame.pos;
         tf.rotation = b.s.c.rot;
-        let vel = if b.s.c.falling { Vec3::ZERO } else { b.s.c.vel };
+        let falling = b.s.c.falling;
+        let vel = b.s.c.vel;
         let Body { legs: ls, specs, .. } = &mut *b;
-        legs::step(ls, specs, frame, vel, gait(k), dt, &solid);
+        if falling {
+            legs::dangle(ls, specs, frame, dt);
+        } else {
+            legs::step(ls, specs, frame, vel, gait(k), dt, &solid);
+        }
         let want = if matches!(b.s.mode, Mode::Windup | Mode::Drop | Mode::Leap) { 1.0 } else { 0.0 };
         b.rear += (want - b.rear) * (1.0 - (-14.0 * dt).exp());
         if b.flash > 0.0 {
