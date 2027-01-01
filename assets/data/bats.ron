@@ -1,6 +1,7 @@
 // Bats (`game::bat`, pure rules in `bat::rules`). Sizes and distances in blocks, speeds in blocks per
 // second, times in seconds. Every kind comes in flocks on the astral places listed in `places`
-// (astral.ron `chain` numbers) while you visit them.
+// (astral.ron `chain` numbers) while you visit them (a kind's own `places: Some([..])` overrides that),
+// only once the calm start of a visit is over (threat 4, `astral::rules::CALM`); `first` counts from then.
 //   size: body width; span: one wing's length; flit: how hard it jinks about while circling.
 //   swoop: (shortest, longest) seconds of circling between dives at your head.
 //   latch: Some(..) = it grabs your face when a dive meets you with your guard down (the night bat):
@@ -33,7 +34,7 @@
             knock: 9.0,
             hurt_time: 0.4,
             xp: 2.0,
-            flock: (first: 20.0, every: 50.0, count: (4, 7), cap: 12, near: 18.0, far: 28.0),
+            flock: (first: 40.0, every: 120.0, count: (3, 5), cap: 6, near: 18.0, far: 28.0),
             body: (0.30, 0.75, 0.85),
             wing: (0.20, 0.55, 0.75),
             eye: (0.65, 1.00, 0.70),
@@ -59,10 +60,40 @@
             hurt_time: 0.6,
             xp: 6.0,
             latch: Some((drain: 6.0, clicks: 8, fade: 2.5, hold: 9.0, tear: 4.0)),
+            // Not in the spirit jungle: it gets the spirit version below. Kept for later places and the dev menu.
+            places: Some([]),
             flock: (first: 60.0, every: 90.0, count: (1, 2), cap: 3, near: 20.0, far: 30.0),
             body: (0.16, 0.12, 0.14),
             wing: (0.24, 0.16, 0.18),
             eye: (1.00, 0.22, 0.18),
+        ),
+        (
+            // The face bat's spirit version, for the spirit jungle: glowing purple and green.
+            name: "spirit_night_bat",
+            title: "Spirit Night Bat",
+            ghost: true,
+            size: 0.46,
+            span: 0.62,
+            health: 12.0,
+            speed: 5.5,
+            accel: 16.0,
+            sense: 32.0,
+            forget: 60.0,
+            circle_radius: 5.0,
+            circle_height: 2.2,
+            flit: 5.0,
+            swoop: (3.0, 6.0),
+            swoop_speed: 15.0,
+            bite: 3.0,
+            climb: 1.0,
+            knock: 8.0,
+            hurt_time: 0.6,
+            xp: 6.0,
+            latch: Some((drain: 5.0, clicks: 8, fade: 2.5, hold: 8.0, tear: 4.0)),
+            flock: (first: 150.0, every: 180.0, count: (1, 1), cap: 1, near: 20.0, far: 30.0),
+            body: (0.30, 0.16, 0.50),
+            wing: (0.22, 0.62, 0.48),
+            eye: (0.55, 1.00, 0.65),
         ),
     ],
 )

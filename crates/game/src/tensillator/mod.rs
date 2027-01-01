@@ -453,10 +453,12 @@ fn spawning(
             s.first
         }
     };
-    if visit.seconds < due {
+    // Nothing comes before the calm start of a visit is over (threat 4); times count from then.
+    let secs = crate::astral::rules::clock(visit.seconds);
+    if secs < due {
         return;
     }
-    *next = Some((astral.visits, visit.seconds + s.every));
+    *next = Some((astral.visits, secs + s.every));
     if up.iter().filter(|t| t.visit == Some(astral.visits)).count() as u32 >= s.most {
         return;
     }

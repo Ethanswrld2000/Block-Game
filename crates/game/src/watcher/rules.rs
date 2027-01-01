@@ -14,6 +14,8 @@ use serde::Deserialize;
 
 #[derive(Deserialize, Debug, Clone)]
 pub struct Flock {
+    /// Astral places (astral.ron `chain`) they come to.
+    pub areas: Vec<u8>,
     pub first: f32,
     pub every: f32,
     pub every_min: f32,

@@ -438,9 +438,13 @@ pub(super) fn dev_click(
             toast.write(Notice::info("Dev: a tensillator is in front of you"));
         }
         Press::Bats(kind) => {
-            let n = if kind == "night_bat" { 1 } else { 5 };
+            let n = if kind == "spirit_bat" { 5 } else { 1 };
             spawn_bats.write(crate::bat::SpawnBats::ahead(&cam, kind, 8.0, n));
-            toast.write(Notice::info(if n == 1 { "Dev: a night bat is ahead of you" } else { "Dev: spirit bats are ahead of you" }));
+            toast.write(Notice::info(match kind {
+                "night_bat" => "Dev: a night bat is ahead of you",
+                "spirit_night_bat" => "Dev: a spirit night bat is ahead of you",
+                _ => "Dev: spirit bats are ahead of you",
+            }));
         }
         Press::Wizard => {
             let (at, _) = spot_ahead(&world, &blocks, player.pos, cam.forward().as_vec3());
@@ -718,7 +722,7 @@ fn creatures_tab(c: &mut ChildSpawnerCommands, theme: &Theme, creatures: Option<
     let (bosses, rest): (Vec<_>, Vec<_>) = foes.kinds.iter().enumerate().partition(|(_, k)| k.boss.is_some());
     spawn_group(c, theme, "Foes", rest.into_iter().map(|(i, k)| (Press::Foe(i), k.title.clone())).collect());
     spawn_group(c, theme, "Bosses", bosses.into_iter().map(|(i, k)| (Press::Foe(i), k.title.clone())).collect());
-    spawn_group(c, theme, "Giants", vec![(Press::Worm(0), "Giant worm".to_string()), (Press::Worm(crate::worm::rules::ICE_WORM), "Ice worm".to_string()), (Press::Watchers, "Watcher angels".to_string()), (Press::Bats("spirit_bat"), "Spirit bats".to_string()), (Press::Bats("night_bat"), "Night bat".to_string()), (Press::Serpent, "Bone serpent".to_string()), (Press::Tensillator, "Tensillator".to_string()), (Press::Gorilla, "Jungle gorilla".to_string())]);
+    spawn_group(c, theme, "Giants", vec![(Press::Worm(0), "Giant worm".to_string()), (Press::Worm(crate::worm::rules::ICE_WORM), "Ice worm".to_string()), (Press::Watchers, "Watcher angels".to_string()), (Press::Bats("spirit_bat"), "Spirit bats".to_string()), (Press::Bats("night_bat"), "Night bat".to_string()), (Press::Bats("spirit_night_bat"), "Spirit night bat".to_string()), (Press::Serpent, "Bone serpent".to_string()), (Press::Tensillator, "Tensillator".to_string()), (Press::Gorilla, "Jungle gorilla".to_string())]);
     spawn_group(c, theme, "Climbers", spiders.0.kinds.iter().enumerate().map(|(i, k)| (Press::Spider(i), k.title.clone())).collect());
     spawn_group(c, theme, "Casters", vec![(Press::Wizard, "Eyeball wizard".to_string())]);
 }

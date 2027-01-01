@@ -146,10 +146,38 @@ pub struct Pressure {
 }
 
 /// The first wave comes this long after you arrive (seconds).
-pub const FIRST_WAVE: f32 = 20.0;
+pub const FIRST_WAVE: f32 = 45.0;
+
+/// The calm start of a visit (seconds): threat levels 1-3 (`THREAT_STEP` each) are only a few
+/// of the place's own foes, building up; at threat 4 it is as busy as the first minutes used to be,
+/// and the plane's other creatures (bats, spiders, wizards, tensillators, serpents) start coming.
+pub const CALM: f32 = 3.0 * THREAT_STEP;
+
+/// Seconds past the calm start (0 until threat 4): the clock the plane's other creatures go by.
+pub fn clock(seconds: f32) -> f32 {
+    (seconds - CALM).max(0.0)
+}
 
 /// Gets harder the longer you stay: waves come faster, bigger, tougher, with more elites.
+/// Calm through threat 1-3 (a lone foe now and then, one more allowed each level), then `late`.
 pub fn pressure(seconds: f32) -> Pressure {
+    let s = seconds.max(0.0);
+    if s >= CALM {
+        return late(s - CALM);
+    }
+    let f = s / CALM;
+    let after = late(0.0);
+    Pressure {
+        every: 60.0 + (after.every - 60.0) * f,
+        group: 1,
+        boost: 0.8 + (after.boost - 0.8) * f,
+        elite: 0.0,
+        cap: 1 + (s / THREAT_STEP) as usize,
+    }
+}
+
+/// The pressure `seconds` past the calm start.
+pub fn late(seconds: f32) -> Pressure {
     let m = (seconds / 60.0).max(0.0);
     Pressure {
         every: (28.0 - 2.5 * m).max(8.0),
@@ -222,13 +250,18 @@ mod tests {
     fn the_longer_you_stay_the_harder_it_gets() {
         let mut last = pressure(0.0);
         assert_eq!(last.group, 1);
-        assert_eq!(last.boost, 1.0);
-        for m in 1..60 {
-            let p = pressure(m as f32 * 60.0);
-            assert!(p.every <= last.every && p.group >= last.group && p.boost >= last.boost && p.elite >= last.elite && p.cap >= last.cap);
+        assert_eq!(last.cap, 1);
+        assert!(last.boost < 1.0 && last.elite == 0.0);
+        for s in (0..3600).step_by(10) {
+            let p = pressure(s as f32);
+            assert!(p.every <= last.every && p.group >= last.group && p.boost >= last.boost && p.elite >= last.elite && p.cap >= last.cap, "{s}");
             last = p;
         }
-        assert!(pressure(10.0 * 60.0).group > 1 && pressure(10.0 * 60.0).boost > 1.5);
+        // Threat 4 is where the first minutes used to be.
+        assert_eq!(threat(CALM).0, 4);
+        assert_eq!(pressure(CALM), late(0.0));
+        assert_eq!(clock(CALM - 1.0), 0.0);
+        assert!(pressure(CALM + 10.0 * 60.0).group > 1 && pressure(CALM + 10.0 * 60.0).boost > 1.5);
         // It levels off instead of running away.
         assert_eq!(pressure(1e6), Pressure { every: 8.0, group: 5, boost: 3.0, elite: 0.35, cap: 12 });
         assert!(boss_boost(1e6) <= 1.8);

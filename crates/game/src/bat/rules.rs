@@ -69,10 +69,20 @@ pub struct BatKind {
     pub xp: f32,
     #[serde(default)]
     pub latch: Option<Latch>,
+    /// Astral places this kind comes to, if not the book's `places`.
+    #[serde(default)]
+    pub places: Option<Vec<u8>>,
     pub flock: Flock,
     pub body: (f32, f32, f32),
     pub wing: (f32, f32, f32),
     pub eye: (f32, f32, f32),
+}
+
+impl BatKind {
+    /// Whether flocks of this kind come to astral place `chain`.
+    pub fn comes(&self, book: &Book, chain: u8) -> bool {
+        self.places.as_ref().unwrap_or(&book.places).contains(&chain)
+    }
 }
 
 pub fn load(text: &str) -> Result<Book, String> {
@@ -385,6 +395,10 @@ mod tests {
         let night = b.kinds.iter().find(|k| k.name == "night_bat").unwrap();
         assert!(spirit.ghost && spirit.latch.is_none() && spirit.flock.count.0 >= 3);
         assert!(night.latch.is_some() && night.flock.count.1 <= 3);
+        // The jungle gets the spirit version of the face bat, not the plain one.
+        let spirit_night = b.kinds.iter().find(|k| k.name == "spirit_night_bat").unwrap();
+        assert!(spirit_night.ghost && spirit_night.latch.is_some() && spirit_night.comes(&b, 1));
+        assert!(!night.comes(&b, 1) && spirit.comes(&b, 1));
         for k in &b.kinds {
             assert!(k.sense < k.forget && k.swoop.0 <= k.swoop.1 && k.health > 0.0, "{}", k.name);
         }

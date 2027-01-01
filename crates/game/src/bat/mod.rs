@@ -273,6 +273,7 @@ fn pose(mut commands: Commands, mut done: Local<bool>, book: Res<BatBook>, kit: 
     let (name, n, latched) = match arg.as_str() {
         "night" => ("night_bat", 2, false),
         "face" => ("night_bat", 1, true),
+        "spirit_face" => ("spirit_night_bat", 1, true),
         _ => ("spirit_bat", 5, false),
     };
     let Some(kind) = book.find(name) else { return };
@@ -316,22 +317,24 @@ fn flocks(
         *next = None;
         return;
     };
-    if !book.0.places.contains(&v.chain) || !player.ready || !crate::astral::in_astral(player.pos) {
+    if !player.ready || !crate::astral::in_astral(player.pos) {
         return;
     }
     if next.as_ref().is_none_or(|(n, _)| *n != astral.visits) {
         *next = Some((astral.visits, book.0.kinds.iter().map(|k| k.flock.first).collect()));
     }
     let Some((_, due)) = next.as_mut() else { return };
-    let p = crate::astral::rules::pressure(v.seconds);
-    let first = crate::astral::rules::pressure(0.0).every.max(1.0);
+    // Nothing before the calm start is over (threat 4).
+    let secs = crate::astral::rules::clock(v.seconds);
+    let p = crate::astral::rules::late(secs);
+    let first = crate::astral::rules::late(0.0).every.max(1.0);
     let clear = |c: Vec3| (-1..=1).all(|dy| world.block(BlockPos::from_world((c + Vec3::Y * dy as f32).to_array())).is_some_and(|b| !blocks.registry.get(b).solid));
     for (kind, k) in book.0.kinds.iter().enumerate() {
-        if v.seconds < due[kind] {
+        if !k.comes(&book.0, v.chain) || secs < due[kind] {
             continue;
         }
         // They come sooner the longer you stay, like the plane's waves.
-        due[kind] = v.seconds + (k.flock.every * p.every / first).max(k.flock.every * 0.3);
+        due[kind] = secs + (k.flock.every * p.every / first).max(k.flock.every * 0.3);
         let live = bats.iter().filter(|b| b.b.kind == kind && b.visit == Some(astral.visits)).count() as u32;
         let count = rules::flock_size(&k.flock, live, dice.0.unit());
         if count == 0 {

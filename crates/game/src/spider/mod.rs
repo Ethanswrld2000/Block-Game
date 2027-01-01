@@ -318,14 +318,16 @@ fn packs(
             p.first
         }
     };
-    if v.seconds < due {
+    // Nothing comes before the calm start of a visit is over (threat 4); times count from then.
+    let secs = crate::astral::rules::clock(v.seconds);
+    if secs < due {
         return;
     }
-    let pressure = crate::astral::rules::pressure(v.seconds);
-    let push = crate::astral::rules::pressure(0.0).every / pressure.every.max(0.1);
-    *next = Some((astral.visits, v.seconds + p.gap(push)));
+    let pressure = crate::astral::rules::late(secs);
+    let push = crate::astral::rules::late(0.0).every / pressure.every.max(0.1);
+    *next = Some((astral.visits, secs + p.gap(push)));
     let live = q.iter().filter(|b| b.visit == Some(astral.visits)).count() as u32;
-    let count = p.pack(dice.0.unit()).min(p.most(v.seconds).saturating_sub(live));
+    let count = p.pack(dice.0.unit()).min(p.most(secs).saturating_sub(live));
     if count == 0 {
         return;
     }
