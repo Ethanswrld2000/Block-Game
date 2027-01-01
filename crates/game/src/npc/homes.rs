@@ -9,7 +9,10 @@
 //! a bedroll of their own by the urn, never more than `LEASH` blocks from it.
 //! `Residents` tells the urn's tree who lives there. Bram, the guide, is the
 //! exception: after the opening he walks with you through day one, up to the
-//! Rotting Gate step (`guiding`), then heads for the ancestral urn like the rest.
+//! Rotting Gate step (`guiding`), keeping a few blocks back, and has his own bedroll
+//! by the ancestral urn from the start; then he heads for the urn like the rest.
+//! Anyone asked along within `WALK_HOME` of their urn walks there rather than leaving,
+//! and one who left never turns up next to you: it walks in from the urn's far side.
 
 use std::collections::{BTreeMap, HashMap};
 
@@ -53,9 +56,16 @@ pub const LEASH: f32 = 15.0;
 const FETCH: f32 = 40.0;
 /// Where one turns up once you have its urn: this far from it (blocks).
 const ARRIVE: (f32, f32) = (30.0, 45.0);
-/// Leaving: gone after this many seconds, or this far from you.
-const GONE_AFTER: f32 = 8.0;
-const GONE_DIST: f32 = 24.0;
+/// Asked to come along with its urn this close (blocks across the ground), it
+/// walks over to it instead of leaving: camp is right there.
+pub const WALK_HOME: f32 = 80.0;
+/// Leaving: gone once this far from you (out of sight), or after this many seconds.
+const GONE_AFTER: f32 = 60.0;
+const GONE_DIST: f32 = 40.0;
+/// One waiting for its urn never turns up closer to you than this (blocks).
+const ARRIVE_CLEAR: f32 = 30.0;
+/// You're this far from its urn: it's simply there already, by the urn.
+const AWAY_FROM_URN: f32 = 64.0;
 /// Seconds an NPC heading for its urn may take before it's put there.
 const STUCK: f32 = 60.0;
 /// How far from the urn its residents lay their bedrolls.
@@ -111,7 +121,7 @@ pub fn on_join(has_urn: bool, urn: Option<Vec3>, at: Vec3) -> Join {
         return Join::Stay;
     }
     match urn {
-        Some(u) if flat(u, at) <= LINK => Join::Home(u),
+        Some(u) if flat(u, at) <= WALK_HOME => Join::Home(u),
         Some(_) => Join::Leave { urn_down: true },
         None => Join::Leave { urn_down: false },
     }
@@ -140,11 +150,21 @@ pub fn keep(at: Vec3, urn: Vec3) -> Keep {
     }
 }
 
-/// Where one turns up near its urn, for two numbers 0..1 (pure).
-pub fn arrival_spot(urn: Vec3, a: f32, r: f32) -> Vec3 {
-    let ang = a * std::f32::consts::TAU;
+/// Where one turns up near its urn, for two numbers 0..1 (pure): on the far side
+/// of the urn from you (within a quarter turn either way), so it walks in from a
+/// distance rather than popping up beside you. With you well away from the urn it's
+/// simply by the urn already (`None`: put it there).
+pub fn arrival_spot(urn: Vec3, you: Vec3, a: f32, r: f32) -> Option<Vec3> {
+    if flat(urn, you) > AWAY_FROM_URN {
+        return None;
+    }
+    let mut away = Vec2::new(urn.x - you.x, urn.z - you.z);
+    if away.length_squared() < 0.01 {
+        away = Vec2::X;
+    }
+    let ang = away.y.atan2(away.x) + (a - 0.5) * std::f32::consts::FRAC_PI_2;
     let dist = ARRIVE.0 + (ARRIVE.1 - ARRIVE.0) * r;
-    urn + Vec3::new(ang.cos() * dist, 0.0, ang.sin() * dist)
+    Some(urn + Vec3::new(ang.cos() * dist, 0.0, ang.sin() * dist))
 }
 
 /// Where a resident's bedroll lies, by its kind (spread round the urn) (pure).
@@ -240,7 +260,7 @@ fn arrive(
     book: Res<NpcBook>,
     urn_book: Option<Res<UrnBook>>,
     stations: Query<&Station>,
-    (world, blocks): (Res<World>, Res<Blocks>),
+    (world, blocks, player): (Res<World>, Res<Blocks>, Res<Player>),
     mut homes: ResMut<Homes>,
     mut q: Query<&mut Npc>,
     mut spawn: MessageWriter<super::body::SpawnNpc>,
@@ -279,8 +299,11 @@ fn arrive(
             homes.waiting.remove(&key);
             continue;
         }
-        let at = arrival_spot(u, dice.0.range(0.0, 1.0), dice.0.range(0.0, 1.0));
-        let Some(at) = ground_round(&world, &blocks, Vec3::new(at.x, u.y, at.z)) else { continue };
+        let spot = arrival_spot(u, player.pos, dice.0.range(0.0, 1.0), dice.0.range(0.0, 1.0)).unwrap_or(u + Vec3::new(2.5, 0.0, 2.5));
+        let Some(at) = ground_round(&world, &blocks, Vec3::new(spot.x, u.y, spot.z)) else { continue };
+        if flat(at, player.pos) < ARRIVE_CLEAR.min(flat(u, player.pos)) {
+            continue;
+        }
         let mut npc = Npc::new(k, super::yaw_of(u - at));
         npc.order = Order::Wander { home: u };
         npc.flags = memory.flags.into_iter().collect();
@@ -299,7 +322,7 @@ fn move_in(
     urn_book: Option<Res<UrnBook>>,
     urns: Res<Urns>,
     stations: Query<&Station>,
-    (world, blocks): (Res<World>, Res<Blocks>),
+    (world, blocks, player): (Res<World>, Res<Blocks>, Res<Player>),
     mut q: Query<(Entity, &mut Transform, &mut Npc)>,
     mut stuck: Local<HashMap<Entity, f32>>,
     (mut bark, mut toast): (MessageWriter<Bark>, MessageWriter<Notice>),
@@ -331,7 +354,10 @@ fn move_in(
         }
         let t = stuck.entry(e).or_insert(0.0);
         *t += dt;
+        // Stuck on the way: put it by the urn, but never where you'd see it vanish or appear.
         if *t > STUCK
+            && flat(tf.translation, player.pos) > ARRIVE_CLEAR
+            && flat(u, player.pos) > ARRIVE_CLEAR
             && let Some(at) = ground_round(&world, &blocks, u + Vec3::new(2.5, 0.0, 2.5))
         {
             tf.translation = at;
@@ -409,7 +435,7 @@ struct NpcBedroll;
 /// Roll and pillow meshes, cloth and linen.
 type BedrollLook = (Handle<Mesh>, Handle<Mesh>, Handle<StandardMaterial>, Handle<StandardMaterial>);
 
-/// Each resident's own bedroll by its urn.
+/// Each resident's own bedroll by its urn (and the guide's, while he walks with you).
 #[allow(clippy::too_many_arguments)]
 fn bedrolls(
     mut commands: Commands,
@@ -418,7 +444,7 @@ fn bedrolls(
     book: Res<NpcBook>,
     urn_book: Option<Res<UrnBook>>,
     stations: Query<&Station>,
-    (world, blocks): (Res<World>, Res<Blocks>),
+    (world, blocks, story): (Res<World>, Res<Blocks>, Res<crate::cutscene::Story>),
     q: Query<&Npc>,
     shown: Query<Entity, With<NpcBedroll>>,
     (mut meshes, mut materials): (ResMut<Assets<Mesh>>, ResMut<Assets<StandardMaterial>>),
@@ -433,10 +459,13 @@ fn bedrolls(
     let down = urns_down(&urn_book, &stations);
     let mut want: Vec<(usize, Vec3, f32)> = Vec::new();
     for npc in &q {
-        if !npc.flags.contains(RECRUITED) || want.iter().any(|w| w.0 == npc.kind) {
+        let Some(kind) = book.kinds.get(npc.kind) else { continue };
+        // Residents, and the guide on day one: he lays his own out by the ancestral urn too.
+        let has_bed = npc.flags.contains(RECRUITED) || guiding(&kind.dialogue, &story.flags);
+        if !has_bed || want.iter().any(|w| w.0 == npc.kind) {
             continue;
         }
-        let Some(u) = book.kinds.get(npc.kind).and_then(|k| k.urn.as_ref()).and_then(|n| down.get(n)).copied() else { continue };
+        let Some(u) = kind.urn.as_ref().and_then(|n| down.get(n)).copied() else { continue };
         let (spot, ang) = bedroll_spot(u, npc.kind);
         let Some(at) = ground_near(&world, &blocks, Vec3::new(spot.x, u.y, spot.z)) else { continue };
         want.push((npc.kind, at, ang));
@@ -507,6 +536,7 @@ mod tests {
         assert_eq!(on_join(true, None, urn), Join::Leave { urn_down: false }, "\"let me know when you've got it\"");
         assert_eq!(on_join(true, Some(urn), Vec3::new(200.0, 64.0, 0.0)), Join::Leave { urn_down: true });
         assert_eq!(on_join(true, Some(urn), Vec3::new(6.0, 70.0, 6.0)), Join::Home(urn), "close by: straight there");
+        assert_eq!(on_join(true, Some(urn), Vec3::new(60.0, 64.0, 0.0)), Join::Home(urn), "camp in sight: walks there, doesn't run off");
     }
 
     #[test]
@@ -539,10 +569,14 @@ mod tests {
     #[test]
     fn they_turn_up_within_fifty_blocks_and_sleep_near_the_urn() {
         let urn = Vec3::new(5.0, 60.0, -5.0);
-        for (a, r) in [(0.0, 0.0), (0.3, 1.0), (0.99, 0.5)] {
-            let d = flat(arrival_spot(urn, a, r), urn);
+        let you = urn + Vec3::new(6.0, 0.0, 0.0);
+        for (a, r) in [(0.0, 0.0), (0.3, 1.0), (0.99, 0.5), (1.0, 1.0)] {
+            let at = arrival_spot(urn, you, a, r).expect("you're at camp");
+            let d = flat(at, urn);
             assert!((ARRIVE.0 - 0.01..=50.0).contains(&d), "{d}");
+            assert!(flat(at, you) >= ARRIVE_CLEAR, "turns up on the far side, not next to you");
         }
+        assert_eq!(arrival_spot(urn, urn + Vec3::new(200.0, 0.0, 0.0), 0.5, 0.5), None, "you're away: it's just there");
         for k in 0..8 {
             let d = flat(bedroll_spot(urn, k).0, urn);
             assert!(d < LINK && d > 2.0, "{d}");

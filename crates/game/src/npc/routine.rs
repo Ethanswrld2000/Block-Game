@@ -6,7 +6,9 @@
 //! Now and then one standing near you says something (bark `camp_chat`), and says
 //! good night (bark `goodnight`) when it turns in while you're close.
 //!
-//! The guide (Bram) isn't a resident while the guide runs, so none of this touches him then.
+//! The guide (Bram) isn't a resident while the guide runs, so day chores and chat
+//! leave him be; but once the ancestral urn is down he has his own bedroll by it and
+//! goes to bed at night while you're at camp (`guide_beds_down`).
 
 use std::collections::HashMap;
 
@@ -73,6 +75,15 @@ pub struct Chore {
     pub task: Task,
 }
 
+/// The guide turns in by the urn only while you're within this many blocks of it.
+pub const GUIDE_CAMP: f32 = 24.0;
+
+/// Whether the guide, following you on day one, goes to his bedroll: bedtime, and
+/// you're at camp (pure).
+pub fn guide_beds_down(you_from_urn: f32, bedtime: bool) -> bool {
+    bedtime && you_from_urn <= GUIDE_CAMP
+}
+
 /// Whether a kind (index in npcs.ron) is in bed at this hour (pure).
 pub fn asleep_at(hour: f32, kind: usize) -> bool {
     let h = (hour - (kind % 4) as f32 * STAGGER).rem_euclid(24.0);
@@ -132,6 +143,7 @@ pub(super) fn plan(
     mut acts: Local<u32>,
     mut dice: ResMut<NpcDice>,
     mut bark: MessageWriter<Bark>,
+    story: Res<crate::cutscene::Story>,
 ) {
     let dt = time.delta_secs();
     for t in until.values_mut() {
@@ -146,12 +158,18 @@ pub(super) fn plan(
     let down = urns_down(&urn_book, &stations);
     let hour = clock.hour();
     for (e, tf, mut npc) in &mut q {
-        let home = match (npc.flags.contains(RECRUITED), npc.order) {
-            (true, Order::Wander { home }) => Some(home),
-            _ => None,
-        };
         let Some(kind) = book.kinds.get(npc.kind) else { continue };
         let urn = kind.urn.as_ref().and_then(|n| down.get(n)).copied();
+        // The guide walks with you on day one, but sleeps on his own bedroll by the
+        // ancestral urn at night while you're at camp.
+        let guide_sleeps = npc.order == Order::Follow
+            && super::homes::guiding(&kind.dialogue, &story.flags)
+            && urn.is_some_and(|u| guide_beds_down(flat(player.pos, u), asleep_at(hour, npc.kind)));
+        let home = match (npc.flags.contains(RECRUITED), npc.order) {
+            (true, Order::Wander { home }) => Some(home),
+            _ if guide_sleeps => urn,
+            _ => None,
+        };
         let (Some(_), Some(u)) = (home, urn) else {
             npc.chore = None;
             continue;
@@ -289,6 +307,13 @@ mod tests {
         assert!((flat(at, bench) - AT_STATION).abs() < 1e-4 && flat(at, urn) < flat(bench, urn));
         let fwd = Quat::from_rotation_y(yaw) * Vec3::NEG_Z;
         assert!(fwd.dot((bench - at).normalize()) > 0.99, "faces it");
+    }
+
+    #[test]
+    fn the_guide_goes_to_bed_only_at_night_and_at_camp() {
+        assert!(guide_beds_down(5.0, true));
+        assert!(!guide_beds_down(5.0, false), "not by day");
+        assert!(!guide_beds_down(GUIDE_CAMP + 1.0, true), "away from camp he keeps with you");
     }
 
     #[test]
