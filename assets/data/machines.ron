@@ -10,4 +10,11 @@
         // Seconds to come up to speed, and to slow down again.
         ease: 1.2,
     ),
+    // The rowboat (made at the Carpentry Station, set down on water). Blocks per second rowing ahead,
+    // degrees per second turning, seconds to come up to speed.
+    boat: (
+        speed: 5.5,
+        turn: 55.0,
+        ease: 1.0,
+    ),
 )

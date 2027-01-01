@@ -1208,6 +1208,17 @@ def airship(c):
     c.line(52, 28, 52, 37, 2, WOOD_D)
 
 
+def boat(c):
+    """A rowboat side on, 60 x 20: planked hull, an oar shipped along it."""
+    p = c.poly([(3, 7), (57, 7), (52, 16), (10, 16)], WOOD)
+    c.grain(p, vertical=False)
+    c.rect(3, 6, 57, 8, WOOD_D)
+    c.line(8, 12, 54, 12, 1, WOOD_D)
+    c.poly([(1, 3), (5, 3), (5, 8), (1, 8)], WOOD_D)
+    c.line(14, 4, 50, 9, 1, hexc("c8a878"))
+    c.rect(44, 7, 50, 10, hexc("c8a878"))
+
+
 def iron_helm(c):
     c.poly([(5, 28), (6, 12), (12, 5), (20, 3), (28, 5), (34, 12), (35, 28), (30, 34), (26, 28), (14, 28), (10, 34)], IRON, kind="metal", grain=0.03)
     c.rect(19, 3, 22, 27, mul(IRON, 1.15), kind="metal")
@@ -1316,7 +1327,7 @@ DRAW = {f.__name__: f for f in [
     meat_strips, chopped_reeds, fish_flakes, roast_slices, reed_broth, bog_stew,
     iron_pickaxe, iron_axe, iron_shovel, steel_pickaxe, steel_axe, spirit_pickaxe, spirit_axe,
     levitation_draught, light_draught, warmth_draught, focus_tonic,
-    tool_urn, hearth_urn, star_urn, golem_urn, portable_bedroll, portable_tent, airship,
+    tool_urn, hearth_urn, star_urn, golem_urn, portable_bedroll, portable_tent, airship, boat,
     carpentry_urn, gear_urn, vehicle_urn, iron_dagger, rapier, makeshift_pistol, rifle, iron_helm, iron_mail,
     mold_bloom, deepstone_shard, warden_sigil, vision_crystal, heart_crystal, linen_robe, sun_hat, fur_boots, reed_breather,
     barley, mire_tuber, iron_shot, floor_key,

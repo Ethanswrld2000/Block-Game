@@ -32,6 +32,8 @@ pub struct Spec {
 #[derive(Debug, Clone, Deserialize)]
 pub struct Machines {
     pub airship: Spec,
+    /// The rowboat (`game::boat`).
+    pub boat: crate::boat::sail::Spec,
 }
 
 impl Machines {

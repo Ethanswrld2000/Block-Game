@@ -6,6 +6,7 @@ mod atmosphere;
 mod avatar;
 mod autoshot;
 mod bench;
+mod boat;
 mod book;
 mod blocks;
 mod camera;
@@ -38,6 +39,7 @@ mod progress;
 mod debug;
 mod delve;
 mod dungeon;
+mod ghost_ship;
 mod glowcaps;
 mod guide;
 mod hands;
@@ -146,8 +148,8 @@ fn main() {
             survival::SurvivalPlugin,
             inventory::InventoryPlugin,
         ))
-        .add_plugins((creatures::CreaturesPlugin, places::PlacesPlugin, progress::ProgressPlugin, station::StationPlugin, airship::AirshipPlugin, settings::SettingsPlugin, sound::SoundPlugin, bench::BenchPlugin, npc::NpcPlugin, avatar::AvatarPlugin, combat::CombatPlugin, dungeon::DungeonPlugin))
-        .add_plugins((astral::AstralPlugin, worm::WormPlugin, watcher::WatcherPlugin, tensillator::TensillatorPlugin, bat::BatPlugin, wizard::WizardPlugin, portal::PortalPlugin, serpent::SerpentPlugin, prism::PrismPlugin, spider::SpiderPlugin, gorilla::GorillaPlugin, rope::RopePlugin, velocity::VelocityPlugin))
+        .add_plugins((creatures::CreaturesPlugin, places::PlacesPlugin, progress::ProgressPlugin, station::StationPlugin, airship::AirshipPlugin, boat::BoatPlugin, settings::SettingsPlugin, sound::SoundPlugin, bench::BenchPlugin, npc::NpcPlugin, avatar::AvatarPlugin, combat::CombatPlugin, dungeon::DungeonPlugin))
+        .add_plugins((astral::AstralPlugin, worm::WormPlugin, watcher::WatcherPlugin, tensillator::TensillatorPlugin, bat::BatPlugin, wizard::WizardPlugin, portal::PortalPlugin, serpent::SerpentPlugin, ghost_ship::GhostShipPlugin, prism::PrismPlugin, spider::SpiderPlugin, gorilla::GorillaPlugin, rope::RopePlugin, velocity::VelocityPlugin))
         .add_plugins((delve::DelvePlugin, cast::CastPlugin, lines::LinesPlugin, encounter::EncounterPlugin, cutscene::CutscenePlugin, story::StoryPlugin, map::MapPlugin, farming::FarmingPlugin, book::BookPlugin, journey::JourneyPlugin, guide::GuidePlugin, shrine::ShrinePlugin, pickups::PickupsPlugin, waystone::WaystonePlugin, notice::NoticePlugin))
         .run();
     menu::relaunch_to_title();

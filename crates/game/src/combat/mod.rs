@@ -210,6 +210,29 @@ pub struct FoeSlain {
     pub at: Vec3,
 }
 
+/// A box (in the entity's own frame, before its scale) that gunshots and
+/// blows can hit: a shot that meets it first sends a `Strike` to the entity.
+/// Used by the ghost ships.
+#[derive(Component, Debug, Clone, Copy)]
+pub struct ShotBox {
+    pub min: Vec3,
+    pub max: Vec3,
+}
+
+impl ShotBox {
+    /// How far along a ray (`dir` as given) it meets the box, if it does.
+    pub fn ray(&self, tf: &Transform, origin: Vec3, dir: Vec3) -> Option<f32> {
+        let inv = tf.compute_affine().inverse();
+        crate::interact::ray_box(inv.transform_point3(origin), inv.transform_vector3(dir), self.min, self.max)
+    }
+
+    /// The point of the box nearest `p`, in the world.
+    pub fn nearest(&self, tf: &Transform, p: Vec3) -> Vec3 {
+        let inv = tf.compute_affine().inverse();
+        tf.transform_point(inv.transform_point3(p).clamp(self.min, self.max))
+    }
+}
+
 /// A ranged foe (or the bone serpent) looses a bolt.
 #[derive(Message, Debug, Clone, Copy)]
 pub(crate) struct Shoot {

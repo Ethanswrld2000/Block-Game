@@ -59,7 +59,7 @@ pub(super) fn fire(
     mut inv: ResMut<Inventory>,
     mut anim: ResMut<HandAnim>,
     mut foes: Query<(Entity, &Transform, &mut Foe)>,
-    creatures: Query<(Entity, &Transform, &Creature), Without<Foe>>,
+    (creatures, boxes): (Query<(Entity, &Transform, &Creature), Without<Foe>>, Query<(Entity, &Transform, &super::ShotBox), (Without<Foe>, Without<Creature>)>),
     mut dice: ResMut<FoeDice>,
     (mut strikes, mut sound, mut bursts, mut toast, mut impact): (MessageWriter<Strike>, MessageWriter<PlaySound>, MessageWriter<Burst>, MessageWriter<Notice>, MessageWriter<super::feel::Impact>),
     mut reload: Local<f32>,
@@ -92,6 +92,7 @@ pub(super) fn fire(
     enum Target {
         Foe(Entity),
         Creature(Entity),
+        Box(Entity),
     }
     let mut best: Option<(f32, Target)> = None;
     for (e, tf, _) in &foes {
@@ -114,6 +115,14 @@ pub(super) fn fire(
             best = Some((t, Target::Creature(e)));
         }
     }
+    for (e, tf, b) in &boxes {
+        if let Some(t) = b.ray(tf, origin, dir)
+            && t < wall
+            && best.as_ref().is_none_or(|b| t < b.0)
+        {
+            best = Some((t, Target::Box(e)));
+        }
+    }
     match best {
         Some((_, Target::Foe(e))) => {
             if let Ok((_, tf, mut foe)) = foes.get_mut(e) {
@@ -122,7 +131,7 @@ pub(super) fn fire(
                 impact.write(super::feel::Impact { strength: strength * 0.6 });
             }
         }
-        Some((_, Target::Creature(e))) => {
+        Some((_, Target::Creature(e) | Target::Box(e))) => {
             strikes.write(Strike { entity: e, damage: gun.damage, dir: Vec3::new(dir.x, 0.0, dir.z).normalize_or_zero(), yours: true });
         }
         None if wall < gun.range => {

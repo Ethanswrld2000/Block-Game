@@ -51,7 +51,7 @@ impl Plugin for PlayerPlugin {
                 crate::menu::GameUpdate,
                 (
                     toggle_mode,
-                    walk.run_if(resource_equals(MoveMode::Walk)).run_if(crate::airship::not_aboard).run_if(crate::rope::not_holding),
+                    walk.run_if(resource_equals(MoveMode::Walk)).run_if(crate::airship::not_aboard).run_if(crate::rope::not_holding).run_if(crate::boat::not_rowing),
                     ride_camera.run_if(resource_equals(MoveMode::Walk)),
                     follow_fly_camera.run_if(resource_equals(MoveMode::Fly)),
                 )
