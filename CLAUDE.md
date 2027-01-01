@@ -1114,6 +1114,9 @@ This is not a Minecraft clone: original names, art, creatures and systems only.
   (`player::stand_height`), other solid blocks whole; snow layers, puddles, plants, torches and chains are passed through.
   Used by the player, NPCs, foes, creatures (ledges up to `creatures::STEP_UP` 0.5 walked up) and dropped items
   (rest on table tops and seats; lifted out if a block is put over them).
+  Spawns are fitted by real shape too (`collide::fit` / `fit_in`): the player when it arrives (start, respawn, load),
+  foes, NPCs (not on a deck), walking creatures and the tensillator are lifted out of whatever they'd be inside (at most
+  `FIT_LIFT` 3), else moved to the nearest column with room (2 blocks round), then set down on the real top of what's under them.
 - Jungle boss: `game::gorilla` (numbers in `assets/data/gorilla.ron`, pure rules in `gorilla::rules`). A dungeon theme whose
   `boss` is `gorilla::BOSS` ("great_gorilla") gets this fight instead of a foes.ron boss (`astral::visit`, `SpawnGorilla` with
   the boss island's tag; its fall writes `FoeSlain`, so the place clears as usual). The first time, cutscene `J_ancestor`

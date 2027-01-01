@@ -372,18 +372,21 @@ fn build(
     e
 }
 
+#[allow(clippy::too_many_arguments)]
 fn spawn(
     mut commands: Commands,
     mut msgs: MessageReader<SpawnTensillator>,
     book: Res<Book>,
     kit: Option<Res<Kit>>,
     astral: Res<crate::astral::Astral>,
+    (world, blocks): (Res<World>, Res<Blocks>),
     mut materials: ResMut<Assets<StandardMaterial>>,
     mut open: MessageWriter<OpenPortal>,
 ) {
     let Some(kit) = kit else { return };
     let k = &book.kind;
     for m in msgs.read() {
+        let m = &SpawnTensillator { at: crate::collide::fit_in(&world, &blocks, m.at, k.half, k.height), ..*m };
         let t = Tensillator::new(k, m.at, m.boost);
         let e = build(
             &mut commands,

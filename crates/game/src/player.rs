@@ -318,6 +318,8 @@ pub(crate) fn walk(
             return;
         }
         p.ready = true;
+        // Just arrived (start, respawn, a load): never inside a block, partial ones included.
+        p.pos = crate::collide::fit_in(&world, &blocks, p.pos, HALF_WIDTH, HEIGHT);
     }
     let dt = time.delta_secs().min(0.1);
 

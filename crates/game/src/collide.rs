@@ -166,6 +166,52 @@ pub fn top_inside(cells: &impl Fn(BlockPos, &mut Vec<Aabb>), b: Aabb) -> Option<
     boxes_in(cells, b).iter().filter(|o| o.overlaps(&b)).map(|o| o.max.y).fold(None, |m: Option<f32>, t| Some(m.map_or(t, |m| m.max(t))))
 }
 
+/// Most a spawn is lifted to get it out of what it's inside.
+pub const FIT_LIFT: f32 = 3.0;
+/// How far round a spot a spawn looks for room when it can't be lifted clear.
+const FIT_AROUND: i32 = 2;
+
+/// A spot for a body (feet at `pos`) to appear at without being inside any
+/// block by its real shape: lifted out on top of what it overlaps (a dug-down
+/// layer, a chair, a notched log; at most `FIT_LIFT`), else the nearest column
+/// round it with room (up to `FIT_AROUND` blocks off), then set down on the real
+/// top of what is within a block under it. `None` = no room near (unloaded
+/// cells count as whole blocks, so that includes ground not loaded yet).
+pub fn fit(cells: &impl Fn(BlockPos, &mut Vec<Aabb>), pos: Vec3, half: f32, height: f32) -> Option<Vec3> {
+    let lifted = |at: Vec3| {
+        let mut at = at;
+        while let Some(top) = top_inside(cells, Aabb::body(at, half, height)) {
+            at.y = top + GAP;
+            if at.y - pos.y > FIT_LIFT {
+                return None;
+            }
+        }
+        Some(at)
+    };
+    let mut around = vec![(0, 0)];
+    for r in 1..=FIT_AROUND {
+        for dx in -r..=r {
+            for dz in -r..=r {
+                if dx.abs().max(dz.abs()) == r {
+                    around.push((dx, dz));
+                }
+            }
+        }
+    }
+    around.sort_by_key(|(dx, dz)| dx * dx + dz * dz);
+    let mut at = around.into_iter().find_map(|(dx, dz)| lifted(pos + Vec3::new(dx as f32, 0.0, dz as f32)))?;
+    let down = sweep(cells, Aabb::body(at, half, height), 1, -1.0);
+    if down > -1.0 {
+        at.y += down;
+    }
+    Some(at)
+}
+
+/// [`fit`] against the world, keeping `pos` if there's no room near.
+pub fn fit_in(world: &World, blocks: &Blocks, pos: Vec3, half: f32, height: f32) -> Vec3 {
+    fit(&world_boxes(world, blocks), pos, half, height).unwrap_or(pos)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -250,5 +296,46 @@ mod tests {
         assert!(s("table").len() > 1 && s("chair").len() > 1, "furniture by its boxes");
         assert_eq!(s("wooden_door_open").len(), 1, "an open door's panel still stops you");
         assert!(s("iron_chain").is_empty());
+    }
+
+    #[test]
+    fn a_spawn_inside_a_partial_block_is_lifted_onto_it() {
+        // Feet inside a chair-height box and a half layer beside it.
+        let w = world(&[([0, 0, 0], ([0.0; 3], [1.0, 0.5, 1.0]))]);
+        let at = fit(&w, Vec3::new(0.5, 0.1, 0.5), 0.3, 1.8).unwrap();
+        assert!((at.y - 0.5).abs() < 0.01, "on the layer's top: {}", at.y);
+        assert!(!hits_body(&w, at, 0.3, 1.8));
+    }
+
+    #[test]
+    fn a_spawn_over_a_partial_block_is_set_down_on_its_real_top() {
+        // Picked as "the cell above ground" but the ground is a quarter layer.
+        let w = world(&[([0, 0, 0], ([0.0; 3], [1.0, 0.25, 1.0]))]);
+        let at = fit(&w, Vec3::new(0.5, 1.0, 0.5), 0.3, 1.8).unwrap();
+        assert!((at.y - 0.25).abs() < 0.01, "{}", at.y);
+    }
+
+    #[test]
+    fn a_spawn_in_a_wall_moves_to_open_ground_beside_it() {
+        // A wall four high at x 0; open ground to the east.
+        let mut cells: Vec<_> = (0..4).map(|y| ([0, y, 0], WHOLE)).collect();
+        cells.extend((-1..=2).flat_map(|x| [([x, -1, 0], WHOLE), ([x, -1, 1], WHOLE), ([x, -1, -1], WHOLE)]));
+        let w = world(&cells);
+        let at = fit(&w, Vec3::new(0.5, 0.0, 0.5), 0.3, 1.8).unwrap();
+        assert!(!hits_body(&w, at, 0.3, 1.8));
+        assert!(at.y.abs() < 0.01 && (at.x - 0.5).abs() + (at.z - 0.5).abs() > 0.5, "beside the wall: {at}");
+    }
+
+    #[test]
+    fn a_spawn_with_no_room_near_is_refused() {
+        let cells: Vec<_> = (-3..=3).flat_map(|x| (-3..=3).flat_map(move |z| (-1..6).map(move |y| ([x, y, z], WHOLE)))).collect();
+        let w = world(&cells);
+        assert_eq!(fit(&w, Vec3::new(0.5, 0.0, 0.5), 0.3, 1.8), None);
+    }
+
+    #[test]
+    fn a_clear_spot_stays_put() {
+        let w = world(&[([0, -1, 0], WHOLE)]);
+        assert_eq!(fit(&w, Vec3::new(0.5, 0.0, 0.5), 0.3, 1.8).map(|p| (p * 100.0).round()), Some(Vec3::new(50.0, 0.0, 50.0)));
     }
 }
