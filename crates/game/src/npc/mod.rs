@@ -23,6 +23,7 @@ pub mod data;
 pub mod dialogue;
 pub mod handover;
 pub mod homes;
+pub mod lying;
 pub mod motion;
 pub mod people;
 pub mod routine;

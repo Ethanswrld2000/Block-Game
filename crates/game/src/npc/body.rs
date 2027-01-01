@@ -22,6 +22,7 @@ use bevy::light::NotShadowCaster;
 use bevy::prelude::*;
 
 use super::dialogue::{Anim, Mood};
+use super::lying::Lying;
 use super::motion::{self, Gaze, Pose, Spring};
 use super::data::{Looks, On, Small, Species};
 use super::{Npc, NpcBook, EYES};
@@ -108,8 +109,12 @@ pub struct Rig {
     /// Last velocity and the eased lean into speeding up and stopping (NPCs; your body's comes from `avatar`).
     went: Vec2,
     weight: [Spring; 2],
-    /// Lying asleep, 0..1 (eased): laid on its back, eyes shut (`npc::routine`).
+    /// Lying asleep, 0..1 (eased): laid down, eyes shut (`npc::routine`).
     sleep: Spring,
+    /// How it lies (picked at random each time it lies down) and whether it was asleep last frame.
+    lying: Lying,
+    was_asleep: bool,
+    naps: u32,
     /// Eyes held shut (a foe rising out of its portal, `portal`).
     pub shut: bool,
 }
@@ -122,6 +127,12 @@ impl Rig {
 
     /// Lie down asleep (or get up), eased like a sleeping NPC (your body in the sleep cinematic).
     pub fn lie(&mut self, asleep: bool, dt: f32) {
+        // A fresh position each time it lies down (once it's back up far enough).
+        if asleep && !self.was_asleep && self.sleep.x < 0.3 {
+            self.naps = self.naps.wrapping_add(1);
+            self.lying = Lying::pick(self.idle_off.to_bits() ^ self.t.to_bits() ^ self.naps.wrapping_mul(0x632B_E5AB));
+        }
+        self.was_asleep = asleep;
         self.sleep.step(if asleep { 1.0 } else { 0.0 }, 0.5, dt);
     }
 
@@ -446,6 +457,9 @@ pub fn build(c: &mut Commands, meshes: &mut Assets<Mesh>, materials: &mut Assets
         went: Vec2::ZERO,
         weight: [Spring::default(); 2],
         sleep: Spring::new(0.0),
+        lying: Lying::Back,
+        was_asleep: false,
+        naps: 0,
         shut: false,
     };
     (root, rig)
@@ -724,7 +738,7 @@ fn animate(
         let d = told.unwrap_or(eye) - head_at;
         let near = told.is_some() || npc.talking || d.length() < 10.0;
         let yaw = rig.yaw.x;
-        rig.sleep.step(if npc.asleep { 1.0 } else { 0.0 }, 0.5, dt);
+        rig.lie(npc.asleep, dt);
         let focus = if npc.asleep {
             // Head resting straight.
             Some([0.0, 0.0])
@@ -770,9 +784,6 @@ fn animate(
 const LEAN_PER_ACCEL: f32 = 0.007;
 const MAX_LEAN: f32 = 0.14;
 
-/// How far a sleeping body is lifted (body depth plus the bedroll), blocks.
-const LIE_LIFT: f32 = 0.26;
-
 /// Move one body for a frame (real-time `dt`): turn, walk, stance, gaze,
 /// arms, face.
 pub fn drive(tf: &mut Transform, rig: &mut Rig, parts: &mut Parts, dt: f32, d: &Drive) {
@@ -781,10 +792,11 @@ pub fn drive(tf: &mut Transform, rig: &mut Rig, parts: &mut Parts, dt: f32, d: &
     // Turn the whole body towards where it faces.
     let yaw = rig.yaw.step_angle(d.yaw, d.turn, dt);
     tf.rotation = Quat::from_rotation_y(yaw);
-    // Asleep: laid back about the feet, head along +z, face up (four-legged bodies stay on their feet).
+    // Asleep: laid down about the feet, head along +z, on its back, side or
+    // stomach (`Lying`; four-legged bodies stay on their feet).
     let lie = if rig.frame.quad { 0.0 } else { rig.sleep.x.clamp(0.0, 1.0) };
     if lie > 0.001 {
-        tf.rotation *= Quat::from_rotation_x(lie * std::f32::consts::FRAC_PI_2);
+        tf.rotation *= rig.lying.turn(lie);
     }
 
     // Walking: pace eases in and out; the stride advances with the distance
@@ -810,6 +822,10 @@ pub fn drive(tf: &mut Transform, rig: &mut Rig, parts: &mut Parts, dt: f32, d: &
     // A fighting stance takes the legs (fading while it walks, so the stride stays clean).
     if d.brace.0 > 0.0 && !rig.frame.quad {
         stance = motion::brace(stance, d.brace.1, rig.frame.hip_y, d.brace.0 * (1.0 - 0.7 * pace.min(1.0)));
+    }
+    // Asleep: the limbs settle into the position's pose.
+    if lie > 0.001 {
+        stance = stance.lerp(rig.lying.pose(t + rig.idle_off), lie);
     }
     let mut arr = stance.to_array();
     for (i, s) in rig.joints.iter_mut().enumerate() {
@@ -860,7 +876,8 @@ pub fn drive(tf: &mut Transform, rig: &mut Rig, parts: &mut Parts, dt: f32, d: &
             t.translation.y = f.hip_y + pose.bob;
             t.translation.x = pose.shift;
             // Lying down: lifted off the ground by the body's depth (and the bedroll).
-            t.translation.z = -LIE_LIFT * lie;
+            t.translation.z = 0.0;
+            t.translation += rig.lying.raise(lie);
             t.rotation = Quat::from_rotation_z(pose.roll);
         });
         for i in 0..2 {

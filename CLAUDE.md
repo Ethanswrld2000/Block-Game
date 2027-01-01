@@ -839,7 +839,7 @@ This is not a Minecraft clone: original names, art, creatures and systems only.
   npcs.ron `home_after` step is done (Bram: `map_table`), it says `join_urn` and moves in (flag `recruited`): its own bedroll by
   the urn, never more than `homes::LEASH` (15) blocks away. The urn's tree says who lives there (`homes::Residents`).
 - Camp routines: `npc::routine`. Residents sleep from 21:30 to 6:00 (staggered a quarter hour per kind, `routine::asleep_at`):
-  they walk to their bedroll and lie on their back, eyes shut (`Npc.asleep`, `body::Rig.sleep`; four-legged bodies just shut
+  they walk to their bedroll and lie down on their back, side or stomach (`npc::lying`, random each night), eyes shut (`Npc.asleep`, `body::Rig.sleep`; four-legged bodies just shut
   their eyes). By day each picks a chore every 20-45 s (`Npc.chore`): tend a station near its urn (stands at it, `Think`), sit by
   a campfire (`Sit`) or stroll. Barks in lines.ron: `camp_chat` (now and then when you're within 6 blocks, at most one per 90 s)
   and `goodnight` (turning in near you). Bram while guiding isn't a resident, so it doesn't touch him.
@@ -1077,7 +1077,7 @@ This is not a Minecraft clone: original names, art, creatures and systems only.
   right click a laid-out bed (`camp::BedAim`, which `interact` treats like a station) to sleep once the sun is down
   (`camp::is_night`) with a campfire within `FIRE_REACH` (or in a closed room); crouch + empty hand right click packs it up.
   No HUD camp line any more. Sleeping plays `survival::sleep_scene`: your body lies down on the bed (`Rig::lie`, the
-  NPC sleep pose; `avatar` reads `Sleep::body`), then up to 4 timelapse shots while the clock runs to 6:00 (the camp,
+  NPC sleep pose, one of `npc::lying::Lying` Back/Side/Stomach picked at random each time; `avatar` reads `Sleep::body`), then up to 4 timelapse shots while the clock runs to 6:00 (the camp,
   then places `AROUND` 60 blocks out), each from a spot with a 50-block cube of clear air round the camera
   (`pick_shots`, pure, from loaded chunks), drifting slowly round what it films, black between shots; then you get up
   and the camera returns to your eyes. HUD and arms hidden through the talk's bars (`Talk.scene`), `Menus.still` set.
