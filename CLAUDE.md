@@ -1026,6 +1026,15 @@ This is not a Minecraft clone: original names, art, creatures and systems only.
   jungle), sooner as the pressure grows; a kind's own `places` overrides that: the jungle gets `spirit_night_bat` (the face
   bat's glowing spirit version), not `night_bat`. Dev menu Creatures tab: "Spirit bats", "Night bat", "Spirit night bat". Sounds `bat_*`
   (`gen_placeholder_sounds.py --only bat_`). Screenshots: `BLOCKGAME_BAT=spirit|night|face`. Not saved.
+- Flying fish: `game::fish` (kinds in `assets/data/fish.ron`, pure rules in `fish::rules`). Box fish (`crypt_flier`) that swim
+  in any non-solid block with "water" in its name (`fish::is_water`, so poisoned water too), never leaving it sideways. Swim
+  -> once it senses you it follows you along the water and rises -> Leap at the surface within `leap_range`: a glide on
+  spread fins (`glide` share of gravity) aimed through your eyes (`rules::aim_leap`), biting once; a raised guard throws it
+  -> Fall -> Swim if it comes down in water, else Flop: on its side, hopping every `flop_every` towards the nearest water
+  (`rules::nearest_water`, `water_reach`), dying if dry past `dry_after`. Blows knock it away (often onto land). Schools on
+  fish.ron `places` (2, the Flooded Crypt) come up in water round you: 1 at a time while the plane is calm, `late` counts
+  after (`rules::school_size`). No portal (they come up from the water). Dev menu Creatures tab "Flying fish" (nearest water
+  ahead, else on the ground). Not saved. Sounds `fish_*` (`gen_placeholder_sounds.py --only fish_`).
 - Eyeball wizard: `game::wizard` (numbers in `assets/data/wizard.ron`, pure rules in `wizard::rules`). A robed caster with an
   eyeball head (iris follows you, blinks) floating `hover` over the ground (never over a drop deeper than `ledge`), staff in
   its right hand. Wander -> Stalk (keeps `keep_near`..`keep_far` from you, sidestepping) -> Channel every `cast_every` s

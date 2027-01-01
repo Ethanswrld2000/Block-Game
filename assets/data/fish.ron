@@ -1,0 +1,45 @@
+// Flying fish (game::fish). They swim in any water block whose name has "water" in it,
+// leap out at you on their fins, flop about on dry ground and hop back to the water.
+// `places`: astral places (astral.ron `chain`) where schools come; 2 = the Flooded Crypt.
+(
+    places: [2],
+    kinds: [
+        (
+            name: "crypt_flier",
+            size: 0.55,
+            health: 8.0,
+            speed: 4.5,
+            accel: 14.0,
+            sense: 22.0,
+            forget: 40.0,
+            leap_range: 7.0,
+            leap_speed: 9.0,
+            glide: 0.45,
+            rest: (3.0, 6.0),
+            bite: 5.0,
+            knock: 7.0,
+            flop_every: (0.35, 0.7),
+            flop_up: 3.6,
+            flop_side: 2.6,
+            water_reach: 6,
+            dry_after: 12.0,
+            dry: 1.0,
+            xp: 6.0,
+            // Light while the plane is calm: one fish at a time, the first a minute in.
+            school: (
+                first: 60.0,
+                every: 50.0,
+                calm: (1, 1),
+                late: (2, 3),
+                calm_cap: 1,
+                cap: 3,
+                near: 8.0,
+                far: 20.0,
+            ),
+            body: (0.22, 0.34, 0.36),
+            belly: (0.72, 0.78, 0.74),
+            fin: (0.38, 0.62, 0.66),
+            eye: (0.95, 0.85, 0.35),
+        ),
+    ],
+)

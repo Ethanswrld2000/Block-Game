@@ -209,6 +209,7 @@ def main():
     tensillator()
     boss()
     bats()
+    fish()
 
 
 def boss():
@@ -283,6 +284,16 @@ def bats():
     save("bat_suck", lowpass(noise(0.6), 0.03) * (0.5 + 0.5 * np.sin(2 * np.pi * 3.3 * tt)) ** 2 * 2.0 + np.sin(2 * np.pi * (90 + 30 * np.sin(2 * np.pi * 3.3 * tt)) * tt) * 0.2)
     tt = t(0.4)
     save("bat_torn", np.sin(2 * np.pi * np.cumsum(2600 - 2400 * tt / 0.4) / RATE) * env(len(tt), 0.003, 0.12) + highpass(noise(0.4), 0.3) * env(len(tt), 0.002, 0.05) * 0.5)
+
+
+def fish():
+    """Flying fish: a splash as one leaves or hits the water, a wet slap when it flops, and a snapping bite."""
+    tt = t(0.45)
+    save("fish_splash", lowpass(noise(0.45), 0.25) * env(len(tt), 0.004, 0.12) * 1.1 + highpass(noise(0.45), 0.5) * env(len(tt), 0.01, 0.2) * 0.4)
+    tt = t(0.14)
+    save("fish_flop", lowpass(noise(0.14), 0.12) * env(len(tt), 0.001, 0.03) * 1.3 + np.sin(2 * np.pi * 140 * tt) * env(len(tt), 0.001, 0.04) * 0.5)
+    tt = t(0.16)
+    save("fish_bite", highpass(noise(0.16), 0.45) * env(len(tt), 0.001, 0.02) + np.sin(2 * np.pi * 260 * tt) * env(len(tt), 0.001, 0.04) * 0.5)
 
 
 def watcher():
