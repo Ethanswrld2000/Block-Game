@@ -356,7 +356,7 @@ fn run_visit(
             continue;
         }
         live += 1;
-        if f.home.distance(pos) > 140.0 && f.health > 0.0 {
+        if f.home.distance(pos) > rules::WAVE_GONE && f.health > 0.0 {
             trip.commands.entity(e).despawn();
         }
     }
@@ -381,13 +381,23 @@ fn run_visit(
         return;
     }
     let n = (p.group as usize).min(p.cap - live);
+    // Your own island (the start one too) can send them, so a foe isn't always an island or more away,
+    // past where it can see you (the islands round the start are 50-90 blocks off).
+    if let Some(i) = here.filter(|i| i.kind != IsleKind::Boss && !from.iter().any(|f| f.cell == i.cell)) {
+        from.push(i);
+    }
     for k in 0..n {
-        let isle = from[(rand() * from.len() as f32) as usize % from.len()];
-        // Off the trunks of an overgrown place's trees.
+        // Off the trunks of an overgrown place's trees; near enough that it sees you and comes.
         let flora = trip.generator.0.delves.themes[v.dungeon.theme].def.astral.as_ref();
-        let at = Vec3::from_array(area.open_spot(&isle, flora, rand() * std::f32::consts::TAU, 0.35 + 0.4 * rand()));
+        let spots: Vec<[f32; 3]> = from
+            .iter()
+            .flat_map(|isle| (0..rules::WAVE_TRIES).map(|_| (*isle, rand() * std::f32::consts::TAU, 0.35 + 0.4 * rand())).collect::<Vec<_>>())
+            .map(|(isle, angle, along)| area.open_spot(&isle, flora, angle, along))
+            .collect();
+        let Some(best) = rules::wave_spot(&spots, pos.to_array(), rand()) else { continue };
+        let at = Vec3::from_array(spots[best]);
         let kind = list[(rand() * list.len() as f32) as usize % list.len()];
-        spawn.write(SpawnFoe { boost: strength * p.boost, tag: TAG | (k as u32 & 0xFF), elite: rand() < p.elite, ..SpawnFoe::new(kind, at + Vec3::Y * 0.1) });
+        spawn.write(SpawnFoe { boost: strength * p.boost, tag: TAG | (k as u32 & 0xFF), elite: rand() < p.elite, hunt: true, ..SpawnFoe::new(kind, at + Vec3::Y * 0.1) });
     }
     if n > 0 && v.seconds > 240.0 && rand() < 0.3 {
         toast.write(Notice::info("The plane grows restless. More are coming"));

@@ -395,6 +395,12 @@ impl Brain {
         Took::Hurt
     }
 
+    /// Sent at you (the astral plane's waves): it knows where you are and comes, seen or not.
+    pub fn hunt(&mut self) {
+        self.aware = true;
+        self.set(Tactic::Approach, 0.0);
+    }
+
     /// Kicked: knocked back reeling, guard broken, whatever it was doing.
     pub fn kicked(&mut self, t: &Traits) {
         self.aware = true;
@@ -488,6 +494,21 @@ mod tests {
         assert!(!b.aware);
         b.step(&near(10.0), &t, &mut rng, 0.1);
         assert!(b.aware && b.tactic == Tactic::Approach);
+    }
+
+    #[test]
+    fn a_hunting_foe_comes_for_you_unseen() {
+        let t = traits(0.5, 0.5, 0.5);
+        let mut rng = Rng(7);
+        let mut b = Brain::new(&t.style, 1);
+        b.hunt();
+        // Behind trees and stones it still comes (what left the astral jungle's waves standing idle).
+        let mut hidden = near(20.0);
+        hidden.sees = false;
+        for _ in 0..30 {
+            b.step(&hidden, &t, &mut rng, 0.1);
+        }
+        assert!(b.aware && b.tactic == Tactic::Approach, "{:?}", b.tactic);
     }
 
     #[test]

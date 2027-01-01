@@ -904,6 +904,9 @@ This is not a Minecraft clone: original names, art, creatures and systems only.
   one at a time (cap 1, +1 per level, a wave every 60 s easing to 28, health/damage 0.8 -> 1, first at `FIRST_WAVE` 45 s);
   at threat 4 `pressure` is what the first minutes used to be (`rules::late`). Bats, spiders, watchers, wizards,
   tensillators and serpents wait for the calm to end and count their `first`/caps from then (`rules::clock`).
+  Wave foes come in `rules::WAVE_NEAR`..`WAVE_FAR` (14-30) blocks from you (`rules::wave_spot`, from the islands round you
+  or your own, the start island too) and hunting you (`SpawnFoe.hunt`, `ai::Brain::hunt`: aware at once, no line of sight
+  needed); ones whose home is over `WAVE_GONE` (90) from you go. Before, they came in 50-90 out, past their sight, and stood idle.
   Colours (Ethan): blue, purple and green are the plane's general palette; the sky and haze stay violet (`zenith`,
   `horizon` in astral_weather.ron); motes are `BurstKind::AstralMote` (blue, purple or green stars), rift
   lightning is green (`lightning::RIFT`), and the dial's disc and ring use the same three.
