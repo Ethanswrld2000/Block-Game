@@ -1134,6 +1134,9 @@ This is not a Minecraft clone: original names, art, creatures and systems only.
   gravity, damping, pump, `release_boost`, `max_angle`; `Feel::PLAYER` has natural damping); creatures that swing use
   `rope::nearest`, their own `Feel` and `Strand::hold`. Rope: 2 cordage -> 2 rope at the crafting mat; placing rope on a rope adds
   to its bottom. `game::velocity::Velocity` (blocks/s, from Transform movement) is required on `Foe`, `Creature` and `Npc`.
+- Quest tracker: `story::tracker`. The journal lists trackable quests (only the main quest for now, `tracker::quests`)
+  with a Track / Tracked button; the tracked one's current step shows in a small panel in `hud::TopRight` under the
+  weather (hidden in menus, talks and cutscenes). Tracking is on by default; off = story flag `untracked:<id>`.
 - Next: see `docs/GAMEPLAY_LOOP.md`.
 
 ## Testing without a screen

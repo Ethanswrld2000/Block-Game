@@ -3,6 +3,7 @@
 //! listing the clues found. Progress lives in `cutscene::Story` (`story.ron`).
 
 pub mod beats;
+pub mod tracker;
 
 use std::collections::BTreeSet;
 
@@ -26,8 +27,8 @@ impl Plugin for StoryPlugin {
         let data = beats::load(include_str!("../../../../assets/data/story.ron")).unwrap_or_else(|e| panic!("story.ron: {e}"));
         app.insert_resource(StoryBook(data))
             .init_resource::<Journal>()
-            .add_systems(crate::menu::GameStartup, spawn_journal)
-            .add_systems(crate::menu::GameUpdate, (note, check_beats, journal).chain().after(crate::npc::talk::TalkSet));
+            .add_systems(crate::menu::GameStartup, (spawn_journal, tracker::spawn_tracker))
+            .add_systems(crate::menu::GameUpdate, (note, check_beats, track_clicks, journal, tracker::update_tracker).chain().after(crate::npc::talk::TalkSet));
     }
 }
 
@@ -127,12 +128,8 @@ fn check_beats(
 /// along the quest it is. Finished steps aren't listed. None before the opening and once
 /// every step is done.
 pub fn quest_entry(data: &crate::guide::rules::GuideData, flags: &BTreeSet<String>) -> Option<(String, String)> {
-    use crate::guide::rules;
-    if !flags.contains(rules::ON) || flags.contains(rules::DONE) {
-        return None;
-    }
-    let (i, s) = rules::current(data, flags)?;
-    Some((format!("Main quest: {}", s.title), format!("{}\n\nStep {} of {}", s.text, i + 1, data.steps.len())))
+    let q = tracker::quests(data, flags).into_iter().find(|q| q.id == tracker::MAIN)?;
+    Some((format!("{}: {}", q.name, q.step), format!("{}\n\nStep {} of {}", q.text, q.at, q.of)))
 }
 
 /// The journal: the clues found so far, in a `crate::book` you page through, on the
@@ -141,10 +138,16 @@ pub fn quest_entry(data: &crate::guide::rules::GuideData, flags: &BTreeSet<Strin
 pub struct Journal {
     pub open: bool,
     shown: usize,
+    /// Whether the main quest was tracked when the pages were last filled.
+    tracking: bool,
 }
 
 #[derive(Component)]
 struct JournalUi;
+
+/// A quest's Track / Tracked button on a journal page.
+#[derive(Component)]
+struct TrackButton(&'static str);
 
 /// Rough size of a page in characters, to split the clues into pages.
 const JOURNAL_PAGE: usize = 520;
@@ -216,8 +219,15 @@ fn journal(
     // The main quest's step under way comes first, then the clues.
     let quest = quest_entry(&guide.0, &story.flags);
     let progress = crate::guide::rules::current(&guide.0, &story.flags).map_or(usize::MAX, |(i, _)| i);
+    let has_quest = quest.is_some();
     if let Some(q) = quest {
         clues.insert(0, q);
+    }
+    let tracking = tracker::is_tracked(&story.flags, tracker::MAIN);
+    if j.tracking != tracking {
+        // Only the button changes: stay on this page.
+        j.tracking = tracking;
+        book.refill();
     }
     let costs: Vec<usize> = clues.iter().map(|(t, b)| 80 + t.len() + b.len()).collect();
     let pages = crate::book::paginate(&costs, JOURNAL_PAGE);
@@ -241,13 +251,43 @@ fn journal(
                     l.spawn(ink("Nothing written down yet.", sizes::BODY, INK_FAINT));
                 }
             }
-            for (title, body) in pages.get(n).map_or(&clues[0..0], |r| &clues[r.clone()]) {
+            let range = pages.get(n).cloned().unwrap_or(0..0);
+            for (k, (title, body)) in clues[range.clone()].iter().enumerate() {
+                let is_quest = has_quest && range.start + k == 0;
                 l.spawn(Node { flex_direction: FlexDirection::Column, row_gap: Val::Px(4.0), margin: UiRect::bottom(Val::Px(8.0)), ..default() }).with_children(|c| {
                     c.spawn((theme.bold(sizes::LABEL), Text::new(title.clone()), TextColor(crate::book::INK), NoShadow));
+                    if is_quest {
+                        let label = if tracking { "Tracked" } else { "Track" };
+                        c.spawn((
+                            TrackButton(tracker::MAIN),
+                            Node { padding: UiRect::axes(Val::Px(10.0), Val::Px(3.0)), align_self: AlignSelf::Start, ..default() },
+                            theme.skin(if tracking { "button_down" } else { "button" }),
+                        ))
+                        .with_children(|b| {
+                            b.spawn(crate::theme::text(label, sizes::SMALL, if tracking { crate::theme::colors::GOOD } else { crate::theme::colors::TEXT }));
+                        });
+                    }
                     c.spawn(ink(body.clone(), sizes::BODY, INK_FAINT));
                 });
             }
         });
+    }
+}
+
+/// Clicking a quest's Track button in the open journal turns tracking it on or off.
+fn track_clicks(
+    j: Res<Journal>,
+    mouse: Res<ButtonInput<MouseButton>>,
+    window: Single<&Window, With<bevy::window::PrimaryWindow>>,
+    buttons: Query<(&TrackButton, &ComputedNode, &UiGlobalTransform)>,
+    mut story: ResMut<Story>,
+) {
+    if !j.open || !mouse.just_pressed(MouseButton::Left) {
+        return;
+    }
+    let Some(c) = window.physical_cursor_position() else { return };
+    if let Some((b, _, _)) = buttons.iter().find(|(_, n, t)| n.contains_point(**t, c)) {
+        tracker::toggle(&mut story.flags, b.0);
     }
 }
 
