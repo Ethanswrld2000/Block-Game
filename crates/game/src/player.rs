@@ -22,6 +22,8 @@ pub const EYE: f32 = 1.62;
 pub const CROUCH_EYE: f32 = 1.27;
 const GRAVITY: f32 = 30.0;
 const JUMP_SPEED: f32 = 9.2;
+/// Jumping while swimming against a wall heaves you up out of the water (onto a bank or a low pillar).
+const CLIMB_OUT: f32 = 10.5;
 const WALK: f32 = 4.4;
 const SPRINT: f32 = 6.8;
 const CROUCH: f32 = 1.8;
@@ -240,10 +242,15 @@ enum Cell {
 fn cell(world: &World, blocks: &Blocks, p: BlockPos, water: Option<voxel::BlockId>) -> Cell {
     match world.block(p) {
         None => Cell::Unknown,
-        Some(b) if Some(b) == water => Cell::Water,
+        Some(b) if Some(b) == water || is_liquid(blocks.registry.get(b)) => Cell::Water,
         Some(b) if blocks.registry.get(b).solid => Cell::Solid,
         Some(_) => Cell::Open,
     }
+}
+
+/// A full block of water of any kind (`water`, the Flooded Crypt's `foul_water`): see-through, not solid, a cube.
+pub fn is_liquid(def: &voxel::BlockDef) -> bool {
+    def.translucent && !def.solid && def.shape == voxel::Shape::Cube
 }
 
 /// Blocks overlapped by a box.
@@ -299,6 +306,7 @@ pub(crate) fn walk(
     cam: Query<&FlyCamera>,
     body: Res<Body>,
     (wind, menus, anim, lift, reeling): (Res<crate::wind::Wind>, Res<crate::camera::Menus>, Res<crate::interact::HandAnim>, Res<Lift>, Res<crate::combat::stagger::Stagger>),
+    tide: Res<crate::astral::sea::Tide>,
     mut player: ResMut<Player>,
     mut damage: MessageWriter<Damage>,
 ) {
@@ -326,8 +334,14 @@ pub(crate) fn walk(
     // Where the body is.
     let mid = BlockPos::from_world((p.pos + Vec3::Y * 0.4).to_array());
     let head = BlockPos::from_world((p.pos + Vec3::Y * p.eye).to_array());
-    p.in_water = cell(&world, &blocks, mid, water) == Cell::Water;
-    p.head_in_water = cell(&world, &blocks, head, water) == Cell::Water;
+    // The Flooded Crypt's tide is water too, wherever it's over open cells.
+    let wet = |at: BlockPos, y: f32| match cell(&world, &blocks, at, water) {
+        Cell::Water => true,
+        Cell::Open => tide.water_at(Vec3::new(p.pos.x, y, p.pos.z)),
+        _ => false,
+    };
+    p.in_water = wet(mid, p.pos.y + 0.4);
+    p.head_in_water = wet(head, p.pos.y + p.eye);
     p.wading = match world.block(feet) {
         Some(b) if !p.in_water => Wading::of(blocks.registry.get(b), Some(b) == water),
         _ => Wading::default(),
@@ -440,6 +454,9 @@ pub(crate) fn walk(
                 match crate::collide::step_up(&crate::collide::world_boxes(&world, &blocks), ahead, HALF_WIDTH, p.height(), STEP_UP).filter(|_| was_on_ground && !p.in_water) {
                     Some(y) => p.pos = Vec3::new(ahead.x, y, ahead.z),
                     None => p.vel[axis] = 0.0,
+                }
+                if p.in_water && jump {
+                    p.vel.y = p.vel.y.max(CLIMB_OUT);
                 }
             }
             // Crouching on solid ground: don't step off an edge.

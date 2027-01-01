@@ -1154,6 +1154,16 @@ def hanging_vine(s):
 
 TILES += [("rope", rope), ("hanging_vine", hanging_vine)]
 
+
+def foul_water(s):
+    """The Flooded Crypt's poisonous water: murky green, a sickly sheen."""
+    img = noisy(s, [(34, 70, 40), (52, 100, 48), (96, 140, 60)], (8, 4))
+    img[..., 3] = 185
+    return img
+
+
+TILES += [("foul_water", foul_water)]
+
 def main():
     root = os.path.join(os.path.dirname(__file__), "..", "assets", "textures")
     os.makedirs(root, exist_ok=True)

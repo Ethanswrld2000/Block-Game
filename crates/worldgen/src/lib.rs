@@ -955,6 +955,59 @@ mod tests {
     }
 
     #[test]
+    fn the_flooded_crypt_stands_its_pillars_in_poison_water() {
+        let g = wg();
+        let theme = g.delves.theme_named("flooded_crypt").unwrap();
+        let sea = g.delves.themes[theme].sea.as_ref().expect("the crypt has a sea");
+        let area = Area::new(g.seed(), 2, 1, theme).with_sea(Some(sea));
+        let l = area.sea.unwrap();
+        let at = |x: i32, y: i32, z: i32| {
+            let b = voxel::BlockPos::new(x, y, z);
+            let o = b.chunk().origin();
+            g.generate_astral(b.chunk(), Some(&area)).get((b.x - o.x) as usize, (b.y - o.y) as usize, (b.z - o.z) as usize)
+        };
+        // You still land on the start island.
+        let e = area.entry();
+        let s = area.start();
+        assert!(at(e[0].floor() as i32, s.top, e[2].floor() as i32) != BlockId::AIR && at(e[0].floor() as i32, s.top + 1, e[2].floor() as i32).is_air());
+        let (mut lows, mut plain) = (0, 0);
+        for cz in -3..=3 {
+            for cx in -3..=3 {
+                let i = area.isle(cx, cz).unwrap();
+                // Every island is a pillar standing on the bed, dry on top.
+                for y in [l.bed + 1, l.surface, i.top] {
+                    let b = at(i.x, y, i.z);
+                    assert!(!b.is_air() && b != l.water, "{i:?} at y {y}");
+                }
+                assert!(at(i.x, i.top + 1, i.z) != l.water);
+                if i.kind == IsleKind::Plain {
+                    plain += 1;
+                    if i.low {
+                        lows += 1;
+                        assert_eq!(i.top, l.low_top);
+                        assert!(area.house(&i).is_none(), "no house on a low pillar");
+                    }
+                } else {
+                    assert!(!i.low);
+                }
+                // Open sea between islands: the bed, water up to the surface, air over it.
+                let (x, z) = (i.x + astral::CELL / 2, i.z + 3);
+                if area.is_sea(x as f32 + 0.5, z as f32 + 0.5) {
+                    assert_eq!(at(x, l.bed, z), l.bed_block);
+                    assert_eq!(at(x, l.bed + 1, z), l.water);
+                    assert_eq!(at(x, l.surface, z), l.water);
+                    assert!(at(x, l.surface + 1, z) != l.water);
+                }
+            }
+        }
+        assert!(lows > 3 && lows < plain, "{lows} low of {plain}");
+        assert!(!area.is_sea(s.x as f32, s.z as f32));
+        // The jungle keeps its void.
+        let jungle = Area::new(g.seed(), 1, 1, g.delves.theme_named("jungle").unwrap());
+        assert!(jungle.sea.is_none() && !jungle.is_sea(s.x as f32 + 40.0, s.z as f32));
+    }
+
+    #[test]
     fn the_jungle_grows_giant_trees_and_hanging_vines() {
         let g = wg();
         let theme = g.delves.theme_named("jungle").unwrap();

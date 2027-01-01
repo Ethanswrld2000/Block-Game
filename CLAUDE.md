@@ -1154,6 +1154,16 @@ This is not a Minecraft clone: original names, art, creatures and systems only.
 - Quest tracker: `story::tracker`. The journal lists trackable quests (only the main quest for now, `tracker::quests`)
   with a Track / Tracked button; the tracked one's current step shows in a small panel in `hud::TopRight` under the
   weather (hidden in menus, talks and cutscenes). Tracking is on by default; off = story flag `untracked:<id>`.
+- Flooded Crypt sea (astral chain 2): dungeons.ron theme `sea: Some((..))` (`delve::SeaDef`) puts water in place of the void
+  under its astral islands (`Area::with_sea`, `worldgen::astral::SeaLevels`): block `foul_water` (see-through, not solid) `depth`
+  deep over a `bed`, top block `below` under the start island's top (y 748), a rim wall at `SEA_HALF` (`in_sea`); islands are stone
+  pillars standing on the bed with a growth tide line; `lows` of plain islands are low pillars (`Isle.low`, top `low_rise` over the
+  water, no houses). `Area::is_sea(x, z)` = open water. `game::astral::sea`: the water drains Blood (`poison`/s, `linger` s after);
+  the tide (`sea::tide_at`, pure): a bell (`tide_bell`, `gen_placeholder_sounds.py --only tide_`) and notice `warn` s before, then it
+  rises `height` blocks over the low pillars, holds, drains, every `every` s from `first`. The tide isn't blocks: a flat sheet of the
+  water (`chunk_mesh::sheet_mesh`) rises over the calm water; `sea::Tide { level }` is the water's top now and `Tide::water_at(p)`;
+  `player` swims in it (`player::is_liquid` = any see-through non-solid cube). Jumping while swimming against a wall heaves you out
+  (`player::CLIMB_OUT`). `BLOCKGAME_TIDE=1` holds the tide full; `BLOCKGAME_CAMERA` now works with `BLOCKGAME_ASTRAL`.
 - Next: see `docs/GAMEPLAY_LOOP.md`.
 
 ## Testing without a screen

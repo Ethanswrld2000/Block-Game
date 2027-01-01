@@ -32,7 +32,7 @@
             kind: Islands,
             strength: 1.25,
             title: "The Flooded Crypt",
-            text: "Drowned stone adrift in the plane, bridges between. The court keeps its enemies here. The longer you stay, the more come for you.",
+            text: "Stone pillars rising out of poisoned water, bridges between. When the bell tolls, the tide covers the low ones. The court keeps its enemies here. The longer you stay, the more come for you.",
             prisoner: Some("liora"),
             found: Some("liora_found"),
         ),

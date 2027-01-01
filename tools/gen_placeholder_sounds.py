@@ -204,6 +204,7 @@ def main():
     ui()
     music()
     dungeon()
+    tide()
     watcher()
     prism()
     tensillator()
@@ -283,6 +284,16 @@ def bats():
     save("bat_suck", lowpass(noise(0.6), 0.03) * (0.5 + 0.5 * np.sin(2 * np.pi * 3.3 * tt)) ** 2 * 2.0 + np.sin(2 * np.pi * (90 + 30 * np.sin(2 * np.pi * 3.3 * tt)) * tt) * 0.2)
     tt = t(0.4)
     save("bat_torn", np.sin(2 * np.pi * np.cumsum(2600 - 2400 * tt / 0.4) / RATE) * env(len(tt), 0.003, 0.12) + highpass(noise(0.4), 0.3) * env(len(tt), 0.002, 0.05) * 0.5)
+
+
+def tide():
+    """The Flooded Crypt's tide bell: a deep drowned toll, ringing on under the water."""
+    secs = 4.0
+    tt = t(secs)
+    partials = ((1.0, 1.0, 1.6), (2.0, 0.5, 1.1), (2.4, 0.35, 0.9), (3.0, 0.25, 0.7), (4.2, 0.15, 0.5))
+    bell = sum(a * np.sin(2 * np.pi * 110 * m * tt) * np.exp(-tt / d) for m, a, d in partials)
+    bell *= np.clip(tt / 0.004, 0, 1) * (1 + 0.15 * np.sin(2 * np.pi * 1.3 * tt))
+    save("tide_bell", echo(lowpass(bell, 0.3), ((0.5, 0.4), (1.1, 0.2)), 1.5))
 
 
 def watcher():

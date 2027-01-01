@@ -22,12 +22,15 @@
 //! with Brindlespheimer. Falling off, or your spirit falling
 //! (`dungeon::spirit`), also wakes you at the stones.
 //!
+//! The Flooded Crypt has poisonous water instead of the void, with a tide (`sea`).
+//!
 //! Screenshots: `BLOCKGAME_VISION=1` opens the vision, `BLOCKGAME_ASTRAL=2` starts on
 //! the islands of story place 2 (`=2:boss` beside a boss island).
 
 pub mod flames;
 pub mod cult;
 pub mod rules;
+pub mod sea;
 pub mod vision;
 pub mod weather;
 
@@ -61,8 +64,9 @@ impl Plugin for AstralPlugin {
         app.insert_resource(Data(data))
             .init_resource::<Astral>()
             .init_resource::<Arrive>()
-            .add_plugins((vision::VisionPlugin, weather::plugin, cult::plugin))
-            .add_systems(crate::menu::GamePostStartup, start_here.after(crate::world::setup_generator).after(crate::delve::DelveStartup))
+            .add_plugins((vision::VisionPlugin, weather::plugin, cult::plugin, sea::plugin))
+            // Before a screenshot's `BLOCKGAME_CAMERA`, so it can look round the islands.
+            .add_systems(crate::menu::GamePostStartup, start_here.after(crate::world::setup_generator).after(crate::delve::DelveStartup).before(crate::autoshot::place_camera))
             .add_systems(
                 crate::menu::GameUpdate,
                 (arrive, flames::rise, run_visit, slain, rewake).chain().after(crate::delve::DelveSet),
@@ -190,7 +194,7 @@ impl Trip<'_, '_> {
         let d = g.chain_dungeon(chain)?;
         self.astral.visits += 1;
         let salt = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |t| t.subsec_nanos());
-        let area = Arc::new(Area::new(g.seed() ^ salt as u64, chain, self.astral.visits, d.theme));
+        let area = Arc::new(Area::new(g.seed() ^ salt as u64, chain, self.astral.visits, d.theme).with_sea(g.delves.themes[d.theme].sea.as_ref()));
         self.forget();
         self.area.0 = Some(area.clone());
         // Facing the start island's flame: the way back out.

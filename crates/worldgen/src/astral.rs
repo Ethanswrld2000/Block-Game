@@ -20,6 +20,10 @@
 //!   walls, a fallen-in roof, an alchemy station to brew draughts at and a chest of loot.
 //! - Barrels (`Area::barrels`) stand in small groups on some islands and one in each
 //!   house; hitting one breaks it and spills brewing things (drops.ron `astral_barrel`).
+//! - A theme with a `sea` (dungeons.ron; the Flooded Crypt) has water in place of the
+//!   void (`Area::sea`): a bed `depth` under it, a rim wall round the field, and the
+//!   islands are stone pillars standing up out of it. Some plain islands (`SeaLevels::lows`)
+//!   are low pillars just over the water, which the tide covers (`game::astral::sea`).
 
 use voxel::chunk::CHUNK_VOLUME;
 use voxel::{BlockId, Chunk, ChunkPos, CHUNK_SIZE_I32};
@@ -67,6 +71,36 @@ pub const HOUSE_HALF: i32 = 3;
 pub const BARREL_CHANCE: f32 = 0.55;
 /// Most barrels in one group.
 pub const BARREL_GROUP: u64 = 3;
+
+/// The sea stops this far from the start island's middle (blocks, along x and z), at a rim wall.
+pub const SEA_HALF: i32 = MAX_RING * CELL + CELL;
+
+/// The heights of an area's sea (block y), and its blocks.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct SeaLevels {
+    /// The top water block (its surface shows a little under `surface + 1`).
+    pub surface: i32,
+    /// The bed block; water fills `bed + 1..=surface`.
+    pub bed: i32,
+    /// Top block of a low pillar.
+    pub low_top: i32,
+    /// Share of plain islands that are low.
+    pub lows: f32,
+    pub water: BlockId,
+    pub bed_block: BlockId,
+}
+
+impl SeaLevels {
+    pub fn of(sea: &crate::delve::Sea) -> Self {
+        let surface = ASTRAL[1] - sea.def.below;
+        SeaLevels { surface, bed: surface - sea.def.depth, low_top: surface + sea.def.low_rise, lows: sea.def.lows, water: sea.water, bed_block: sea.bed }
+    }
+}
+
+/// Is this column inside the sea's rim (the sea spreads over it)?
+pub fn in_sea(x: i32, z: i32) -> bool {
+    (x - ASTRAL[0]).abs() < SEA_HALF && (z - ASTRAL[2]).abs() < SEA_HALF
+}
 
 /// An abandoned house on a plain island, square with the grid, its door towards the start.
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -143,6 +177,8 @@ pub struct Isle {
     pub z: i32,
     pub radius: i32,
     pub kind: IsleKind,
+    /// A low pillar just over the sea (the tide covers it).
+    pub low: bool,
 }
 
 impl Isle {
@@ -174,6 +210,8 @@ pub struct Area {
     pub sure_boss: (i32, i32),
     /// The cell that always holds a flame island.
     pub sure_flame: (i32, i32),
+    /// Water in place of the void, if the theme has a sea (`with_sea`).
+    pub sea: Option<SeaLevels>,
 }
 
 /// A cell on ring `r`, picked by `k` (any number; wraps round the ring).
@@ -196,7 +234,26 @@ impl Area {
         // Somewhere on the sure rings.
         let sure_boss = on_ring((hash2(seed, 77, 11) % (8 * SURE_RING) as u64) as i32, SURE_RING);
         let sure_flame = on_ring((hash2(seed, 91, 23) % (8 * SURE_FLAME_RING) as u64) as i32, SURE_FLAME_RING);
-        Area { seed, theme, sure_boss, sure_flame }
+        Area { seed, theme, sure_boss, sure_flame, sea: None }
+    }
+
+    /// The same area over the theme's sea, if it has one.
+    pub fn with_sea(mut self, sea: Option<&crate::delve::Sea>) -> Self {
+        self.sea = sea.map(SeaLevels::of);
+        self
+    }
+
+    /// Is this column open sea: inside the rim and off every island's top
+    /// (bridges may still cross over it)? For things that keep to the water.
+    pub fn is_sea(&self, x: f32, z: f32) -> bool {
+        if self.sea.is_none() || !in_sea(x.floor() as i32, z.floor() as i32) {
+            return false;
+        }
+        let (cx, cz) = Self::cell_at(x, z);
+        !(-1..=1).flat_map(|dz| (-1..=1).map(move |dx| (cx + dx, cz + dz))).filter_map(|(a, b)| self.isle(a, b)).any(|i| {
+            let (dx, dz) = (x - i.x as f32 - 0.5, z - i.z as f32 - 0.5);
+            dx.hypot(dz) <= self.edge(&i, dz.atan2(dx)) + 0.5
+        })
     }
 
     /// A steady 0..1 roll for a cell, different per `salt` (the game picks
@@ -229,8 +286,13 @@ impl Area {
             IsleKind::Flame => (13 + ((h >> 20) % 6) as i32, 10),
         };
         let j = |s: u32| if jitter == 0 { 0 } else { ((h >> s) % (2 * jitter as u64 + 1)) as i32 - jitter };
-        let top = if ring == 0 { ASTRAL[1] } else { ASTRAL[1] + ((h >> 44) % 11) as i32 - 5 };
-        Some(Isle { cell: (cx, cz), x: ASTRAL[0] + cx * CELL + j(4), top, z: ASTRAL[2] + cz * CELL + j(12), radius, kind })
+        let low = kind == IsleKind::Plain && self.sea.is_some_and(|s| unit(hash2(self.seed ^ 0x10_3E, cx, cz)) < s.lows);
+        let top = match self.sea {
+            Some(s) if low => s.low_top,
+            _ if ring == 0 => ASTRAL[1],
+            _ => ASTRAL[1] + ((h >> 44) % 11) as i32 - 5,
+        };
+        Some(Isle { cell: (cx, cz), x: ASTRAL[0] + cx * CELL + j(4), top, z: ASTRAL[2] + cz * CELL + j(12), radius, kind, low })
     }
 
     /// The start island.
@@ -328,7 +390,7 @@ impl Area {
 
     /// The abandoned house on an island, if it has one.
     pub fn house(&self, isle: &Isle) -> Option<House> {
-        if isle.kind != IsleKind::Plain || isle.radius < HOUSE_MIN_RADIUS || unit(hash2(self.seed ^ 0x40_05E, isle.cell.0, isle.cell.1)) >= HOUSE_CHANCE {
+        if isle.kind != IsleKind::Plain || isle.low || isle.radius < HOUSE_MIN_RADIUS || unit(hash2(self.seed ^ 0x40_05E, isle.cell.0, isle.cell.1)) >= HOUSE_CHANCE {
             return None;
         }
         // The door faces the start island, the way you come from.
@@ -423,6 +485,7 @@ impl WorldGen {
         let theme = &self.delves.themes[area.theme.min(self.delves.themes.len() - 1)];
         // Islands hang at most ~30 below the start and stand ~12 above (more with trees and vines).
         let (up, down) = theme.flora.as_ref().map_or((16, 40), WorldGen::overgrowth_reach);
+        let down = area.sea.map_or(down, |s| down.max(ASTRAL[1] - s.bed + 1));
         if hi < ASTRAL[1] - down || lo > ASTRAL[1] + up {
             return Chunk::filled(BlockId::AIR);
         }
@@ -456,6 +519,9 @@ impl WorldGen {
             }
             self.draw_isle(&mut c, area, theme, i);
         }
+        if let Some(sea) = area.sea {
+            self.draw_sea(&mut c, theme, &sea);
+        }
         Chunk::from_dense(&dense)
     }
 
@@ -476,14 +542,22 @@ impl WorldGen {
                 let h = hash2(area.seed ^ 0x15_1E, x, z);
                 let inner = 1.0 - d / edge;
                 // A rounded underside that hangs in drips towards the middle.
-                let depth = 3 + (inner.sqrt() * isle.radius as f32 * 0.9) as i32 + (h % 3) as i32;
                 let top = isle.top;
+                // Over a sea, a pillar standing on the bed.
+                let depth = match area.sea {
+                    Some(s) => top - s.bed,
+                    None => 3 + (inner.sqrt() * isle.radius as f32 * 0.9) as i32 + (h % 3) as i32,
+                };
+                // A tide line on a pillar's sides: growth where the water rises and falls.
+                let tide_line = |y: i32| area.sea.is_some_and(|s| d > edge - 1.5 && (s.surface - 1..=s.surface + 4).contains(&y) && unit(h >> (y & 15)) < 0.55);
                 let growth = !theme.growth.is_empty() && unit(h) < theme.def.growth_share + 0.1;
                 for y in top - depth..=top {
                     let b = if y == top {
                         if growth { theme.growth[(h >> 30) as usize % theme.growth.len()] } else { theme.floor }
                     } else if y >= top - 1 {
                         theme.floor
+                    } else if tide_line(y) && !theme.growth.is_empty() {
+                        theme.growth[(h >> 36) as usize % theme.growth.len()]
                     } else {
                         theme.wall
                     };
@@ -580,6 +654,30 @@ impl WorldGen {
             self.draw_overgrowth(c, area, flora, isle);
             for (x, z, bottom, inner) in columns {
                 self.overgrow_column(c, area, flora, isle, x, z, bottom, inner);
+            }
+        }
+    }
+
+    /// The sea: a bed, water over it up to the surface wherever nothing stands, and a
+    /// rim wall round the field so it ends somewhere.
+    fn draw_sea(&self, c: &mut Canvas, theme: &crate::delve::Theme, sea: &SeaLevels) {
+        let o = c.origin;
+        for z in o[2]..o[2] + CHUNK_SIZE_I32 {
+            for x in o[0]..o[0] + CHUNK_SIZE_I32 {
+                let (ax, az) = ((x - ASTRAL[0]).abs(), (z - ASTRAL[2]).abs());
+                if ax > SEA_HALF || az > SEA_HALF {
+                    continue;
+                }
+                c.put(x, sea.bed, z, sea.bed_block);
+                if ax == SEA_HALF || az == SEA_HALF {
+                    for y in sea.bed + 1..=sea.surface + 2 {
+                        c.put(x, y, z, theme.wall);
+                    }
+                    continue;
+                }
+                for y in sea.bed + 1..=sea.surface {
+                    c.fill(x, y, z, sea.water);
+                }
             }
         }
     }
