@@ -343,7 +343,9 @@ This is not a Minecraft clone: original names, art, creatures and systems only.
   blocks of the helm to take it (`Airships.aboard`): W/S ahead/astern, A/D turn, Space/Ctrl rise/sink, E lets go back
   onto the deck; on deck E steps off over the nearest rail (`over_rail`). Pure flight rules in `airship::flight`
   (eased speed, oriented footprint, stops on solid blocks one axis at a time). At the helm or on deck `player::walk` is
-  off (`airship::not_aboard`). Crouch + right click a ship with an empty hand (not aboard) picks it back up as the
+  off (`airship::not_aboard`). Aboard, a panel bottom left (`airship::helm_ui`) replaces the old notices: on deck it lists walk / take the helm
+  (by the helm) / step off; at the helm, speed ahead or astern, climb, height and heading, plus the flying keys (from
+  `controls`, lit while pressed). `BLOCKGAME_HELM=1|deck` puts a ship where you stand with you at its helm or on deck. Crouch + right click a ship with an empty hand (not aboard) picks it back up as the
   `airship` item. Ships, the helm and the deck spot save to `airships.ron`.
 - Urn split (Legacy prompts 2-4): the tool urn keeps only the tool bench and the anvils. Carpentry urn
   (`carpentry_urn`): carpentry bench, carpentry table, Joiner's Table (`chair`, `table`), tier 2 Door Frame

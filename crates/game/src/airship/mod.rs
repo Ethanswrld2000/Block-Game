@@ -12,6 +12,7 @@
 //! the helm and who is on deck save to `airships.ron`.
 
 pub mod flight;
+mod helm_ui;
 
 use bevy::input::keyboard::KeyCode;
 use bevy::light::NotShadowCaster;
@@ -39,6 +40,7 @@ impl Plugin for AirshipPlugin {
         app.init_resource::<Airships>()
             .init_resource::<ShipAim>()
             .add_systems(crate::menu::GameStartup, load_ships)
+            .add_systems(crate::menu::GameUpdate, helm_shot.before(steer))
             .add_systems(
                 crate::menu::GameUpdate,
                 (steer, walk_deck).chain().after(crate::camera::look).before(crate::player::PlayerSet),
@@ -53,6 +55,7 @@ impl Plugin for AirshipPlugin {
             .add_systems(crate::menu::GameUpdate, draw_ships.after(steer))
             .add_systems(crate::menu::GameUpdate, crew.after(walk_deck).after(crate::npc::NpcSet))
             .add_systems(Last, save_ships_on_exit.run_if(crate::menu::in_game));
+        helm_ui::add(app);
     }
 }
 
@@ -199,6 +202,23 @@ fn load_ships(mut commands: Commands, dir: Res<SaveDir>) {
         }
     }
     commands.insert_resource(ships);
+}
+
+/// Screenshots: `BLOCKGAME_HELM=1` (or `=deck`) puts an airship where you stand, 12 blocks up,
+/// and you at its helm (or on its deck by the helm).
+fn helm_shot(mut ships: ResMut<Airships>, player: Res<Player>, cam: Single<&FlyCamera>, mut done: Local<bool>) {
+    if *done || !player.ready {
+        return;
+    }
+    *done = true;
+    let Ok(v) = std::env::var("BLOCKGAME_HELM") else { return };
+    ships.ships.push(Ship::new(player.pos + Vec3::Y * 12.0, cam.yaw));
+    let i = ships.ships.len() - 1;
+    if v == "deck" {
+        ships.deck = Some((i, on_deck(HELM + Vec3::new(0.0, 0.0, -0.8))));
+    } else {
+        ships.aboard = Some(i);
+    }
 }
 
 fn store(dir: &SaveDir, ships: &Airships) {
@@ -371,7 +391,6 @@ fn board(
             ships.aboard = None;
             flight::moor(&mut ships.ships[i]);
             ships.deck = Some((i, on_deck(HELM)));
-            toast.write(Notice::info("You let go of the helm. E steps off over the rail"));
         }
         return;
     }
@@ -380,7 +399,6 @@ fn board(
         if mouse.just_pressed(MouseButton::Right) && local.distance(HELM) <= HELM_REACH {
             ships.deck = None;
             ships.aboard = Some(i);
-            toast.write(Notice::info("At the helm: W / S ahead and astern, A / D turn, Space rise, Ctrl sink. E lets go"));
         } else if keys.just_pressed(crate::controls::key(crate::controls::Action::Use)) {
             ships.deck = None;
             player.pos = ships.ships[i].to_world(over_rail(local));
@@ -409,7 +427,6 @@ fn board(
         let ship = ships.ships[i];
         let local = on_deck(ship.rotation().inverse() * (player.pos - ship.pos));
         ships.deck = Some((i, local));
-        toast.write(Notice::info("Aboard. Walk to the helm and right click to fly. E steps off"));
     }
 }
 
