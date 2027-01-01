@@ -126,6 +126,9 @@ pub struct World {
     /// Every cell `set_block` changed since `game::cover` last looked (water
     /// next to it may start to flow).
     pub changed: Vec<BlockPos>,
+    /// Boxes of the stations standing in the world (`station::station_boxes`), which
+    /// stop movement like blocks do (`collide::world_boxes`).
+    pub station_boxes: Vec<crate::collide::Aabb>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

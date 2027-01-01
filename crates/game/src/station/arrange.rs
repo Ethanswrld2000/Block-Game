@@ -70,8 +70,8 @@ pub struct ArrangeUi;
 /// The see-through blue (fits) and red (doesn't) the ghosts are drawn in.
 #[derive(Resource)]
 pub(super) struct GhostLooks {
-    blue: Handle<StandardMaterial>,
-    red: Handle<StandardMaterial>,
+    pub(super) blue: Handle<StandardMaterial>,
+    pub(super) red: Handle<StandardMaterial>,
 }
 
 /// Can a station with these bounds stand here: nothing solid inside it, and

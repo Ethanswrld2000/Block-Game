@@ -103,7 +103,7 @@ impl Plugin for StationPlugin {
                 (
                     aim,
                     place_urn,
-                    place_station,
+                    (place_station, placing_ghost, station_boxes),
                     use_station,
                     (mine_station, drop_unsupported_stations),
                     grab::grab_update,
@@ -690,6 +690,48 @@ fn layout(camp: &Camp, world: &World, blocks: &Blocks, urns: &Urns, book: &UrnDa
     out
 }
 
+/// Where a held station item would stand if set down now, and why it can't if it can't.
+/// `None` when you aren't holding a station item or aren't aiming at a block.
+fn planned(
+    (items, wielded): (&Items, &Wielded),
+    target: &crate::interact::Target,
+    forward: Vec3,
+    (world, blocks): (&World, &Blocks),
+    stations: &Query<&Station>,
+    feet: (Vec3, f32),
+) -> Option<(Station, Result<(), String>)> {
+    let (item, hit) = (wielded.0?, target.hit?);
+    let it = items.get(item);
+    let crate::items::ItemKind::Station(name) = &it.kind else { return None };
+    let kind = StationKind::from_name(name)?;
+    // Its long side across your view, its front towards you.
+    let turns = if forward.x.abs() > forward.z.abs() { if forward.x > 0.0 { 1 } else { 3 } } else if forward.z > 0.0 { 2 } else { 0 };
+    let at = Vec3::new(hit.before.x as f32 + 0.5, hit.before.y as f32, hit.before.z as f32 + 0.5);
+    let new = Station { kind, pos: at, turns, urn: 0 };
+    if hit.before.y != hit.block.y + 1 {
+        return Some((new, Err(format!("Set the {} down on top of the ground", it.title))));
+    }
+    let (min, max) = new.bounds();
+    let over = |a: Vec3, b: Vec3| a.x < max.x && b.x > min.x && a.z < max.z && b.z > min.z && a.y < max.y && b.y > min.y;
+    // Nothing in its space but air (no grass or other plants), and flat full blocks under every cell it covers.
+    let blocked = cells(min, max).any(|p| world.block(p).is_none_or(|b| !b.is_air()));
+    if blocked || supported(world, blocks, &new) != Some(true) {
+        return Some((new, Err(format!("The {} needs flat, bare ground under all of it and room above", it.title))));
+    }
+    if stations.iter().any(|s| {
+        let (a, b) = s.bounds();
+        over(a, b)
+    }) {
+        return Some((new, Err(format!("No room for the {} here", it.title))));
+    }
+    let (pos, height) = feet;
+    let half = crate::player::HALF_WIDTH;
+    if over(pos - Vec3::new(half, 0.0, half), pos + Vec3::new(half, height, half)) {
+        return Some((new, Err(format!("You're standing where the {} would go", it.title))));
+    }
+    Some((new, Ok(())))
+}
+
 /// Right click the ground with a station item: set it down there, facing you.
 #[allow(clippy::too_many_arguments)]
 fn place_station(
@@ -700,7 +742,7 @@ fn place_station(
     target: Res<crate::interact::Target>,
     cam: Single<&Transform, With<FlyCamera>>,
     (items, wielded): (Res<Items>, Res<Wielded>),
-    (world, blocks, stations): (Res<World>, Res<Blocks>, Query<&Station>),
+    (world, blocks, stations, player): (Res<World>, Res<Blocks>, Query<&Station>, Res<crate::player::Player>),
     mut inv: ResMut<Inventory>,
     mut urns: ResMut<Urns>,
     mut toast: MessageWriter<Notice>,
@@ -708,40 +750,110 @@ fn place_station(
     if !mouse.just_pressed(MouseButton::Right) || cursor.grab_mode == CursorGrabMode::None || menus.open || aimed.0.is_some() {
         return;
     }
-    let (Some(item), Some(hit)) = (wielded.0, target.hit) else { return };
-    let it = items.get(item);
-    let crate::items::ItemKind::Station(name) = &it.kind else { return };
-    let Some(kind) = StationKind::from_name(name) else { return };
-    if hit.before.y != hit.block.y + 1 {
-        toast.write(Notice::info(format!("Set the {} down on top of the ground", it.title)));
-        return;
-    }
     let mut forward = cam.forward().as_vec3();
     forward.y = 0.0;
-    // Its long side across your view, its front towards you.
-    let turns = if forward.x.abs() > forward.z.abs() { if forward.x > 0.0 { 1 } else { 3 } } else if forward.z > 0.0 { 2 } else { 0 };
-    let at = Vec3::new(hit.before.x as f32 + 0.5, hit.before.y as f32, hit.before.z as f32 + 0.5);
-    let new = Station { kind, pos: at, turns, urn: 0 };
-    let (min, max) = new.bounds();
-    // Nothing in its space but air and plants, and flat full blocks under every cell it covers.
-    let blocked = cells(min, max).any(|p| world.block(p).is_none_or(|b| !b.is_air() && blocks.registry.get(b).shape != voxel::Shape::Plant));
-    if blocked || supported(&world, &blocks, &new) != Some(true) {
-        toast.write(Notice::info(format!("The {} needs flat ground under all of it and room above", it.title)));
+    let feet = (player.pos, player.height());
+    let Some((new, fits)) = planned((&items, &wielded), &target, forward, (&world, &blocks), &stations, feet) else { return };
+    if let Err(why) = fits {
+        toast.write(Notice::info(why));
         return;
     }
-    let overlaps = stations.iter().any(|s| {
-        let (a, b) = s.bounds();
-        a.x < max.x && b.x > min.x && a.z < max.z && b.z > min.z && a.y < max.y && b.y > min.y
-    });
-    if overlaps {
-        toast.write(Notice::info(format!("No room for the {} here", it.title)));
-        return;
-    }
+    let Some(item) = wielded.0 else { return };
+    let it = items.get(item);
+    let crate::items::ItemKind::Station(name) = &it.kind else { return };
     if !inv.take(item, 1) {
         return;
     }
-    urns.stations.push(SetDown { kind: name.clone(), pos: (at.x, at.y, at.z), turns });
+    let at = new.pos;
+    urns.stations.push(SetDown { kind: name.clone(), pos: (at.x, at.y, at.z), turns: new.turns });
     toast.write(Notice::info(format!("Set down the {}. Right click it to use it; crouch and right click with an empty hand to pick it up", it.title)));
+}
+
+/// The see-through preview of a held station where it would be set down.
+#[derive(Component)]
+struct PlaceGhost(StationKind);
+
+/// One box of the placing preview.
+#[derive(Component)]
+struct PlaceGhostPart;
+
+/// Holding a station item: show where it would stand, blue if it fits there, red if not.
+#[allow(clippy::too_many_arguments, clippy::type_complexity)]
+fn placing_ghost(
+    mut commands: Commands,
+    looks: Option<Res<arrange::GhostLooks>>,
+    (cursor, menus, aimed): (Single<&CursorOptions, With<PrimaryWindow>>, Res<Menus>, Res<StationAim>),
+    target: Res<crate::interact::Target>,
+    cam: Single<&Transform, With<FlyCamera>>,
+    (items, wielded, urns): (Res<Items>, Res<Wielded>, Res<Urns>),
+    (world, blocks, stations, player): (Res<World>, Res<Blocks>, Query<&Station>, Res<crate::player::Player>),
+    mut meshes: ResMut<Assets<Mesh>>,
+    mut ghost: Query<(Entity, &PlaceGhost, &mut Transform), Without<FlyCamera>>,
+    mut parts: Query<&mut MeshMaterial3d<StandardMaterial>, With<PlaceGhostPart>>,
+) {
+    let Some(looks) = looks else { return };
+    let mut forward = cam.forward().as_vec3();
+    forward.y = 0.0;
+    let plan = (cursor.grab_mode != CursorGrabMode::None && !menus.open && aimed.0.is_none())
+        .then(|| planned((&items, &wielded), &target, forward, (&world, &blocks), &stations, (player.pos, player.height())))
+        .flatten();
+    let Some((st, fits)) = plan else {
+        for (e, ..) in &ghost {
+            commands.entity(e).despawn();
+        }
+        return;
+    };
+    let look = if fits.is_ok() { &looks.blue } else { &looks.red };
+    let place = Transform::from_translation(st.pos).with_rotation(st.rotation());
+    let mut have = false;
+    for (e, g, mut tf) in &mut ghost {
+        if g.0 != st.kind || have {
+            commands.entity(e).despawn();
+            continue;
+        }
+        have = true;
+        *tf = place;
+    }
+    if have {
+        for mut m in &mut parts {
+            if m.0 != *look {
+                m.0 = look.clone();
+            }
+        }
+        return;
+    }
+    let has = |s: &str| urns.has(s);
+    commands.spawn((PlaceGhost(st.kind), place, Visibility::default())).with_children(|c| {
+        let mut boxes: Vec<(models::Part, Vec3, Quat)> = models::parts(st.kind, &has, 0).into_iter().map(|b| (b, Vec3::ZERO, Quat::IDENTITY)).collect();
+        if let Some(tool) = models::tool(st.kind) {
+            boxes.extend(tool.parts.into_iter().map(|b| (b, tool.rest, tool.rest_turn)));
+        }
+        for (b, at, turn) in boxes {
+            c.spawn((
+                PlaceGhostPart,
+                Mesh3d(meshes.add(Cuboid::new(b.size.x, b.size.y, b.size.z))),
+                MeshMaterial3d(look.clone()),
+                Transform::from_translation(at + turn * b.at).with_rotation(turn * Quat::from_rotation_z(b.tilt)),
+                bevy::light::NotShadowCaster,
+            ));
+        }
+    });
+}
+
+/// Stations standing in the world stop movement like blocks (`collide::world_boxes`).
+/// The golem walks and the bedframe is slept in, so they don't.
+fn station_boxes(mut world: ResMut<World>, stations: Query<&Station, With<StationModels>>) {
+    let boxes: Vec<crate::collide::Aabb> = stations
+        .iter()
+        .filter(|s| !matches!(s.kind, StationKind::Golem | StationKind::Bedframe))
+        .map(|s| {
+            let (min, max) = s.bounds();
+            crate::collide::Aabb { min, max }
+        })
+        .collect();
+    if world.station_boxes != boxes {
+        world.station_boxes = boxes;
+    }
 }
 
 /// A station set down by hand was mined (`interact`): it goes back into your pockets.
