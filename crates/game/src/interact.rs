@@ -46,6 +46,7 @@ impl Plugin for InteractPlugin {
             .insert_resource(Hands {
                 right: Some(std::env::var("BLOCKGAME_SLOT").ok().and_then(|s| s.parse::<usize>().ok()).map_or(0, |n| n.clamp(1, SLOTS) - 1)),
                 drawn: std::env::var_os("BLOCKGAME_DRAWN").is_some(),
+                sheath: None,
             })
             .insert_resource(Hotbar { slots: vec![None; SLOTS] })
             .add_message::<Mined>()
@@ -261,9 +262,41 @@ pub fn ray_box(origin: Vec3, dir: Vec3, min: Vec3, max: Vec3) -> Option<f32> {
 pub struct Hands {
     pub right: Option<usize>,
     pub drawn: bool,
+    /// Drawing the weapon or putting it away, under way.
+    pub sheath: Option<Sheath>,
+}
+
+/// A draw (or putting away) under way: the arm reaches for the sheath and
+/// the weapon changes hands partway (`swing::draw_pose`, `swing::DRAW_SWAP`).
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct Sheath {
+    pub drawing: bool,
+    /// 0..1 through it.
+    pub t: f32,
+    pub stow: swing::Stow,
 }
 
 impl Hands {
+    /// Draw the weapon (`true`) or put it away, with the arm's move. Turning
+    /// back partway picks up from where the arm is.
+    pub fn set_drawn(&mut self, drawn: bool, stow: swing::Stow) {
+        if self.drawn == drawn {
+            return;
+        }
+        let t = self.sheath.filter(|s| s.drawing == self.drawn).map_or(0.0, |s| 1.0 - s.t);
+        self.drawn = drawn;
+        self.sheath = Some(Sheath { drawing: drawn, t, stow });
+    }
+
+    /// Is the weapon in the hand now? Mid-draw it stays in its sheath until
+    /// the hand gets there, and putting away keeps it in hand until then.
+    pub fn weapon_out(&self) -> bool {
+        match self.sheath {
+            Some(s) if s.drawing == self.drawn => swing::weapon_out(s.drawing, s.t),
+            _ => self.drawn,
+        }
+    }
+
     /// The selected hotbar slot's item.
     pub fn hotbar_item(&self, hotbar: &Hotbar) -> Option<ItemId> {
         self.right.and_then(|s| hotbar.slots.get(s).copied().flatten())
@@ -427,25 +460,40 @@ impl HandAnim {
     }
 }
 
+#[allow(clippy::too_many_arguments)]
 fn choose_items(
+    time: Res<Time>,
     keys: Res<ButtonInput<KeyCode>>,
     scroll: Res<AccumulatedMouseScroll>,
     mode: Res<MoveMode>,
     menus: Res<crate::camera::Menus>,
     inv: Res<Inventory>,
+    items: Res<Items>,
     mut hands: ResMut<Hands>,
     mut sound: MessageWriter<crate::sound::PlaySound>,
 ) {
-    if menus.open {
-        return;
-    }
-    // R draws the weapon from the weapon slot, and puts it away again.
-    if keys.just_pressed(crate::controls::key(crate::controls::Action::DrawWeapon)) && (hands.drawn || inv.weapon.is_some()) {
-        hands.drawn = !hands.drawn;
-        sound.write(crate::sound::PlaySound::new(if hands.drawn { "ui_draw" } else { "ui_sheathe" }));
+    // A draw or putting away runs on; the sound comes as the blade leaves
+    // or goes into its sheath.
+    if let Some(mut s) = hands.sheath {
+        let was = swing::weapon_out(s.drawing, s.t);
+        s.t += time.delta_secs() / swing::DRAW_TIME;
+        if s.drawing == hands.drawn && swing::weapon_out(s.drawing, s.t) != was {
+            sound.write(crate::sound::PlaySound::new(if s.drawing { "ui_draw" } else { "ui_sheathe" }));
+        }
+        hands.sheath = (s.t < 1.0).then_some(s);
     }
     if hands.drawn && inv.weapon.is_none() {
         hands.drawn = false;
+        hands.sheath = None;
+    }
+    if menus.open {
+        return;
+    }
+    let stow = inv.weapon.map_or(swing::Stow::Hip, |w| swing::Stow::of(items.get(w).size.1));
+    // R draws the weapon from the weapon slot, and puts it away again.
+    if keys.just_pressed(crate::controls::key(crate::controls::Action::DrawWeapon)) && (hands.drawn || inv.weapon.is_some()) {
+        let drawn = !hands.drawn;
+        hands.set_drawn(drawn, stow);
     }
     const DIGITS: [KeyCode; 9] = [
         KeyCode::Digit1, KeyCode::Digit2, KeyCode::Digit3, KeyCode::Digit4, KeyCode::Digit5,
@@ -455,7 +503,7 @@ fn choose_items(
     for (i, k) in DIGITS.iter().enumerate() {
         if keys.just_pressed(*k) {
             // Picking a hotbar slot puts the weapon away.
-            hands.drawn = false;
+            hands.set_drawn(false, stow);
             if hands.right != Some(i) {
                 hands.right = Some(i);
             }
@@ -465,14 +513,14 @@ fn choose_items(
     if *mode == MoveMode::Walk && scroll.delta.y != 0.0 && n > 0 {
         let step = if scroll.delta.y > 0.0 { n - 1 } else { 1 };
         hands.right = Some((hands.right.unwrap_or(0) + step) % n);
-        hands.drawn = false;
+        hands.set_drawn(false, stow);
     }
 }
 
 /// The right hand: the drawn weapon, or the selected hotbar item if any is
 /// left in the inventory. The left hand: the left-hand slot.
 fn wield(hands: Res<Hands>, hotbar: Res<Hotbar>, inv: Res<Inventory>, mut wielded: ResMut<Wielded>, mut off: ResMut<OffHand>) {
-    let w = Wielded(match (hands.drawn, inv.weapon) {
+    let w = Wielded(match (hands.weapon_out(), inv.weapon) {
         (true, Some(weapon)) => Some(weapon),
         _ => hands.hotbar_item(&hotbar).filter(|i| inv.count(*i) > 0),
     });
@@ -698,7 +746,7 @@ fn use_hands(
         Option<Res<crate::world::Generator>>,
         ResMut<crate::survival::Survival>,
     ),
-    (blocks, boons, mut ore_chunks, bed, mut mine_station, reeling, face_bat): (Res<Blocks>, Res<crate::delve::boons::Boons>, MessageWriter<OreChunk>, Res<crate::survival::camp::BedAim>, MessageWriter<crate::station::MineStation>, Res<crate::combat::stagger::Stagger>, Res<crate::bat::FaceBat>),
+    (blocks, boons, mut ore_chunks, bed, mut mine_station, reeling, face_bat, hands): (Res<Blocks>, Res<crate::delve::boons::Boons>, MessageWriter<OreChunk>, Res<crate::survival::camp::BedAim>, MessageWriter<crate::station::MineStation>, Res<crate::combat::stagger::Stagger>, Res<crate::bat::FaceBat>, Res<Hands>),
     mode: Res<MoveMode>,
     player: Res<Player>,
     body: Res<crate::player::Body>,
@@ -739,8 +787,8 @@ fn use_hands(
     let landed = landed && !striking;
     anim.left.advance(dt);
     // Clicks only act while the mouse is captured (the first click captures it). A bat on your face
-    // takes every click (`bat::shake_off`).
-    if cursor.grab_mode == CursorGrabMode::None || body.frozen || reeling.locked() || face_bat.on.is_some() {
+    // takes every click (`bat::shake_off`). Nothing is used while the weapon is being drawn or put away.
+    if cursor.grab_mode == CursorGrabMode::None || body.frozen || reeling.locked() || face_bat.on.is_some() || hands.sheath.is_some() {
         mining.block = None;
         anim.charge = None;
         anim.queued = false;
