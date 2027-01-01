@@ -206,7 +206,7 @@
                 ],
                 choices: [
                     (text: "What do you sell?", tone: "Ask", goto: "sell"),
-                    (text: "Let's trade.", tone: "Ask", goto: "trade"),
+                    (text: "Let's trade.", tone: "Ask", service: "shop"),
                     (text: "Where do you fly?", tone: "Ask", goto: "fly"),
                     (text: "Land by my camp. There's room for a machine.", tone: "Kind", goto: "follow", without: ["following", "crew"]),
                     (text: "Come with me.", tone: "Kind", act: Follow, end: true, needs: ["crew"], without: ["following"]),
@@ -219,7 +219,7 @@
                 say: ["WREN_AGAIN_01"],
                 choices: [
                     (text: "What do you sell?", tone: "Ask", goto: "sell"),
-                    (text: "Let's trade.", tone: "Ask", goto: "trade"),
+                    (text: "Let's trade.", tone: "Ask", service: "shop"),
                     (text: "Where do you fly?", tone: "Ask", goto: "fly"),
                     (text: "Land by my camp. There's room for a machine.", tone: "Kind", goto: "follow", without: ["following", "crew"]),
                     (text: "Come with me.", tone: "Kind", act: Follow, end: true, needs: ["crew"], without: ["following"]),
@@ -232,7 +232,7 @@
                 say: ["WREN_HUB_01"],
                 choices: [
                     (text: "What do you sell?", tone: "Ask", goto: "sell"),
-                    (text: "Let's trade.", tone: "Ask", goto: "trade"),
+                    (text: "Let's trade.", tone: "Ask", service: "shop"),
                     (text: "Where do you fly?", tone: "Ask", goto: "fly"),
                     (text: "Land by my camp. There's room for a machine.", tone: "Kind", goto: "follow", without: ["following", "crew"]),
                     (text: "Come with me.", tone: "Kind", act: Follow, end: true, needs: ["crew"], without: ["following"]),
@@ -267,22 +267,6 @@
                 mood: Neutral,
                 say: ["WREN_STAY_01"],
                 choices: [(text: "I'll be back.", act: Stay, end: true)],
-            ),
-            // Wren's trades: the choices come from trades.ron, a few each visit.
-            "trade": (
-                mood: Happy,
-                say: ["WREN_TRADE_01"],
-                choices: [(text: "Not today.", goto: "hub")],
-            ),
-            "trade_done": (
-                mood: Happy,
-                say: ["WREN_TRADE_DONE_01"],
-                then: "trade",
-            ),
-            "trade_short": (
-                mood: Neutral,
-                say: ["WREN_TRADE_SHORT_01"],
-                then: "trade",
             ),
         },
     ),
@@ -587,7 +571,7 @@
     ),
     // Brindlespheimer, the moldy wizard. He stands among his mossy stones (game::cast), unsure why, and
     // shows you the vision of the astral plane (act: Vision, game::astral::vision), which casts the spirit form.
-    // Tallow, the peddler of the dungeon floors: old coin for gear (trades.ron `shop`).
+    // Tallow, the peddler of the dungeon floors: old coin for gear (trades.ron `shop`, in the shop menu).
     "tallow": (
         start: "greet",
         again: "greet",
@@ -596,24 +580,9 @@
                 mood: Happy,
                 say: ["TALLOW_GREET_01", "TALLOW_GREET_02"],
                 choices: [
-                    (text: "Show me what you have.", tone: "Ask", goto: "trade"),
+                    (text: "Show me what you have.", tone: "Ask", service: "shop"),
                     (text: "Goodbye.", end: true),
                 ],
-            ),
-            "trade": (
-                mood: Happy,
-                say: ["TALLOW_TRADE_01"],
-                choices: [(text: "Nothing for now.", end: true)],
-            ),
-            "trade_done": (
-                mood: Happy,
-                say: ["TALLOW_TRADE_DONE_01"],
-                then: "trade",
-            ),
-            "trade_short": (
-                mood: Neutral,
-                say: ["TALLOW_TRADE_SHORT_01"],
-                then: "trade",
             ),
         },
     ),

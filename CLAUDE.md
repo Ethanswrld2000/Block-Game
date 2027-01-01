@@ -409,7 +409,7 @@ This is not a Minecraft clone: original names, art, creatures and systems only.
   `drip_*`, `growl_*`), footsteps echo (`step_echo_*`); M shows the floor only as far as you've explored it (`delve::chart`). `delve::puzzle`: plates + pushable stones (lean or kick), levers +
   lamps (right click), timed gate. `delve::boons` + `assets/data/boons.ron`: rewards for cleared fight rooms (coin, boon,
   heal, elite's hoard; no floating marks), boons stack until you leave (Might, Ward, Fleet, Mend, Thirst, Fortune; read by
-  `interact`, `survival::take_hits`, `survival::set_body`), Tallow the peddler in shop rooms (trades.ron `shop`, old coin).
+  `interact`, `survival::take_hits`, `survival::set_body`), Tallow the peddler in shop rooms (trades.ron `shop`, old coin, shop menu).
   Chests on a floor roll loot.ron `dungeon_prize/treasure/puzzle/secret`. Brindlespheimer stands at his mossy stones
   (`cast::keep_brindlespheimer`) and explains the rules on first talk (dialogue node `rules`, also in C03). Prisoners: Messler on the Rotting Gate's astral islands, Liora on
   the Flooded Crypt's (`astral`). Every way back (exit, passage, falling, the circle of lights) wakes you at the stones
@@ -511,7 +511,7 @@ This is not a Minecraft clone: original names, art, creatures and systems only.
   the next node (`npc::talk::{TalkInput, TalkRun}`, `Talk::take_service`/`go_to`, `{key}` vars, `Talk.extra` flags):
   Orrin `weather` (WeatherState next/until), Messler `feed` (teaches the next `messler_teaches` recipe: `Urns.taught`, merged
   into the learned set) and remarks on `board::Cooked` (made/failed/burnt), Gilm and Liora `commission:<n>` (Gilm only what
-  you can't make yet: `knows:<item>`), Wren `trade:<id>` (`stock:<id>` per day). `cast::wren`: on even days Wren lands a small
+  you can't make yet: `knows:<item>`), Wren and Tallow `shop`: the talk closes and `cast::shop` opens a shop menu (one row per ware: picture, price in red/green with how many you have, Buy; Wren today's `stock`, Tallow all of trades.ron `shop`; Esc closes). `cast::wren`: on even days Wren lands a small
   flying machine by the vehicle urn and stays (`WREN_POST`, not saved); the next day she flies off.
 - Voice lines, cutscenes, encounters (Legacy prompts 13-15): `assets/data/lines.ron` holds every voiced line (id, speaker,
   text, `trigger` for barks, `direction`); dialogue.ron `say` lists line ids. `game::lines`: a line plays
