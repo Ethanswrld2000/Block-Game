@@ -291,11 +291,26 @@ fn spawn_key(
     spawn.write(body::SpawnNpc { npc, at: pos });
 }
 
+/// Following: it sets off after you past `FOLLOW_FAR` blocks and stops once back
+/// within `FOLLOW_NEAR`, so it keeps a comfortable gap instead of treading on your heels.
+pub const FOLLOW_NEAR: f32 = 4.5;
+pub const FOLLOW_FAR: f32 = 7.0;
+/// Further than this behind (you flew or ran off), it turns up `FOLLOW_REJOIN` blocks back.
+const FOLLOW_LOST: f32 = 40.0;
+const FOLLOW_REJOIN: f32 = 14.0;
+
 /// Flag set on an NPC once it has moved in by its urn (`homes`).
 pub const RECRUITED: &str = "recruited";
 
 /// Orders become a wanted velocity and facing.
-fn think(time: Res<Time>, player: Res<Player>, book: Res<NpcBook>, mut dice: ResMut<NpcDice>, mut q: Query<(&mut Transform, &mut Npc)>) {
+fn think(
+    time: Res<Time>,
+    player: Res<Player>,
+    book: Res<NpcBook>,
+    (world, blocks): (Res<World>, Res<Blocks>),
+    mut dice: ResMut<NpcDice>,
+    mut q: Query<(&mut Transform, &mut Npc)>,
+) {
     let dt = time.delta_secs().min(0.05);
     if dt <= 0.0 {
         return;
@@ -342,30 +357,8 @@ fn think(time: Res<Time>, player: Res<Player>, book: Res<NpcBook>, mut dice: Res
         }
         match npc.order {
             Order::Stay => {}
-            Order::Follow => {
-                // Fell far behind (or you flew off): catch up by appearing behind you.
-                if dist > 40.0 {
-                    tf.translation = player.pos - to_player.normalize_or_zero() * 2.0;
-                    npc.vel = Vec3::ZERO;
-                    continue;
-                }
-                if dist > 4.2 {
-                    npc.catching_up = true;
-                } else if dist < 2.6 {
-                    npc.catching_up = false;
-                }
-                if npc.catching_up {
-                    // Jog when far, slowing as it nears you.
-                    let speed = if dist > 8.0 { walk * 1.9 } else { walk * (0.7 + 0.3 * ((dist - 2.6) / 2.0).clamp(0.0, 1.0)) };
-                    npc.want = to_player / dist * speed;
-                }
-            }
-            Order::Leave => {
-                // Away from you, at a brisk walk.
-                let away = if dist > 0.1 { -to_player / dist } else { Vec3::new(-npc.yaw.sin(), 0.0, -npc.yaw.cos()) };
-                npc.want = away * walk * 1.3;
-            }
-            Order::Wander { .. } if npc.chore.is_some() => {
+            // A chore (residents, or the guide going to bed at camp): walk there, then face it.
+            Order::Follow | Order::Wander { .. } if npc.chore.is_some() => {
                 let Some(ch) = npc.chore else { continue };
                 // A chore at camp: walk there (slowing at the end), then face it.
                 let d = Vec3::new(ch.at.x - pos.x, 0.0, ch.at.z - pos.z);
@@ -376,6 +369,40 @@ fn think(time: Res<Time>, player: Res<Player>, book: Res<NpcBook>, mut dice: Res
                     npc.asleep = ch.task == routine::Task::Sleep;
                     continue;
                 }
+            }
+            Order::Follow => {
+                // Fell far behind (or you flew off): catch up by turning up on the
+                // ground a good way back along its own line to you, not at your elbow.
+                if dist > FOLLOW_LOST {
+                    let back = -to_player.normalize_or_zero();
+                    let spot = [FOLLOW_REJOIN, FOLLOW_REJOIN * 0.6]
+                        .into_iter()
+                        .find_map(|r| ground_near(&world, &blocks, player.pos + back * r + Vec3::Y * 2.0));
+                    if let Some(at) = spot {
+                        tf.translation = at;
+                        npc.vel = Vec3::ZERO;
+                    }
+                    continue;
+                }
+                if dist > FOLLOW_FAR {
+                    npc.catching_up = true;
+                } else if dist < FOLLOW_NEAR {
+                    npc.catching_up = false;
+                }
+                if npc.catching_up {
+                    // Jog when far, slowing as it nears you.
+                    let speed = if dist > FOLLOW_FAR + 4.0 {
+                        walk * 1.9
+                    } else {
+                        walk * (0.7 + 0.3 * ((dist - FOLLOW_NEAR) / (FOLLOW_FAR - FOLLOW_NEAR)).clamp(0.0, 1.0))
+                    };
+                    npc.want = to_player / dist * speed;
+                }
+            }
+            Order::Leave => {
+                // Away from you, at a brisk walk.
+                let away = if dist > 0.1 { -to_player / dist } else { Vec3::new(-npc.yaw.sin(), 0.0, -npc.yaw.cos()) };
+                npc.want = away * walk * 1.3;
             }
             Order::Wander { home } => {
                 npc.rest -= dt;
