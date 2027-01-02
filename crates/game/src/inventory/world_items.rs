@@ -215,6 +215,60 @@ fn fall_and_spin(
         }
         tf.translation.y = feet.y + DROP_LIFT;
     }
+    // Each item has its own box: ones that overlap ease apart side by side,
+    // never pushed into a wall (they may tip off an edge and fall).
+    let at: Vec<(Entity, Vec3)> = q.iter().map(|(e, _, tf)| (e, tf.translation)).collect();
+    let pushes = spread(&at.iter().map(|(_, p)| *p).collect::<Vec<_>>(), ROOM);
+    let cells = crate::collide::world_boxes(&world, &blocks);
+    let most = SPREAD_SPEED * dt;
+    for ((e, _), push) in at.iter().zip(pushes) {
+        if push == Vec3::ZERO {
+            continue;
+        }
+        let Ok((_, _, mut tf)) = q.get_mut(*e) else { continue };
+        let push = push.clamp_length_max(most);
+        let mut feet = tf.translation - Vec3::Y * DROP_LIFT;
+        for axis in [0, 2] {
+            crate::collide::slide(&cells, &mut feet, DROP_SIZE / 2.0, DROP_SIZE, axis, push[axis]);
+        }
+        tf.translation = feet + Vec3::Y * DROP_LIFT;
+    }
+}
+
+/// How far apart dropped items keep their middles (a spinning cube's width, about).
+const ROOM: f32 = DROP_SIZE * 1.3;
+/// Fastest two overlapping items slide apart, blocks a second.
+const SPREAD_SPEED: f32 = 1.5;
+
+/// Pure: how far each item (middle at `at[i]`) should move sideways so none
+/// overlaps another: each of an overlapping pair takes half the overlap, away
+/// from the other. Only items level with each other (less than `room` apart in
+/// height) push; items dropped on the very same spot part in turns round a circle.
+pub fn spread(at: &[Vec3], room: f32) -> Vec<Vec3> {
+    let mut out = vec![Vec3::ZERO; at.len()];
+    for i in 0..at.len() {
+        for j in i + 1..at.len() {
+            let d = at[j] - at[i];
+            if d.y.abs() >= room || d.x.abs() >= room || d.z.abs() >= room {
+                continue;
+            }
+            let flat = Vec3::new(d.x, 0.0, d.z);
+            let gap = flat.length();
+            if gap >= room {
+                continue;
+            }
+            let dir = if gap > 1e-4 {
+                flat / gap
+            } else {
+                let a = (i * 7 + j * 13) as f32 * 2.399_963;
+                Vec3::new(a.cos(), 0.0, a.sin())
+            };
+            let half = dir * (room - gap) / 2.0;
+            out[i] -= half;
+            out[j] += half;
+        }
+    }
+    out
 }
 
 /// How far a dropped item's middle sits above what it rests on.
@@ -256,6 +310,47 @@ fn pick_up(
         match left {
             None => commands.entity(e).despawn(),
             Some(left) => wi.stack = left,
+        }
+    }
+}
+
+#[cfg(test)]
+mod spread_tests {
+    use super::*;
+
+    #[test]
+    fn overlapping_items_push_apart_evenly() {
+        let p = spread(&[Vec3::ZERO, Vec3::new(0.1, 0.0, 0.0)], 0.4);
+        assert!((p[0].x + 0.15).abs() < 1e-4 && (p[1].x - 0.15).abs() < 1e-4, "{p:?}");
+        assert_eq!(p[0].y, 0.0);
+    }
+
+    #[test]
+    fn items_on_the_same_spot_still_part() {
+        let p = spread(&[Vec3::ONE, Vec3::ONE, Vec3::ONE], 0.4);
+        assert!(p.iter().all(|v| v.length() > 0.05), "{p:?}");
+        assert!((p[0] - p[1]).length() > 0.05 && (p[1] - p[2]).length() > 0.05);
+    }
+
+    #[test]
+    fn items_apart_or_at_other_heights_stay() {
+        let p = spread(&[Vec3::ZERO, Vec3::new(0.5, 0.0, 0.0), Vec3::new(0.0, 1.0, 0.0)], 0.4);
+        assert!(p.iter().all(|v| *v == Vec3::ZERO));
+    }
+
+    #[test]
+    fn a_pile_settles_with_no_two_overlapping() {
+        let mut at = vec![Vec3::ZERO; 8];
+        for _ in 0..200 {
+            let p = spread(&at, ROOM);
+            for (a, d) in at.iter_mut().zip(p) {
+                *a += d.clamp_length_max(0.05);
+            }
+        }
+        for i in 0..at.len() {
+            for j in i + 1..at.len() {
+                assert!((at[i] - at[j]).length() > ROOM * 0.95, "{i} and {j} still overlap");
+            }
         }
     }
 }
