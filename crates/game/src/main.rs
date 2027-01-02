@@ -84,6 +84,7 @@ mod fish;
 mod wizard;
 mod mermaid;
 mod serpent;
+mod fur;
 mod gorilla;
 mod worm;
 mod crawler;
@@ -153,6 +154,7 @@ fn main() {
         .add_plugins((creatures::CreaturesPlugin, places::PlacesPlugin, progress::ProgressPlugin, station::StationPlugin, airship::AirshipPlugin, boat::BoatPlugin, mermaid::MermaidPlugin, settings::SettingsPlugin, sound::SoundPlugin, bench::BenchPlugin, npc::NpcPlugin, avatar::AvatarPlugin, combat::CombatPlugin, dungeon::DungeonPlugin))
         .add_plugins((astral::AstralPlugin, worm::WormPlugin, watcher::WatcherPlugin, tensillator::TensillatorPlugin, bat::BatPlugin, fish::FishPlugin, wizard::WizardPlugin, portal::PortalPlugin, serpent::SerpentPlugin, ghost_ship::GhostShipPlugin, prism::PrismPlugin, spider::SpiderPlugin, gorilla::GorillaPlugin, rope::RopePlugin, velocity::VelocityPlugin))
         .add_plugins((delve::DelvePlugin, cast::CastPlugin, lines::LinesPlugin, encounter::EncounterPlugin, cutscene::CutscenePlugin, story::StoryPlugin, map::MapPlugin, farming::FarmingPlugin, book::BookPlugin, journey::JourneyPlugin, guide::GuidePlugin, shrine::ShrinePlugin, pickups::PickupsPlugin, waystone::WaystonePlugin, notice::NoticePlugin))
+        .add_plugins(fur::FurPlugin)
         .run();
     menu::relaunch_to_title();
 }
