@@ -76,10 +76,10 @@ mod tests {
     #[test]
     fn craft_by_hand_from_raw_materials() {
         let (_, items) = load();
-        // Only the crafting mat and the bedroll are made by hand; everything else at the stations.
+        // Only the bedroll is made by hand (Bram gives you the crafting mat); everything else at the stations.
         let data = Recipes::from_ron(include_str!("../../../../assets/data/recipes.ron"), &items).unwrap();
         let names: Vec<&str> = data.list.iter().map(|r| items.get(r.makes.item).name.as_str()).collect();
-        assert_eq!(names, ["crafting_mat", "bedroll"]);
+        assert_eq!(names, ["bedroll"]);
         let recipes = Recipes::from_ron(r#"[(makes: ("cordage", 1), needs: [("plant_fiber", 3)])]"#, &items).unwrap();
         let mut inv = Inventory::empty();
         let id = |n: &str| items.id(n).unwrap();

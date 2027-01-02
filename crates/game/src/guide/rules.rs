@@ -63,7 +63,8 @@ pub struct StepDef {
 pub struct TipDef {
     /// `{inventory}` is replaced by the inventory key's name.
     pub text: String,
-    pub until: (String, u32),
+    #[serde(default)]
+    pub until: Option<(String, u32)>,
 }
 
 #[derive(Deserialize, Debug, Clone, PartialEq)]

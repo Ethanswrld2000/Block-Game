@@ -169,10 +169,14 @@ fn guide(
     if let Some(tip) = &step.tip
         && !menus.open
         && step.cutscene.as_ref().is_none_or(|c| story.played.contains(c))
-        && rules::have(&tip.until.0, count) < tip.until.1
+        && tip.until.as_ref().is_none_or(|(item, n)| rules::have(item, count) < *n)
     {
-        let key = crate::controls::key_name(crate::controls::key(crate::controls::Action::Inventory)).unwrap_or("Tab");
-        toast.write(Notice::info(tip.text.replace("{inventory}", key)).keyed("guide_tip").hold(TIP_HOLD));
+        let mut text = tip.text.clone();
+        for a in crate::controls::Action::ALL {
+            let key = crate::controls::key_name(crate::controls::key(a)).unwrap_or("?");
+            text = text.replace(&format!("{{{}}}", a.id()), key);
+        }
+        toast.write(Notice::info(text).keyed("guide_tip").hold(TIP_HOLD));
     }
 
     // In a closed room that isn't a home yet: say what it lacks.

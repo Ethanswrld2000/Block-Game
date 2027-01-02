@@ -26,6 +26,7 @@ mod fly_in;
 mod forge;
 pub mod grab;
 pub mod particles;
+pub mod roll;
 mod dev;
 pub mod golem;
 pub mod models;
@@ -156,6 +157,11 @@ impl Plugin for StationPlugin {
                     .before(crate::interact::InteractSet)
                     .after(crate::player::PlayerSet),
             )
+            .init_resource::<roll::MatRoll>()
+            .add_systems(
+                crate::menu::GameUpdate,
+                (roll::roll_mat, roll::roll_model).chain().after(place_stations).before(board::board_for_screenshot).after(use_station),
+            )
             .add_systems(crate::menu::GameUpdate, board::burner_flame.after(board::board_click))
             .add_systems(crate::menu::GameUpdate, (save_urns, urns_for_screenshot, (particles::spawn_bubbles, particles::move_particles, particles::spawn_bursts).chain()))
             .add_systems(Last, (save_urns_on_exit, save_edges_on_exit, golem::save_golem_on_exit).run_if(crate::menu::in_game));
@@ -207,6 +213,9 @@ pub struct SetDown {
     pub kind: String,
     pub pos: (f32, f32, f32),
     pub turns: u8,
+    /// The crafting mat you carry, rolled out for now (`roll`): it rolls back up, never drops an item.
+    #[serde(default)]
+    pub carried: bool,
 }
 
 /// The stations that are made as items and set down by hand; urns no longer place them.
@@ -520,6 +529,8 @@ fn load_urns(mut commands: Commands, items: Res<Items>, dir: Res<SaveDir>) {
             Err(e) => warn!("urns.ron: {e}"),
         }
     }
+    // A carried mat left rolled out is back in your pack.
+    urns.stations.retain(|s| !s.carried);
     // `BLOCKGAME_URN=camp_mat,tool_urn,tool_bench` starts with those steps done (screenshots).
     if let Ok(v) = std::env::var("BLOCKGAME_URN") {
         for step in v.split(',').map(str::trim).filter(|s| !s.is_empty()) {
@@ -765,7 +776,7 @@ fn place_station(
         return;
     }
     let at = new.pos;
-    urns.stations.push(SetDown { kind: name.clone(), pos: (at.x, at.y, at.z), turns: new.turns });
+    urns.stations.push(SetDown { kind: name.clone(), pos: (at.x, at.y, at.z), turns: new.turns, carried: false });
     toast.write(Notice::info(format!("Set down the {}. Right click it to use it; crouch and right click with an empty hand to pick it up", it.title)));
 }
 
@@ -906,8 +917,10 @@ fn drop_unsupported_stations(world: Res<World>, blocks: Res<Blocks>, items: Res<
         let pos = Vec3::new(s.pos.0, s.pos.1, s.pos.2);
         let st = StationKind::from_name(&s.kind).map(|kind| Station { kind, pos, turns: s.turns % 4, urn: 0 });
         if st.is_some_and(|st| supported(&world, &blocks, &st) == Some(false)) {
-            let name = urns.stations.remove(i).kind;
-            if let Some(item) = items.ids().find(|i| matches!(&items.get(*i).kind, crate::items::ItemKind::Station(n) if *n == name)) {
+            let gone = urns.stations.remove(i);
+            let name = gone.kind;
+            if !gone.carried
+                && let Some(item) = items.ids().find(|i| matches!(&items.get(*i).kind, crate::items::ItemKind::Station(n) if *n == name)) {
                 spill.write(Spill { stack: Stack::new(item, 1), at: pos + Vec3::Y * 0.5 });
             }
         } else {
@@ -920,6 +933,9 @@ fn drop_unsupported_stations(world: Res<World>, blocks: Res<Blocks>, items: Res<
 fn pick_up_station(urns: &mut Urns, items: &Items, inv: &mut Inventory, st: &Station, spill: &mut MessageWriter<Spill>, feet: Vec3) -> Option<String> {
     let name = st.kind.step()?;
     let i = urns.stations.iter().position(|s| s.kind == name && Vec3::new(s.pos.0, s.pos.1, s.pos.2).distance(st.pos) < 0.01)?;
+    if urns.stations[i].carried {
+        return None;
+    }
     let item = items.ids().find(|i| matches!(&items.get(*i).kind, crate::items::ItemKind::Station(n) if n == name))?;
     urns.stations.remove(i);
     if let Some(rest) = inv.add(items, Stack::new(item, 1)) {

@@ -775,8 +775,8 @@ pub(super) struct Skip<'w, 's> {
     people: Query<'w, 's, &'static crate::npc::Npc>,
 }
 
-/// The stations the guide has you make and set down, before the astral plane.
-const TUTORIAL_STATIONS: [&str; 4] = ["camp_mat", "carpentry_bench", "map_table", "cooking_pot"];
+/// The stations the guide has you make and set down, before the astral plane (the crafting mat is carried, `roll`).
+const TUTORIAL_STATIONS: [&str; 3] = ["carpentry_bench", "map_table", "cooking_pot"];
 
 /// Finish the guide up to and including the mossy stones step (`guide::rules::WALK_UNTIL`), as if
 /// played: the opening and every step's cutscene count as played, the bedroll is laid out ahead of
@@ -802,7 +802,7 @@ fn skip_tutorial(
             break;
         }
     }
-    for f in [rules::ON, "met_bram", "world_begun", crate::map::SHOW_GATE, crate::map::GATE_SHOWN, "met_brindlespheimer", crate::survival::camp::SLEPT] {
+    for f in [rules::ON, "met_bram", "world_begun", crate::map::SHOW_GATE, crate::map::GATE_SHOWN, "met_brindlespheimer", crate::survival::camp::SLEPT, super::roll::FLAG] {
         story.flags.insert(f.to_string());
     }
     for c in ["C01", "G_maptable", "C03"] {
@@ -837,7 +837,7 @@ fn skip_tutorial(
         }
         let spot = bed.center() + side * 3.0 + along * (k as f32 - 1.5) * 2.6;
         let at = super::ground(world, blocks, spot);
-        urns.stations.push(super::SetDown { kind: name.to_string(), pos: (at.x, at.y, at.z), turns: u8::from(bed.along_x) * 2 });
+        urns.stations.push(super::SetDown { kind: name.to_string(), pos: (at.x, at.y, at.z), turns: u8::from(bed.along_x) * 2, carried: false });
     }
     // The campfire, at the foot of the bedroll.
     if let Some(fire) = blocks.registry.id("campfire") {
