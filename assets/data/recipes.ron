@@ -4,8 +4,7 @@
 //   needs:  [(item, count), ...] used up when you craft
 //   at:     where you have to be: Hand (anywhere, the default) or Camp (by your bedroll)
 [
-    // Everything else is made at a station (benches.ron). The crafting mat (set it down with
-    // right click) and the bedroll (hold it and right click the ground) come first.
-    (makes: ("crafting_mat", 1), needs: [("plant_fiber", 6), ("stick", 2)]),
+    // Everything else is made at a station (benches.ron). The bedroll (hold it and right click the
+    // ground) comes first; the crafting mat is Bram's, carried and rolled out with F (`station::roll`).
     (makes: ("bedroll", 1), needs: [("plant_fiber", 6), ("stick", 2)]),
 ]

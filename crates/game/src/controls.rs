@@ -23,12 +23,14 @@ pub enum Action {
     Journal,
     Kick,
     DrawWeapon,
+    /// Roll out the crafting mat you carry (`station::roll`).
+    Mat,
     Fly,
     ThirdPerson,
 }
 
 impl Action {
-    pub const ALL: [Action; 16] = [
+    pub const ALL: [Action; 17] = [
         Action::Forward,
         Action::Back,
         Action::Left,
@@ -43,6 +45,7 @@ impl Action {
         Action::Journal,
         Action::Kick,
         Action::DrawWeapon,
+        Action::Mat,
         Action::Fly,
         Action::ThirdPerson,
     ];
@@ -64,6 +67,7 @@ impl Action {
             Action::Journal => "journal",
             Action::Kick => "kick",
             Action::DrawWeapon => "draw_weapon",
+            Action::Mat => "crafting_mat",
             Action::Fly => "fly",
             Action::ThirdPerson => "third_person",
         }
@@ -85,6 +89,7 @@ impl Action {
             Action::Journal => "Journal",
             Action::Kick => "Kick",
             Action::DrawWeapon => "Draw weapon",
+            Action::Mat => "Crafting mat",
             Action::Fly => "Fly (dev)",
             Action::ThirdPerson => "Third person",
         }
@@ -106,7 +111,8 @@ impl Action {
             Action::Journal => KeyCode::KeyJ,
             Action::Kick => KeyCode::KeyQ,
             Action::DrawWeapon => KeyCode::KeyR,
-            Action::Fly => KeyCode::KeyF,
+            Action::Mat => KeyCode::KeyF,
+            Action::Fly => KeyCode::KeyZ,
             Action::ThirdPerson => KeyCode::KeyP,
         }
     }

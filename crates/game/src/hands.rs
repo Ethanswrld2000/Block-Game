@@ -421,7 +421,7 @@ pub(crate) fn pose_hands(
     items: Res<Items>,
     view: Res<crate::camera::View>,
     guard: Res<crate::combat::Guard>,
-    grab: Res<crate::station::grab::Grab>,
+    (grab, mat): (Res<crate::station::grab::Grab>, Res<crate::station::roll::MatRoll>),
     chest: Res<crate::chest_lid::ChestOpen>,
     mut carried: Query<(&Carried, &mut Transform, &mut Visibility), Without<HandRoot>>,
     (playing, talk, spirit, warp, reeling, hands): (Res<crate::cutscene::Playing>, Res<crate::npc::talk::Talk>, Res<crate::dungeon::spirit::Spirit>, Res<crate::delve::warp::Warp>, Res<crate::combat::stagger::Stagger>, Res<crate::interact::Hands>),
@@ -442,7 +442,9 @@ pub(crate) fn pose_hands(
         // comes up while it holds something.
         // Both come up to hold an urn (`station::grab`).
         let held = grab.blend();
-        let shown = !away && !view.pulled && (hand == Hand::Right || off.0.is_some() || held > 0.001 || carry.is_some());
+        // Rolling the crafting mat out or up: both hands on it (`station::roll`).
+        let rolling = mat.hands();
+        let shown = !away && !view.pulled && (hand == Hand::Right || off.0.is_some() || held > 0.001 || carry.is_some() || rolling.is_some());
         let want = if shown { Visibility::Inherited } else { Visibility::Hidden };
         if *vis != want {
             *vis = want;
@@ -564,6 +566,13 @@ pub(crate) fn pose_hands(
             let palm = Quat::from_rotation_x(0.8) * Quat::from_rotation_z(-0.3);
             tf.translation = tf.translation.lerp(chest.grip, push);
             tf.rotation = tf.rotation.slerp(palm, push);
+        }
+        // Rolling the crafting mat: both hands low and forward, palms down on the roll, pushing it out as it goes.
+        if let Some((k, out)) = rolling {
+            let grip = Vec3::new(side * 0.17, -0.38 - 0.05 * out, -0.5 - 0.2 * out);
+            let palm = Quat::from_rotation_x(-0.9) * Quat::from_rotation_z(side * 0.2);
+            tf.translation = tf.translation.lerp(grip, k);
+            tf.rotation = tf.rotation.slerp(palm, k);
         }
     }
 }

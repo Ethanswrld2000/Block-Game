@@ -21,8 +21,9 @@
 //   cutscene: played when the step comes up and no menu is open (cutscenes.ron): Bram, who walks with you
 //             until the guide is done, tells you what's next. Every step after the opening has one.
 //   place: a waypoint to a named place while the step is under way ("gate", "sporrow", "castle", ...)
-//   tip: (text, until: (item, n)): a notice on screen while the step is under way (after its cutscene), no menu
-//        is open and you have fewer than n of the item; `{inventory}` = the inventory key
+//   tip: (text, until: Some((item, n))): a notice on screen while the step is under way (after its cutscene), no menu
+//        is open and (with `until`) you have fewer than n of the item; `{<action>}` = that action's key (`{inventory}`,
+//        `{crafting_mat}`; ids in `controls::Action::id`)
 //
 // Day one: Bram finds you as you wake (C01), hands you the Ancestral Urn, stays with you and walks you through
 // making camp: a bedroll you weave, the camp mat, an axe, a campfire, raw wood and the block
@@ -51,10 +52,10 @@
         (
             id: "fiber",
             title: "Plant fiber",
-            text: "Pull up tall grass and reeds for plant fiber. You need twelve: six for a bedroll and six for a crafting mat.",
-            goal: Have([("plant_fiber", 12)]),
+            text: "Pull up tall grass and reeds for plant fiber. You need six for a bedroll.",
+            goal: Have([("plant_fiber", 6)]),
             marks: [
-                (name: "Grass", blocks: ["tall_grass", "reeds", "fern"], until: ("plant_fiber", 12)),
+                (name: "Grass", blocks: ["tall_grass", "reeds", "fern"], until: ("plant_fiber", 6)),
             ],
             cutscene: "G_fiber",
         ),
@@ -68,10 +69,10 @@
         (
             id: "bed",
             title: "The crafting mat",
-            text: "Open your pockets (Tab) and weave a Crafting Mat from 6 plant fiber and 2 sticks. Hold it and right click the ground by your bedroll to set it down. You make most things on it.",
+            text: "Bram gave you his crafting mat. You always carry it: press F to roll it out in front of you and craft on it. Leave it (Esc) and it rolls back up. Tools, the campfire and the Carpentry Station are all made on it.",
             goal: Step("camp_mat"),
             cutscene: "G_bed",
-            tip: (text: "Press {inventory} to open your inventory and weave the Crafting Mat", until: ("crafting_mat", 1)),
+            tip: (text: "Press {crafting_mat} to roll out your Crafting Mat"),
         ),
         (
             id: "axe",

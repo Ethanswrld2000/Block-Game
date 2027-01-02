@@ -143,7 +143,7 @@
     (
         // Played by the guide (guide.ron) when this day-one step comes up.
         id: "G_bed",
-        title: "Make the bed",
+        title: "The crafting mat",
         actors: {
             "bram": (from: Player, offset: (3.0, 0.0, 7.0)),
         },
@@ -153,6 +153,8 @@
             Face("bram", Player),
             Say("bram", "G_bed_01"),
             Say("bram", "G_bed_02"),
+            Flag("crafting_mat"),
+            Say("bram", "G_bed_03"),
         ],
     ),
     (

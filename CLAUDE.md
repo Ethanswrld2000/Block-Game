@@ -61,8 +61,8 @@ This is not a Minecraft clone: original names, art, creatures and systems only.
   columns out to 1500 blocks; `assets/shaders/lod.wesl` cuts it away only where a real chunk is drawn, from a per-chunk mask `World::drawn_mask`).
   Stars are round soft points that twinkle (`sky.wesl` `star_field`, sized in pixels so they stay points when zoomed) and turn around the sun's axis at `sky::STAR_TURNS_PER_DAY` (0.25, much slower than the sun; same sky every midnight); the moon has its own 8-day cycle and phases (`sky::moon_*`).
 - Phase 5 (player): done. `game::player` (`Player` resource: AABB walking, gravity, jump, sprint,
-  crouch edge-guard, swimming, head-bob, landing dip, fall `Damage` messages; F toggles `MoveMode`
-  Walk/Fly), `game::items` (`assets/data/items.ron`: tools with per-material speeds, block items,
+  crouch edge-guard, swimming, head-bob, landing dip, fall `Damage` messages; Z toggles `MoveMode`
+  Walk/Fly, dev), `game::items` (`assets/data/items.ron`: tools with per-material speeds, block items,
   torch; break time = hardness / speed), `game::interact` (one hand for now: 1-9/wheel select,
   hold LMB to mine, RMB places; left hand and weapon slot: see "Inventory redesign"), `game::hands`
   (view-model arm and held item, built per `Hand`), `game::torches` (torch blocks
@@ -1081,7 +1081,7 @@ This is not a Minecraft clone: original names, art, creatures and systems only.
   the left and an icon for XP/level/place, newest at the bottom, at most `MOST` (4); the same words again just
   refresh. Rules in `notice::Board` (pure). Uses real time, so talks don't freeze them. Screenshot runs hold them;
   `BLOCKGAME_NOTICE=1` shows one of each kind.
-- Three stations (Ethan's simplification): the Crafting Mat (`camp_mat`, woven by hand in Tab), the Carpentry Station
+- Three stations (Ethan's simplification): the Crafting Mat (`camp_mat`; carried, see Carried crafting mat), the Carpentry Station
   (`carpentry_bench`, made on the mat; makes blocks, the cooking pot and the map table) and the Cooking Pot. They are
   items of kind `Station("<name>")`: right click the ground to set one down (`station::place_station`, saved in
   `Urns.stations`), crouch + empty hand right click picks it up, and so does mining it (left click, `station::BREAK_SECONDS` of blows, `interact` sends `station::MineStation`). It needs a full block (`is_wall`) under every cell of its footprint, only air in its space (no grass or other plants), no other station or you in the way (`station::planned`); while you hold one a see-through preview shows where it would go, blue if it fits, red if not (`placing_ghost`); standing stations (not the golem or bedframe) block movement with their bounding box (`World::station_boxes`, read by `collide::world_boxes`); a block under it taken away breaks it and drops its item (`drop_unsupported_stations`); `Urns::has(name)` is true once one stands. Urns no
@@ -1090,6 +1090,13 @@ This is not a Minecraft clone: original names, art, creatures and systems only.
   opens when spirit realm area N-1 is cleared (`station::tier_key`, `sync_learned`). Clicking a recipe in the bench's
   book lays its parts out from your pockets (`board::lay_out`); the book's last page lists the upgrade tiers. Every
   item's source: the "Every item" tab of the Claude Doc "Block Game: Gear Progression Plan". Urns themselves go next.
+- Carried crafting mat: `station::roll`. Bram hands his mat over in `G_bed` (story flag `roll::FLAG`; `roll::has_mat` also
+  counts `guide:camp` / `guide_done`, so older saves and Skip tutorial have it); no more weaving recipe. F
+  (`controls::Action::Mat`) rolls it out in front of you (`roll::spot`: flat ground, plants may poke through): the model
+  unrolls away from you with a roll at its far edge (`roll_model`), both first-person hands push it (`MatRoll::hands` in
+  `hands::pose_hands`) and the view looks down at it, then its board opens; leaving the board rolls it back up. While out it
+  is a `SetDown` with `carried: true` (never picked up as an item; dropped on load). Crafting mat items from older saves
+  still set down as before. Guide steps can have a `tip` (notice while the step is under way; `{<action id>}` = its key).
 - Alchemy station (`StationKind::AlchemyStation`, item `alchemy_station`, made at the carpentry station from 2 glass,
   2 wood slats, 2 small rocks; set down by hand like the three stations): a glass beaker on an iron ring over a brass
   burner. One slot, `beaker` (`bench::ALCHEMY_SLOTS`, 4), so one kind of thing: recipes in benches.ron take 2-4 of it
