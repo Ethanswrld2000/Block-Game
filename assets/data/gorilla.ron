@@ -2,7 +2,7 @@
 // Distances in blocks, speeds in blocks per second, times in seconds, turns in degrees per second.
 (
     name: "Great Jungle Gorilla",
-    health: 1400.0,
+    health: 560.0,
     // Model size: 1 = about 3 blocks standing.
     scale: 1.25,
     walk: 3.5,
@@ -51,8 +51,16 @@
     // The boss music (assets/sounds/<name>.ogg, tools/gen_placeholder_sounds.py --only boss_): a bongo loop
     // whose crescendo ends in a drop on these beats of the loop. The pounds land on the drop and the two beats before.
     track: (name: "boss_gorilla", bpm: 120.0, beats: 48.0, drops: [0.0]),
-    fur: (0.17, 0.15, 0.14),
-    skin: (0.32, 0.27, 0.25),
-    chest: (0.24, 0.21, 0.2),
-    eyes: (0.95, 0.55, 0.15),
+    // Colours: fur, hands and feet, bare face and chest, eyes, silver back, spirit marks, drum wood, belt leather.
+    fur: (0.36, 0.31, 0.29),
+    skin: (0.2, 0.17, 0.16),
+    chest: (0.09, 0.08, 0.085),
+    eyes: (1.0, 0.62, 0.15),
+    silver: (0.72, 0.72, 0.74),
+    spirit: (0.3, 1.0, 0.8),
+    wood: (0.42, 0.26, 0.14),
+    hide: (0.3, 0.2, 0.13),
+    // Fur (game::fur, shell texturing): strand length in blocks (arms are longer), shells, strands per block,
+    // how far tips hang, root darkening, tip lightening, clumping (0..1), sway in pixels.
+    coat: (length: 0.11, layers: 8, density: 16.0, droop: 0.35, root: 0.5, tip: 0.45, clump: 0.55, sway: 1.0),
 )

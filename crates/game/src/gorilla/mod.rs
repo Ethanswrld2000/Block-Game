@@ -33,6 +33,7 @@ use crate::player::{Damage, DamageCause, MoveMode, Player};
 use crate::sound::{BossMusic, PlaySound};
 use crate::station::particles::{Burst, BurstKind};
 use crate::world::World;
+use crate::fur::{Coat, FurMaterial, FurStyle, ShellMeshes};
 use rules::{Event, Gorilla, GorillaKind, Mode, Vine};
 
 /// The foes.ron-style boss name a dungeon theme uses for this fight.
@@ -69,10 +70,11 @@ impl Plugin for GorillaPlugin {
         app.insert_resource(GorillaBook { kind })
             .insert_resource(Dice(Rng(0x60_7111A)))
             .init_resource::<Fight>()
+            .init_resource::<Pose>()
             .add_message::<SpawnGorilla>()
             .add_systems(crate::menu::GameStartup, (setup, spawn_bar))
             .add_systems(crate::menu::GameUpdate, aim.after(crate::creatures::aim).after(crate::player::PlayerSet).before(InteractSet))
-            .add_systems(crate::menu::GameUpdate, (dev_key, spawn, intro, take_hits, think, music, draw, bar).chain().after(InteractSet).after(crate::player::PlayerSet));
+            .add_systems(crate::menu::GameUpdate, (pose, dev_key, spawn, intro, take_hits, think, music, draw, bar).chain().after(InteractSet).after(crate::player::PlayerSet));
     }
 }
 
@@ -108,9 +110,13 @@ struct Fight {
 struct Kit {
     cube: Handle<Mesh>,
     skin: Handle<StandardMaterial>,
-    chest: Handle<StandardMaterial>,
+    face: Handle<StandardMaterial>,
     eyes: Handle<StandardMaterial>,
     dark: Handle<StandardMaterial>,
+    teeth: Handle<StandardMaterial>,
+    spirit: Handle<StandardMaterial>,
+    wood: Handle<StandardMaterial>,
+    hide: Handle<StandardMaterial>,
 }
 
 /// One gorilla.
@@ -125,17 +131,21 @@ pub struct GorillaBody {
     vines: Vec<Vine>,
     vine_scan: f32,
     rig: Rig,
-    mat: Handle<StandardMaterial>,
-    base: Color,
+    /// Its coats of fur (dark body, silver back) and their own colours.
+    coats: Vec<(Coat, Color)>,
     flash: f32,
+    /// Held still for a screenshot (`BLOCKGAME_GORILLA`).
+    held: bool,
 }
 
 /// The jointed parts it's posed by.
 struct Rig {
     torso: Entity,
     head: Entity,
+    jaw: Entity,
     shoulders: [Entity; 2],
     elbows: [Entity; 2],
+    hands: [Entity; 2],
     hips: [Entity; 2],
 }
 
@@ -149,13 +159,18 @@ fn flat(v: Vec3) -> Vec3 {
 
 fn setup(mut commands: Commands, book: Res<GorillaBook>, mut meshes: ResMut<Assets<Mesh>>, mut materials: ResMut<Assets<StandardMaterial>>) {
     let k = &book.kind;
-    let (r, g, b) = k.eyes;
+    let glow = |c: (f32, f32, f32), m: f32| LinearRgba::rgb(c.0 * m, c.1 * m, c.2 * m);
+    let plain = |c: (f32, f32, f32), rough: f32| StandardMaterial { base_color: rgb(c), perceptual_roughness: rough, ..default() };
     commands.insert_resource(Kit {
         cube: meshes.add(Cuboid::new(1.0, 1.0, 1.0)),
-        skin: materials.add(StandardMaterial { base_color: rgb(k.skin), perceptual_roughness: 0.8, ..default() }),
-        chest: materials.add(StandardMaterial { base_color: rgb(k.chest), perceptual_roughness: 0.9, ..default() }),
-        eyes: materials.add(StandardMaterial { base_color: rgb(k.eyes), emissive: LinearRgba::rgb(r * 3.0, g * 3.0, b * 3.0), ..default() }),
-        dark: materials.add(StandardMaterial { base_color: Color::srgb(0.04, 0.03, 0.03), perceptual_roughness: 1.0, ..default() }),
+        skin: materials.add(plain(k.skin, 0.8)),
+        face: materials.add(plain(k.chest, 0.85)),
+        eyes: materials.add(StandardMaterial { base_color: rgb(k.eyes), emissive: glow(k.eyes, 4.0), ..default() }),
+        dark: materials.add(plain((0.03, 0.025, 0.025), 1.0)),
+        teeth: materials.add(plain((0.86, 0.8, 0.66), 0.5)),
+        spirit: materials.add(StandardMaterial { base_color: rgb(k.spirit), emissive: glow(k.spirit, 3.0), ..default() }),
+        wood: materials.add(plain(k.wood, 0.9)),
+        hide: materials.add(plain(k.hide, 0.7)),
     });
 }
 
@@ -176,6 +191,59 @@ pub fn dev_spawn(player: &Player, forward: Vec3) -> SpawnGorilla {
     SpawnGorilla { at: player.pos + f * DEV_AHEAD, tag: 0, boost: 1.0, intro: false }
 }
 
+/// `BLOCKGAME_GORILLA=<blocks ahead>[:roar|pound|swipe|hold]`: one standing on the
+/// ground that far ahead of the camera, turned to it and held still.
+#[derive(Resource, Default)]
+struct Pose(Option<Mode>);
+
+#[allow(clippy::too_many_arguments)]
+fn pose(
+    mut done: Local<bool>,
+    mut wait: Local<f32>,
+    time: Res<Time<Real>>,
+    player: Res<Player>,
+    cam: Single<&Transform, With<FlyCamera>>,
+    (world, blocks): (Res<World>, Res<Blocks>),
+    mut held: ResMut<Pose>,
+    mut spawn: MessageWriter<SpawnGorilla>,
+) {
+    if *done {
+        return;
+    }
+    let Ok(arg) = std::env::var("BLOCKGAME_GORILLA") else {
+        *done = true;
+        return;
+    };
+    // Wait till you stand where the shot is taken (flying with BLOCKGAME_CAMERA you never do),
+    // and the camera has been put there.
+    if !player.ready && std::env::var("BLOCKGAME_CAMERA").is_err() {
+        return;
+    }
+    *wait += time.delta_secs();
+    if *wait < 1.0 {
+        return;
+    }
+    *done = true;
+    let mut parts = arg.split(':');
+    let ahead = parts.next().and_then(|a| a.parse::<f32>().ok()).unwrap_or(8.0);
+    held.0 = Some(match parts.next() {
+        Some("roar") => Mode::Recover,
+        Some("pound") => Mode::Pound,
+        Some("swipe") => Mode::Swipe,
+        Some("hold") => Mode::Hold,
+        _ => Mode::Chase,
+    });
+    let f = flat(cam.forward().as_vec3()).normalize_or(Vec3::NEG_Z);
+    let mut at = cam.translation + f * ahead;
+    let (x, z) = (at.x.floor() as i32, at.z.floor() as i32);
+    let from = at.y.floor() as i32 + 4;
+    if let Some(y) = (0..40).map(|d| from - d).find(|y| world.block(BlockPos::new(x, *y, z)).is_some_and(|b| blocks.registry.get(b).solid)) {
+        at.y = y as f32 + 1.0;
+    }
+    info!("BLOCKGAME_GORILLA: one held at {at} (camera {})", cam.translation);
+    spawn.write(SpawnGorilla { at, tag: 0, boost: 1.0, intro: false });
+}
+
 #[allow(clippy::too_many_arguments)]
 fn spawn(
     mut commands: Commands,
@@ -185,7 +253,8 @@ fn spawn(
     story: Res<crate::cutscene::Story>,
     mut places: ResMut<crate::cutscene::Places>,
     mut start: MessageWriter<crate::cutscene::StartCutscene>,
-    mut materials: ResMut<Assets<StandardMaterial>>,
+    (mut meshes, mut furs, mut cache): (ResMut<Assets<Mesh>>, ResMut<Assets<FurMaterial>>, ResMut<ShellMeshes>),
+    (mut held, cam): (ResMut<Pose>, Single<&Transform, With<FlyCamera>>),
 ) {
     let Some(kit) = kit else { return };
     let k = &book.kind;
@@ -196,70 +265,177 @@ fn spawn(
             start.write(crate::cutscene::StartCutscene(INTRO.into()));
         }
         let mut g = Gorilla::new(k, m.at, m.boost);
-        if !intro {
+        let hold = held.0.take();
+        if let Some(mode) = hold {
+            g.wake();
+            g.mode = mode;
+            g.pos = m.at;
+            g.yaw = rules::yaw_of(flat(cam.translation - m.at));
+            g.booms = 1;
+            g.timer = k.swipe_windup * 0.4;
+        } else if !intro {
             g.pos = m.at + Vec3::Y * DROP_FROM;
             g.wake();
         }
-        let base = rgb(k.fur);
-        let mat = materials.add(StandardMaterial { base_color: base, perceptual_roughness: 0.95, ..default() });
-        let (root, rig) = build(&mut commands, &kit, &mat, k.scale);
+        let seed = m.at.x.abs().fract() * 7.0;
+        let coats = vec![
+            (Coat::new(k.coat, rgb(k.fur), seed, &mut furs), rgb(k.fur)),
+            (Coat::new(FurStyle { length: k.coat.length * 0.8, ..k.coat }, rgb(k.silver), seed + 3.0, &mut furs), rgb(k.silver)),
+        ];
+        let mut parts = Parts { kit: &kit, meshes: &mut meshes, cache: &mut cache, coats: &coats, s: k.scale };
+        let (root, rig) = build(&mut commands, &mut parts);
         commands.entity(root).insert((
-            GorillaBody { g, tag: m.tag, home: m.at, waiting: intro.then_some(0.0), vines: Vec::new(), vine_scan: 0.0, rig, mat, base, flash: 0.0 },
+            GorillaBody { g, tag: m.tag, home: m.at, waiting: intro.then_some(0.0), vines: Vec::new(), vine_scan: 0.0, rig, coats, flash: 0.0, held: hold.is_some() },
             Name::new(k.name.clone()),
             if intro { Visibility::Hidden } else { Visibility::Inherited },
         ));
     }
 }
 
-/// The model: a hunched furred body, a heavy brow and muzzle, long arms that
-/// reach the ground, short legs. Shoulders, elbows and hips are pivots.
-fn build(commands: &mut Commands, kit: &Kit, fur: &Handle<StandardMaterial>, s: f32) -> (Entity, Rig) {
-    let cube = kit.cube.clone();
-    let boxed = |c: &mut Commands, parent: Entity, m: &Handle<StandardMaterial>, at: Vec3, size: Vec3| {
-        let e = c.spawn((Mesh3d(cube.clone()), MeshMaterial3d(m.clone()), Transform::from_translation(at * s).with_scale(size * s))).id();
+/// What the model is built from.
+struct Parts<'a> {
+    kit: &'a Kit,
+    meshes: &'a mut Assets<Mesh>,
+    cache: &'a mut ShellMeshes,
+    coats: &'a [(Coat, Color)],
+    s: f32,
+}
+
+/// Which coat a furred box wears.
+#[derive(Clone, Copy)]
+enum Pelt {
+    Dark,
+    Silver,
+}
+
+impl Parts<'_> {
+    fn plain(&self, c: &mut Commands, parent: Entity, m: &Handle<StandardMaterial>, at: Vec3, size: Vec3) {
+        self.turned(c, parent, m, at, size, Quat::IDENTITY);
+    }
+
+    fn turned(&self, c: &mut Commands, parent: Entity, m: &Handle<StandardMaterial>, at: Vec3, size: Vec3, rot: Quat) {
+        let s = self.s;
+        let e = c.spawn((Mesh3d(self.kit.cube.clone()), MeshMaterial3d(m.clone()), Transform::from_translation(at * s).with_rotation(rot).with_scale(size * s))).id();
         c.entity(parent).add_child(e);
-    };
-    let pivot = |c: &mut Commands, parent: Entity, at: Vec3| {
-        let e = c.spawn((Transform::from_translation(at * s), Visibility::Inherited)).id();
+    }
+
+    /// A furred box; `long` scales its strands.
+    fn fur(&mut self, c: &mut Commands, parent: Entity, pelt: Pelt, at: Vec3, size: Vec3, long: f32) {
+        let coat = &self.coats[pelt as usize].0;
+        coat.spawn_box(c, self.meshes, self.cache, parent, at * self.s, size * self.s, long * self.s);
+    }
+
+    fn pivot(&self, c: &mut Commands, parent: Entity, at: Vec3) -> Entity {
+        let e = c.spawn((Transform::from_translation(at * self.s), Visibility::Inherited)).id();
         c.entity(parent).add_child(e);
         e
-    };
-    let root = commands.spawn((Transform::default(), Visibility::Inherited)).id();
-    // Torso: pivots at the hips, leaning forward.
-    let torso = pivot(commands, root, Vec3::new(0.0, 1.05, 0.15));
-    boxed(commands, torso, fur, Vec3::new(0.0, 0.7, -0.15), Vec3::new(1.7, 1.5, 1.2));
-    boxed(commands, torso, &kit.chest, Vec3::new(0.0, 0.75, -0.76), Vec3::new(1.1, 1.0, 0.06));
-    // The hump of the shoulders.
-    boxed(commands, torso, fur, Vec3::new(0.0, 1.45, 0.0), Vec3::new(1.9, 0.5, 1.0));
-    let head = pivot(commands, torso, Vec3::new(0.0, 1.55, -0.55));
-    boxed(commands, head, fur, Vec3::new(0.0, 0.2, -0.15), Vec3::new(0.8, 0.8, 0.75));
-    // A crest on top, the brow ridge, the face and a jutting muzzle.
-    boxed(commands, head, fur, Vec3::new(0.0, 0.66, -0.05), Vec3::new(0.4, 0.2, 0.55));
-    boxed(commands, head, &kit.dark, Vec3::new(0.0, 0.38, -0.55), Vec3::new(0.78, 0.14, 0.14));
-    boxed(commands, head, &kit.skin, Vec3::new(0.0, 0.12, -0.53), Vec3::new(0.62, 0.4, 0.06));
-    boxed(commands, head, &kit.skin, Vec3::new(0.0, -0.08, -0.66), Vec3::new(0.5, 0.3, 0.28));
-    boxed(commands, head, &kit.dark, Vec3::new(0.0, -0.02, -0.81), Vec3::new(0.3, 0.06, 0.02));
-    for x in [-1.0, 1.0] {
-        boxed(commands, head, &kit.eyes, Vec3::new(x * 0.17, 0.25, -0.57), Vec3::new(0.12, 0.08, 0.04));
-        boxed(commands, head, &kit.skin, Vec3::new(x * 0.42, 0.22, -0.1), Vec3::new(0.06, 0.18, 0.16));
     }
+}
+
+/// The model: a silverback. A huge furred chest and shoulders over a short
+/// belly, a silver saddle down the back, a tall crest over a black face with
+/// a heavy brow, sunk amber eyes and a jaw with fangs that opens to roar.
+/// Long shaggy arms end in knuckle pads it walks on; short legs. Its spirit
+/// marks glow teal (cuffs, chest chevrons), and two bongo drums hang from its
+/// belt: the music it fights to. Torso, head, jaw, shoulders, elbows, hands
+/// and hips are pivots.
+fn build(c: &mut Commands, p: &mut Parts) -> (Entity, Rig) {
+    use Pelt::{Dark, Silver};
+    let v = Vec3::new;
+    let k = p.kit;
+    let root = c.spawn((Transform::default(), Visibility::Inherited)).id();
+    // Torso: pivots at the hips, leaning forward.
+    let torso = p.pivot(c, root, v(0.0, 1.05, 0.15));
+    p.fur(c, torso, Dark, v(0.0, 0.42, -0.1), v(1.45, 0.95, 1.1), 1.0);
+    p.fur(c, torso, Dark, v(0.0, 1.2, -0.2), v(2.0, 1.1, 1.35), 1.0);
+    // Shoulder hump and the mound of the neck.
+    p.fur(c, torso, Dark, v(0.0, 1.84, 0.02), v(1.5, 0.45, 0.95), 1.2);
+    // Silver saddle down the back.
+    p.fur(c, torso, Silver, v(0.0, 1.15, 0.36), v(1.7, 0.95, 0.5), 1.0);
+    p.fur(c, torso, Silver, v(0.0, 0.5, 0.3), v(1.3, 0.7, 0.45), 1.0);
+    // Bare chest: two slabs of dark skin, spirit chevrons under them.
+    for x in [-1.0f32, 1.0] {
+        p.plain(c, torso, &k.face, v(x * 0.4, 1.28, -0.93), v(0.72, 0.52, 0.12));
+        p.turned(c, torso, &k.spirit, v(x * 0.17, 0.85, -0.9), v(0.36, 0.06, 0.05), Quat::from_rotation_z(x * 0.5));
+        p.turned(c, torso, &k.spirit, v(x * 0.17, 0.7, -0.88), v(0.3, 0.05, 0.05), Quat::from_rotation_z(x * 0.5));
+    }
+    // Belt, a string of teeth, and two bongo drums on the left hip.
+    p.plain(c, torso, &k.hide, v(0.0, 0.05, -0.1), v(1.62, 0.16, 1.26));
+    for i in 0..7 {
+        let x = (i as f32 - 3.0) * 0.18;
+        p.plain(c, torso, &k.teeth, v(x, -0.07 - 0.03 * (3.0 - (i as f32 - 3.0).abs()), -0.76), v(0.06, 0.12, 0.05));
+    }
+    p.plain(c, torso, &k.wood, v(-0.9, -0.05, -0.25), v(0.4, 0.5, 0.4));
+    p.plain(c, torso, &k.skin, v(-0.9, 0.22, -0.25), v(0.42, 0.05, 0.42));
+    p.plain(c, torso, &k.wood, v(-0.88, 0.0, 0.2), v(0.32, 0.42, 0.32));
+    p.plain(c, torso, &k.skin, v(-0.88, 0.22, 0.2), v(0.34, 0.05, 0.34));
+    for z in [-0.25f32, 0.2] {
+        p.plain(c, torso, &k.spirit, v(-0.9, -0.05, z), v(if z < 0.0 { 0.42 } else { 0.34 }, 0.04, if z < 0.0 { 0.42 } else { 0.34 }));
+    }
+    // Head: a furred skull with a tall crest.
+    let head = p.pivot(c, torso, v(0.0, 1.95, -0.82));
+    p.fur(c, head, Dark, v(0.0, 0.15, 0.0), v(0.85, 0.8, 0.8), 0.8);
+    p.fur(c, head, Dark, v(0.0, 0.62, 0.12), v(0.4, 0.36, 0.6), 0.9);
+    p.fur(c, head, Dark, v(0.0, 0.84, 0.18), v(0.22, 0.14, 0.4), 0.7);
+    // Black face, heavy brow, sunk eyes that glow.
+    p.plain(c, head, &k.face, v(0.0, 0.08, -0.43), v(0.72, 0.56, 0.1));
+    p.plain(c, head, &k.face, v(0.0, 0.36, -0.48), v(0.84, 0.15, 0.22));
+    for x in [-1.0f32, 1.0] {
+        p.plain(c, head, &k.dark, v(x * 0.17, 0.23, -0.49), v(0.2, 0.11, 0.04));
+        p.plain(c, head, &k.eyes, v(x * 0.17, 0.23, -0.505), v(0.09, 0.055, 0.03));
+        p.plain(c, head, &k.face, v(x * 0.45, 0.16, -0.04), v(0.07, 0.17, 0.15));
+    }
+    // Broad nose with flared nostrils, and the upper muzzle with its fangs.
+    p.plain(c, head, &k.face, v(0.0, 0.08, -0.52), v(0.32, 0.17, 0.12));
+    for x in [-1.0f32, 1.0] {
+        p.plain(c, head, &k.dark, v(x * 0.08, 0.03, -0.585), v(0.09, 0.05, 0.02));
+        p.plain(c, head, &k.teeth, v(x * 0.17, -0.22, -0.6), v(0.06, 0.13, 0.06));
+    }
+    p.plain(c, head, &k.face, v(0.0, -0.1, -0.53), v(0.58, 0.18, 0.32));
+    // Lower jaw: a pivot so it opens.
+    let jaw = p.pivot(c, head, v(0.0, -0.17, -0.3));
+    p.plain(c, jaw, &k.face, v(0.0, -0.1, -0.22), v(0.52, 0.17, 0.42));
+    p.plain(c, jaw, &k.dark, v(0.0, 0.0, -0.24), v(0.44, 0.04, 0.34));
+    for x in [-1.0f32, 1.0] {
+        p.plain(c, jaw, &k.teeth, v(x * 0.13, 0.03, -0.38), v(0.05, 0.08, 0.05));
+    }
+    p.fur(c, jaw, Dark, v(0.0, -0.13, 0.0), v(0.6, 0.14, 0.22), 0.7);
     let mut shoulders = [root; 2];
     let mut elbows = [root; 2];
+    let mut hands = [root; 2];
     let mut hips = [root; 2];
     for (i, x) in [-1.0f32, 1.0].into_iter().enumerate() {
-        let sh = pivot(commands, root, Vec3::new(x * 1.05, 2.3, -0.1));
-        boxed(commands, sh, fur, Vec3::new(0.0, -0.55, 0.0), Vec3::new(0.6, 1.2, 0.6));
-        let el = pivot(commands, sh, Vec3::new(0.0, -1.1, 0.0));
-        boxed(commands, el, fur, Vec3::new(0.0, -0.5, 0.0), Vec3::new(0.52, 1.0, 0.52));
-        boxed(commands, el, &kit.skin, Vec3::new(0.0, -1.08, -0.04), Vec3::new(0.55, 0.3, 0.6));
-        let hip = pivot(commands, root, Vec3::new(x * 0.5, 1.0, 0.35));
-        boxed(commands, hip, fur, Vec3::new(0.0, -0.42, 0.0), Vec3::new(0.55, 0.85, 0.6));
-        boxed(commands, hip, &kit.skin, Vec3::new(0.0, -0.92, -0.12), Vec3::new(0.55, 0.16, 0.8));
+        // Arms: a thick deltoid, a long shaggy upper arm and forearm.
+        let sh = p.pivot(c, root, v(x * 1.2, 2.35, -0.35));
+        p.fur(c, sh, Dark, v(0.0, -0.1, 0.0), v(0.9, 0.7, 0.9), 1.3);
+        p.fur(c, sh, Dark, v(0.0, -0.65, 0.0), v(0.78, 1.15, 0.78), 1.4);
+        let el = p.pivot(c, sh, v(0.0, -1.15, 0.0));
+        p.fur(c, el, Dark, v(0.0, -0.34, 0.0), v(0.72, 0.74, 0.72), 1.3);
+        // A glowing spirit cuff at the wrist.
+        p.plain(c, el, &k.hide, v(0.0, -0.8, 0.0), v(0.98, 0.16, 0.98));
+        p.plain(c, el, &k.spirit, v(0.0, -0.8, 0.0), v(1.0, 0.06, 1.0));
+        // Hand: the palm, four knuckles it walks on and a thumb.
+        let hand = p.pivot(c, el, v(0.0, -0.9, 0.0));
+        p.plain(c, hand, &k.face, v(0.0, -0.1, 0.0), v(0.62, 0.3, 0.66));
+        for f in 0..4 {
+            let fx = (f as f32 - 1.5) * 0.15;
+            p.plain(c, hand, &k.skin, v(fx, -0.27, -0.2), v(0.13, 0.18, 0.17));
+        }
+        p.plain(c, hand, &k.skin, v(-x * 0.33, -0.17, -0.12), v(0.12, 0.14, 0.2));
+        // Legs: short thigh and shin, broad dark feet.
+        let hip = p.pivot(c, root, v(x * 0.52, 1.0, 0.35));
+        p.fur(c, hip, Dark, v(0.0, -0.27, 0.0), v(0.62, 0.6, 0.66), 1.0);
+        p.fur(c, hip, Dark, v(0.0, -0.66, -0.02), v(0.5, 0.36, 0.55), 0.9);
+        p.plain(c, hip, &k.face, v(0.0, -0.92, -0.14), v(0.56, 0.16, 0.86));
+        for f in 0..3 {
+            p.plain(c, hip, &k.skin, v((f as f32 - 1.0) * 0.17, -0.94, -0.6), v(0.14, 0.12, 0.1));
+        }
         shoulders[i] = sh;
         elbows[i] = el;
+        hands[i] = hand;
         hips[i] = hip;
     }
-    (root, Rig { torso, head, shoulders, elbows, hips })
+    (root, Rig { torso, head, jaw, shoulders, elbows, hands, hips })
 }
 
 /// Before the fight: wait for the ancestor's cutscene to end, then drop in.
@@ -426,6 +602,13 @@ fn think(
         }
     }
     for (e, mut b) in &mut bodies {
+        if b.held {
+            // Held for a screenshot: just kept standing on the ground once it's loaded.
+            if let Some(y) = top(b.g.pos.x, b.g.pos.z, b.g.pos.y + 6.0) {
+                b.g.pos.y = y;
+            }
+            continue;
+        }
         if b.waiting.is_some() || !b.g.alive() {
             continue;
         }
@@ -555,7 +738,7 @@ fn music(
 }
 
 /// Pose the rig from what it's doing; hurt flashes fade.
-fn draw(time: Res<Time>, book: Res<GorillaBook>, mut bodies: Query<(Entity, &mut GorillaBody)>, mut tfs: Query<&mut Transform>, mut materials: ResMut<Assets<StandardMaterial>>) {
+fn draw(time: Res<Time>, book: Res<GorillaBook>, mut bodies: Query<(Entity, &mut GorillaBody)>, mut tfs: Query<&mut Transform>, mut materials: ResMut<Assets<FurMaterial>>) {
     use std::f32::consts::PI;
     let k = &book.kind;
     let dt = time.delta_secs();
@@ -569,6 +752,8 @@ fn draw(time: Res<Time>, book: Res<GorillaBook>, mut bodies: Query<(Entity, &mut
         let swing = phase.sin();
         // Shoulder pitch (0 hanging, positive forward/up), elbow bend, hip pitch, torso lean, head pitch.
         let (mut arm, mut elbow, mut hip, mut lean, mut nod) = ([swing * 0.6, -swing * 0.6], [0.2, 0.2], [-swing * 0.5, swing * 0.5], 0.45, -0.25);
+        // Jaw open (radians) and wrist bend.
+        let (mut jaw, mut wrist) = (0.05 + 0.03 * (t * 1.3).sin(), [0.0f32, 0.0]);
         match g.mode {
             Mode::Leap | Mode::Swing => {
                 arm = [PI * 0.95, PI * 0.95];
@@ -585,17 +770,22 @@ fn draw(time: Res<Time>, book: Res<GorillaBook>, mut bodies: Query<(Entity, &mut
                 let f = (g.timer / k.swipe_windup).clamp(0.0, 1.0);
                 arm[1] = if f > 0.15 { -0.8 * (1.0 - f) - 0.6 } else { 2.0 };
                 elbow[1] = 0.6;
+                wrist[1] = -0.5;
+                jaw = 0.35;
             }
             Mode::Grab => {
                 arm = [1.4, 1.4];
                 elbow = [0.4, 0.4];
                 lean = 0.6;
+                wrist = [-0.6, -0.6];
+                jaw = 0.25;
             }
             Mode::Hold => {
                 arm = [PI * 0.9, PI * 0.9];
                 elbow = [0.3, 0.3];
                 lean = 0.05;
                 nod = 0.3;
+                jaw = 0.45;
             }
             Mode::Pound => {
                 // Fists come down on each boom and climb back up for the next.
@@ -606,14 +796,16 @@ fn draw(time: Res<Time>, book: Res<GorillaBook>, mut bodies: Query<(Entity, &mut
                 lean = 0.2 + 0.4 * (1.0 - up);
                 nod = 0.2;
                 hip = [0.0, 0.0];
+                jaw = 0.15 + 0.4 * (1.0 - up);
             }
             Mode::Recover => {
                 // A roar: chest out, head back, arms wide.
                 arm = [0.9, 0.9];
                 lean = 0.0;
                 nod = 0.5 + 0.05 * (t * 30.0).sin();
+                jaw = 0.6;
             }
-            Mode::Chase if g.vel.length() < 0.2 => {
+            Mode::Chase if g.vel.length() < 0.2 && !b.held => {
                 // Standing: breathing, the odd chest beat.
                 let beat = ((t * 1.7).sin() * 0.5 + 0.5).powi(8);
                 arm = [0.9 * beat, 0.9 * beat];
@@ -629,17 +821,20 @@ fn draw(time: Res<Time>, book: Res<GorillaBook>, mut bodies: Query<(Entity, &mut
         };
         set(&mut tfs, r.torso, Quat::from_rotation_x(-lean));
         set(&mut tfs, r.head, Quat::from_rotation_x(lean + nod));
+        set(&mut tfs, r.jaw, Quat::from_rotation_x(jaw));
         for i in 0..2 {
             let side = if i == 0 { 1.0 } else { -1.0 };
-            set(&mut tfs, r.shoulders[i], Quat::from_rotation_x(arm[i]) * Quat::from_rotation_z(side * 0.15));
+            set(&mut tfs, r.shoulders[i], Quat::from_rotation_x(arm[i]) * Quat::from_rotation_z(-side * 0.22));
             set(&mut tfs, r.elbows[i], Quat::from_rotation_x(elbow[i]));
+            // Knuckles stay under the hand while it walks.
+            set(&mut tfs, r.hands[i], Quat::from_rotation_x(wrist[i] - (arm[i] - elbow[i]).clamp(-0.8, 0.8) * 0.5));
             set(&mut tfs, r.hips[i], Quat::from_rotation_x(hip[i]));
         }
         if b.flash > 0.0 {
             b.flash = (b.flash - dt).max(0.0);
             let f = b.flash / HURT_FLASH;
-            if let Some(mut m) = materials.get_mut(&b.mat) {
-                m.base_color = b.base.mix(&Color::srgb(0.9, 0.2, 0.15), f);
+            for (coat, base) in &b.coats {
+                coat.set_color(base.mix(&Color::srgb(0.9, 0.2, 0.15), f), &mut materials);
             }
         }
     }

@@ -67,6 +67,15 @@ pub struct GorillaKind {
     pub skin: (f32, f32, f32),
     pub chest: (f32, f32, f32),
     pub eyes: (f32, f32, f32),
+    /// The silver saddle down its back.
+    pub silver: (f32, f32, f32),
+    /// Its glowing spirit marks.
+    pub spirit: (f32, f32, f32),
+    /// Drum wood and belt leather.
+    pub wood: (f32, f32, f32),
+    pub hide: (f32, f32, f32),
+    /// Its fur (`game::fur`); the silver back is a little shorter.
+    pub coat: crate::fur::FurStyle,
 }
 
 pub fn load(text: &str) -> Result<GorillaKind, String> {

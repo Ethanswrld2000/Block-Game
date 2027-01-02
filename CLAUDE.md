@@ -1175,6 +1175,16 @@ This is not a Minecraft clone: original names, art, creatures and systems only.
   staggers you if you're on the ground within `pound_radius`. Track: `boss_gorilla` (`gen_placeholder_sounds.py --only boss_`,
   120 bpm, 48 beats = 24 s, drop on beat 0; keep the timing if it's replaced). Ctrl+Shift+G or the dev menu's Creatures tab
   spawns one ahead (no cutscene). Not saved.
+  Look (Ethan: greatly updated): a furred silverback (dark coat, silver saddle down the back, tall crest, black face with
+  a heavy brow, sunk glowing amber eyes, a jaw pivot with fangs that opens to roar, swipe and pound, knuckle pads, glowing
+  teal spirit cuffs and chest chevrons, a belt with a string of teeth and two bongo drums); health 560.
+  `BLOCKGAME_GORILLA=<blocks ahead>[:roar|pound|swipe|hold]` holds one still on the ground ahead of the camera.
+- Fur: `game::fur` (reusable; the gorilla is its only user so far). Shell texturing, as in Viva Piñata and Shadow of the
+  Colossus: each furred box is drawn `layers` + 1 times, each shell pushed out along the face normals (`shell_mesh`, UVs in
+  blocks from the base box so strands line up) and drooping a little; `assets/shaders/fur.wesl` cuts each shell away where
+  its height is over the strand's hashed length (strands on a grid of `density` per block, clumped), darkens roots, lightens
+  tips, sways the tips in whole pixels. Only the base shell casts shadows. `FurStyle` comes from data (gorilla.ron `coat`);
+  `Coat::new` makes the shell materials, `Coat::spawn_box` a furred box, `Coat::set_color` tints it (hurt flash).
 - Ropes and hanging vines: `game::rope`. Blocks `rope` and `hanging_vine` are `shape: rope` (hang from the block or rope above,
   `BlockDef::supports`; not in the chunk mesh: `World::rope_events` feeds `rope::Ropes`, which draws each column as one `Strand`
   entity, crossed quads with the block's tile, so a vine is a rope with another tile). Use (E) within `rope::REACH` of a strand
