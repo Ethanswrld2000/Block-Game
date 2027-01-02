@@ -16,8 +16,11 @@
     sharpen: Some((work: 4, seconds: 600.0, speed: 1.6)),
     study: Some((work: 3)),
     recipes: [
-        // The crafting mat: tools, weapons, armor, clothes, and the carpentry station.
+        // The crafting mat: tools, weapons, armor, clothes, and the stations (also at the carpentry station).
         (station: "camp_mat", mix: [("raw_wood", 4), ("stick", 2)], work: 3, makes: ("carpentry_station", 1)),
+        (station: "camp_mat", mix: [("small_rock", 4), ("stick", 4), ("mud", 2)], work: 4, makes: ("cooking_pot", 1)),
+        (station: "camp_mat", mix: [("raw_wood", 4), ("stick", 4)], work: 5, makes: ("map_table", 1)),
+        (station: "camp_mat", mix: [("glass", 2), ("wood_slats", 2), ("small_rock", 2)], work: 4, makes: ("alchemy_station", 1)),
         (station: "camp_mat", mix: [("small_rock", 2), ("stick", 1)], work: 3, makes: ("rough_axe", 1)),
         (station: "camp_mat", mix: [("small_rock", 3), ("stick", 1)], work: 4, makes: ("stone_pickaxe", 1)),
         (station: "camp_mat", mix: [("cobblestone", 3), ("stick", 1)], work: 5, makes: ("stone_pickaxe", 1)),
