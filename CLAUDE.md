@@ -1045,6 +1045,17 @@ This is not a Minecraft clone: original names, art, creatures and systems only.
   the visit, their fall rolls the astral loot (tag `TAG | 0x60`); `spawn.areas` is empty for now (Ethan: not in the jungle).
   Dev menu Creatures tab "Eyeball wizard"; `SpawnWizard`.
   Not saved. Screenshots: `BLOCKGAME_WIZARD=stalk|channel|meteor`.
+- Mermaid: `game::mermaid` (numbers and colours in `assets/data/mermaid.ron`, pure rules in `mermaid::rules`). A drowned
+  spirit of the Flooded Crypt with its own box model (tail of 4 joints beating front to back down to the flukes, shell top
+  and belt, long hair, fin ears, glowing eyes, coral crown) floating `hover` over solid ground (never over a drop deeper than
+  `ledge`, so over the crypt it keeps to the pillars). Wander -> Stalk (keeps `keep_near`..`keep_far`, circling) -> Windup
+  every `throw_every` s (trident drawn back over the shoulder, the tell) -> throws a trident (`rules::Flight`, a low arc,
+  aimed `trident.lead` of the way ahead of where you're going) -> Rearm (empty hand, a new trident forms) -> Stalk. A raised
+  guard blocks a trident (costs stamina), otherwise Piercing damage; thrown ones stick where they land for `stick` s. A blow
+  knocks it back and breaks the throw. Astral places in `spawn.areas` (2, the Flooded Crypt) get them through portals near
+  you, nothing before the calm start ends, then one at a time (`rules::cap`, +1 per 4 minutes, up to 3); they go with the
+  visit, their fall rolls the astral loot (tag `TAG | 0x60`). Dev menu Creatures tab "Mermaid". Not saved.
+  Screenshots: `BLOCKGAME_MERMAID=stalk|windup|throw`.
 - Void prism: off for now (Ethan: doesn't match the art style; prism.ron `enabled: false`: it never comes on the plane, Ctrl+Shift+L
   does nothing, and it isn't in the dev menu; the code stays). `game::prism` (numbers in `assets/data/prism.ron`, pure rules in `prism::rules`). A floating double pyramid
   (dark violet body, glowing green seam and edges, `double_pyramid` mesh) of the astral plane. Drift (hovers `range` 14

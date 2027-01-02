@@ -1,0 +1,68 @@
+// The mermaid (`game::mermaid`): a drowned spirit of the Flooded Crypt that swims through the air a little
+// over the stone, keeps its distance and throws tridents at you. Sizes and distances in blocks, speeds in
+// blocks per second, times in seconds.
+(
+    name: "Drowned Mermaid",
+    // How far the tip of its tail floats over the ground, and how far it bobs up and down.
+    hover: 1.0,
+    bob: 0.2,
+    health: 20.0,
+    // Swimming speed through the air and how fast it gets up to it.
+    speed: 3.6,
+    accel: 4.0,
+    // How far it drifts from where it came in, and seconds between wander goals.
+    roam: 10.0,
+    wander_every: 5.0,
+    // Notices you within this, loses you past `forget`.
+    sense: 30.0,
+    forget: 48.0,
+    // It keeps this far from you, circling.
+    keep_near: 8.0,
+    keep_far: 15.0,
+    // Seconds between throws (a little either way), and before its first once it sees you.
+    throw_every: 4.5,
+    first_throw: 2.0,
+    // Trident drawn back over its shoulder this long (the tell), then thrown.
+    windup: 0.9,
+    // Empty-handed this long while a new trident forms in its hand.
+    rearm: 1.4,
+    // A blow knocks it back this hard and breaks off its throw for this long.
+    knock: 7.0,
+    hurt_time: 0.5,
+    // It won't swim over a drop deeper than this below its usual height (so it stays over the stone).
+    ledge: 2.0,
+    xp: 12.0,
+    trident: (
+        speed: 24.0,
+        gravity: 9.0,
+        damage: 6.0,
+        // How much of your movement it aims ahead for (0 = at you, 1 = where you'll be).
+        lead: 0.6,
+        // Stuck in the ground or a wall this long, then it fades.
+        stick: 5.0,
+        // Gone after this long in the air.
+        life: 4.0,
+    ),
+    // On the astral plane: places (astral.ron `chain`) it comes to (2 = the Flooded Crypt). Nothing comes before
+    // the calm start's end (threat 4); from then like the wizard, one at first, more the longer you stay.
+    spawn: (
+        areas: [2],
+        first: 40.0,
+        every: 70.0,
+        every_min: 30.0,
+        cap: 1,
+        cap_per_minute: 0.25,
+        cap_max: 3,
+        // It comes in over an island this far from you.
+        near: 16.0,
+        far: 26.0,
+    ),
+    tail_color: (0.08, 0.38, 0.42),
+    fin_color: (0.36, 0.80, 0.72),
+    skin_color: (0.58, 0.74, 0.78),
+    hair_color: (0.20, 0.13, 0.38),
+    eye_color: (0.55, 1.0, 0.80),
+    shell_color: (0.62, 0.42, 0.80),
+    trident_color: (0.66, 0.80, 0.78),
+    glint_color: (0.35, 0.95, 0.75),
+)
