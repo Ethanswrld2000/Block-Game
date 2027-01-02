@@ -159,6 +159,8 @@ struct Ids {
     sky_shrine: BlockId,
     /// Vines clinging to the north, south, east and west side of their cell.
     vine: [BlockId; 4],
+    /// A free-hanging vine you can swing on (`shape: rope`): the astral jungle's strands.
+    hanging_vine: BlockId,
     /// Twigs poking out of the trunk beside them, by the side they're attached to.
     twig: [BlockId; 4],
     pebble: BlockId,
@@ -263,6 +265,7 @@ impl WorldGen {
             stone: b("stone")?,
             deeprock: b("deeprock")?,
             vine: [b("vine_north")?, b("vine_south")?, b("vine_east")?, b("vine_west")?],
+            hanging_vine: b("hanging_vine")?,
             twig: [b("twig_north")?, b("twig_south")?, b("twig_east")?, b("twig_west")?],
             pebble: b("pebble")?,
             moss: b("moss")?,
@@ -1033,7 +1036,7 @@ mod tests {
                 }
                 for st in area.strands(&isle, &flora).into_iter().take(6) {
                     let b = at(st.x, st.bottom(), st.z);
-                    vines += g.ids.vine.contains(&b) as usize;
+                    vines += (b == g.ids.hanging_vine) as usize;
                 }
             }
         }

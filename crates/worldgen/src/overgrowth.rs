@@ -321,7 +321,7 @@ impl crate::WorldGen {
             let (lo, hi) = flora.def.vine_len;
             let len = lo + ((k >> 20) % (hi - lo + 1).max(1) as u64) as i32;
             for j in 1..=len {
-                c.fill(x, bottom - j, z, self.ids.vine[(k >> 40) as usize % 4]);
+                c.fill(x, bottom - j, z, self.ids.hanging_vine);
             }
         }
         if flora.plants.is_empty() || unit(k.rotate_left(8)) >= flora.def.plant_share {
@@ -354,9 +354,9 @@ impl crate::WorldGen {
             area.tree_strands(isle, t, &flora.def, &mut strands);
         }
         for s in strands {
-            let vine = self.ids.vine[(hash3(area.seed, s.x, s.top, s.z) >> 9) as usize % 4];
+            // Swingable strands (`game::rope`), not the flat wall vines.
             for y in s.bottom()..=s.top {
-                c.fill(s.x, y, s.z, vine);
+                c.fill(s.x, y, s.z, self.ids.hanging_vine);
             }
         }
         // Bushes: leafy mounds, a few per tree, off the paths and the middle.
