@@ -436,9 +436,10 @@ pub fn update_sky(
         mat.extension.params = SkyParams {
             zenith: zenith.extend(1.0),
             horizon: horizon.extend(1.0),
-            sun_dir: sun.extend(glow_amount),
+            sun_dir: sun.extend(if on_plane { 0.0 } else { glow_amount }),
             sun_color: sc.extend(1.0),
-            moon_dir: moon.extend(0.35 + 0.65 * (1.0 - day)),
+            // No moon on the astral plane (0 = not drawn at all; it used to show below you).
+            moon_dir: moon.extend(if on_plane { 0.0 } else { 0.35 + 0.65 * (1.0 - day) }),
             extra: Vec4::new((1.0 - smoothstep(-0.32, -0.08, sun.y)) * 1.4, lit, flash * if on_plane { RIFT_DOME_FLASH } else { 0.6 }, cloudy),
             star_x: inv.x_axis.extend(0.0),
             star_y: inv.y_axis.extend(0.0),
