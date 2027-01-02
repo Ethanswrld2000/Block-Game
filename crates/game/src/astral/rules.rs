@@ -188,6 +188,29 @@ pub fn late(seconds: f32) -> Pressure {
     }
 }
 
+/// Wave foes come in this far (flat blocks) from you: inside a foe's sight (the jaguar sees 34), so it
+/// finds you, but not on top of you.
+pub const WAVE_NEAR: f32 = 14.0;
+pub const WAVE_FAR: f32 = 30.0;
+/// Spots tried on each island for each wave foe.
+pub const WAVE_TRIES: usize = 6;
+/// A wave foe whose home is this far from you is left behind and goes, making room for new ones.
+pub const WAVE_GONE: f32 = 90.0;
+
+/// The spot a wave foe comes in at: one of those between `WAVE_NEAR` and `WAVE_FAR` (flat) from you, picked
+/// by `roll` (0..1), else the one nearest that band. `None` only for no spots.
+pub fn wave_spot(spots: &[[f32; 3]], you: [f32; 3], roll: f32) -> Option<usize> {
+    let off = |p: &[f32; 3]| {
+        let d = ((p[0] - you[0]).powi(2) + (p[2] - you[2]).powi(2)).sqrt();
+        if d < WAVE_NEAR { WAVE_NEAR - d } else { (d - WAVE_FAR).max(0.0) }
+    };
+    let fits: Vec<usize> = (0..spots.len()).filter(|&i| off(&spots[i]) == 0.0).collect();
+    if !fits.is_empty() {
+        return Some(fits[((roll * fits.len() as f32) as usize).min(fits.len() - 1)]);
+    }
+    (0..spots.len()).min_by(|&a, &b| off(&spots[a]).total_cmp(&off(&spots[b])))
+}
+
 /// Threat levels shown on screen, 1..=`THREAT_NAMES.len()`: one more every
 /// `THREAT_STEP` seconds, following `pressure` (which it only describes).
 pub const THREAT_STEP: f32 = 120.0;
@@ -265,6 +288,20 @@ mod tests {
         // It levels off instead of running away.
         assert_eq!(pressure(1e6), Pressure { every: 8.0, group: 5, boost: 3.0, elite: 0.35, cap: 12 });
         assert!(boss_boost(1e6) <= 1.8);
+    }
+
+    #[test]
+    fn wave_foes_come_in_where_they_can_see_you() {
+        let you = [0.0, 0.0, 0.0];
+        // Islands away (what left the jungle empty: foes 65-86 blocks out never saw you) lose to one in range.
+        let spots = [[70.0, 0.0, 0.0], [0.0, 0.0, -86.0], [5.0, 0.0, 20.0], [3.0, 0.0, 1.0]];
+        assert_eq!(wave_spot(&spots, you, 0.9), Some(2));
+        let two = [[20.0, 0.0, 0.0], [70.0, 0.0, 0.0], [0.0, 0.0, 25.0]];
+        assert_eq!((wave_spot(&two, you, 0.0), wave_spot(&two, you, 0.99)), (Some(0), Some(2)));
+        // None in range: the nearest to it (the start island's spots sit inside `WAVE_NEAR`).
+        assert_eq!(wave_spot(&[[70.0, 0.0, 0.0], [40.0, 0.0, 0.0], [9.0, 0.0, 0.0]], you, 0.5), Some(2));
+        assert_eq!(wave_spot(&[], you, 0.5), None);
+        assert!(WAVE_FAR < 34.0, "inside the jaguar's sight");
     }
 
     #[test]

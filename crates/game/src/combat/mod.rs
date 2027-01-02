@@ -176,11 +176,13 @@ pub struct SpawnFoe {
     pub elite: bool,
     /// Comes in through a blue flame portal (`portal`); not for foes back from a save.
     pub portal: bool,
+    /// Knows where you are from the start and comes for you (`Brain::hunt`), seen or not.
+    pub hunt: bool,
 }
 
 impl SpawnFoe {
     pub fn new(kind: usize, at: Vec3) -> Self {
-        Self { kind, at, boost: 1.0, tag: 0, home: None, health: None, elite: false, portal: true }
+        Self { kind, at, boost: 1.0, tag: 0, home: None, health: None, elite: false, portal: true, hunt: false }
     }
 }
 
@@ -497,7 +499,13 @@ fn spawn(
         let foe = Foe {
             kind: m.kind,
             health: m.health.unwrap_or(max_health),
-            brain: Brain::new(&k.style, dice.0.next()),
+            brain: {
+                let mut b = Brain::new(&k.style, dice.0.next());
+                if m.hunt {
+                    b.hunt();
+                }
+                b
+            },
             vel: Vec3::ZERO,
             yaw,
             on_ground: false,
