@@ -368,6 +368,7 @@ fn run_visit(
     if v.seconds < v.next_wave {
         return;
     }
+    let first = v.next_wave == rules::FIRST_WAVE;
     v.next_wave = v.seconds + p.every;
     if live >= p.cap {
         return;
@@ -384,7 +385,7 @@ fn run_visit(
     if from.is_empty() || list.is_empty() {
         return;
     }
-    let n = (p.group as usize).min(p.cap - live);
+    let n = (if first { rules::FIRST_GROUP } else { p.group } as usize).min(p.cap - live);
     // Your own island (the start one too) can send them, so a foe isn't always an island or more away,
     // past where it can see you (the islands round the start are 50-90 blocks off).
     if let Some(i) = here.filter(|i| i.kind != IsleKind::Boss && !from.iter().any(|f| f.cell == i.cell)) {
@@ -561,3 +562,4 @@ mod tests {
         assert!(!is_astral(crate::delve::tag(4, 1, true)));
     }
 }
+

@@ -132,6 +132,9 @@ pub struct Brain {
     attacks: u32,
     /// Has it already reacted to your swing under way?
     reacted: bool,
+    /// Sent at you (`hunt`): whenever it has lost you (you flew, or got far), it takes up the hunt again
+    /// as soon as you're back within `forget`, seen or not.
+    pub hunts: bool,
 }
 
 /// What it notices this frame.
@@ -198,6 +201,7 @@ impl Brain {
             heavy: false,
             attacks: 0,
             reacted: false,
+            hunts: false,
         }
     }
 
@@ -245,7 +249,7 @@ impl Brain {
             // Back home it can notice you again (not while walking home past
             // the leash, or it would turn round at once).
             let home = s.from_home < t.leash * 0.6;
-            if home && s.sees && s.dist < t.sight {
+            if home && ((s.sees && s.dist < t.sight) || (self.hunts && s.dist < t.forget)) {
                 self.aware = true;
                 self.set(Tactic::Approach, 0.0);
             } else if self.tactic == Tactic::Attack || (self.tactic == Tactic::Stagger && self.timer > 0.0) {
@@ -397,6 +401,7 @@ impl Brain {
 
     /// Sent at you (the astral plane's waves): it knows where you are and comes, seen or not.
     pub fn hunt(&mut self) {
+        self.hunts = true;
         self.aware = true;
         self.set(Tactic::Approach, 0.0);
     }
@@ -508,6 +513,15 @@ mod tests {
         for _ in 0..30 {
             b.step(&hidden, &t, &mut rng, 0.1);
         }
+        assert!(b.aware && b.tactic == Tactic::Approach, "{:?}", b.tactic);
+        // You fly (it can't fight you: distance reads as endless), it gives up...
+        let mut gone = near(20.0);
+        gone.sees = false;
+        gone.dist = f32::MAX;
+        b.step(&gone, &t, &mut rng, 0.1);
+        assert!(!b.aware);
+        // ...and once you land it comes again, still unseen (Ethan's flying visit: nothing ever came back).
+        b.step(&hidden, &t, &mut rng, 0.1);
         assert!(b.aware && b.tactic == Tactic::Approach, "{:?}", b.tactic);
     }
 
