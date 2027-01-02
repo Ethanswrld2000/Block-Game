@@ -96,6 +96,7 @@
         (station: "carpentry_bench", mix: [("planks", 6), ("stick", 2)], work: 6, makes: ("wooden_door", 1), unlock: "tier:2"),
         (station: "carpentry_bench", mix: [("planks", 4), ("stick", 4)], work: 5, makes: ("chair", 1), unlock: "tier:2"),
         (station: "carpentry_bench", mix: [("planks", 6), ("stick", 4)], work: 6, makes: ("table", 1), unlock: "tier:2"),
+        (station: "carpentry_bench", mix: [("planks", 6), ("stick", 4), ("cordage", 2)], work: 6, makes: ("boat", 1), unlock: "tier:2"),
         (station: "carpentry_bench", mix: [("sand", 4)], work: 4, makes: ("glass", 2), unlock: "tier:3"),
         (station: "carpentry_bench", mix: [("glass", 2)], work: 3, makes: ("window", 2), unlock: "tier:3"),
         (station: "carpentry_bench", mix: [("planks", 8), ("cordage", 6), ("hide", 4), ("raw_iron", 6)], work: 10, makes: ("airship", 1), unlock: "tier:5"),

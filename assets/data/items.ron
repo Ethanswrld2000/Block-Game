@@ -84,6 +84,7 @@
         (name: "mushroom_cap", title: "Mushroom Cap", kind: Block("mushroom_cap"), mass: 0.6),
         // Machines, built at the machination table and set down in the world (machines.ron).
         (name: "airship", title: "Airship", kind: Machine("airship"), mass: 12.0, size: (3, 2), stack: 1),
+        (name: "boat", title: "Rowboat", kind: Machine("boat"), mass: 8.0, size: (3, 1), stack: 1),
         // Stations: right click the ground to set one down; crouch and right click it with an empty hand to pick it up.
         (name: "crafting_mat", title: "Crafting Mat", kind: Station("camp_mat"), mass: 2.0, size: (2, 1), stack: 1),
         (name: "carpentry_station", title: "Carpentry Station", kind: Station("carpentry_bench"), mass: 10.0, size: (2, 2), stack: 1),

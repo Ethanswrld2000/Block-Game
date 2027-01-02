@@ -1,0 +1,129 @@
+// Ghost ships (game::ghost_ship, pure rules in ghost_ship::rules): drowned ships of the Flooded Crypt that sail
+// its water, find their way round anything that isn't water, and make passes at you, running past broadside and
+// coming back the other way, firing a cannon whenever you're off one side. Each has a ghostly crew: a captain at
+// the helm, two rowers and two at the cannons. The legendary ship can also leave the water and fly its passes
+// over you. Sizes in blocks, speeds in blocks per second, times in seconds.
+(
+    ships: [
+        (
+            id: "ghost_ship",
+            name: "Ghost Ship",
+            health: 90.0,
+            // On the water: full speed, degrees per second turning, seconds to come up to speed.
+            sail: (speed: 6.0, turn: 38.0, ease: 1.6),
+            // Half its width and length on the water.
+            hull: (half: (1.5, 4.6)),
+            scale: 1.0,
+            sense: 60.0,
+            forget: 95.0,
+            // A pass runs this far to your side and this far past you before it turns back.
+            pass_side: 6.0,
+            pass_reach: 18.0,
+            // Cannons: range, half the arc off the beam (degrees), seconds to reload each, first shot after seeing you.
+            fire_range: 32.0,
+            arc: 35.0,
+            reload: 5.0,
+            first_shot: 3.0,
+            // The ball: muzzle speed, damage where it lands (less out to `splash`), aim wobble.
+            ball_speed: 24.0,
+            ball_damage: 7.0,
+            splash: 1.8,
+            spread: 1.2,
+            xp: 30.0,
+            hull_color: (0.20, 0.24, 0.26),
+            trim_color: (0.30, 0.40, 0.42),
+            sail_color: (0.55, 0.70, 0.72),
+            glow_color: (0.35, 0.95, 0.85),
+        ),
+        (
+            id: "legendary_ghost_ship",
+            name: "The Hollow Regent",
+            health: 340.0,
+            sail: (speed: 7.0, turn: 34.0, ease: 1.8),
+            hull: (half: (1.9, 5.8)),
+            scale: 1.3,
+            sense: 90.0,
+            forget: 140.0,
+            pass_side: 6.0,
+            pass_reach: 22.0,
+            fire_range: 38.0,
+            arc: 40.0,
+            reload: 3.0,
+            first_shot: 2.0,
+            ball_speed: 26.0,
+            ball_damage: 11.0,
+            splash: 2.4,
+            spread: 0.9,
+            xp: 150.0,
+            // It leaves the water: keel this far over your head on a pass, speeds, turning, and how long it
+            // sails before lifting off and flies before coming back down to its water.
+            fly: Some((height: 4.5, speed: 9.0, climb: 4.0, turn: 45.0, sail_time: 30.0, fly_time: 35.0)),
+            hull_color: (0.14, 0.12, 0.18),
+            trim_color: (0.62, 0.52, 0.26),
+            sail_color: (0.40, 0.75, 0.55),
+            glow_color: (0.45, 1.0, 0.55),
+        ),
+    ],
+    // On the astral plane: places (astral.ron `chain`) with water (2 = the Flooded Crypt). Like the plane's other
+    // creatures they wait for the calm start (threat 1-3) to end and count from there: the first after `first`,
+    // then one every `every` (easing to `every_min`), at most `cap` at once (one more each 1 / `cap_per_minute`
+    // minutes, up to `cap_max`). They come up out of the water `near`..`far` from you. The legendary ship: rolled
+    // at `legendary_chance` each time one is due from threat `legendary_threat`, once per visit.
+    spawn: (
+        areas: [2],
+        first: 45.0,
+        every: 90.0,
+        every_min: 45.0,
+        cap: 1,
+        cap_per_minute: 0.2,
+        cap_max: 3,
+        near: 30.0,
+        far: 55.0,
+        legendary_threat: 7,
+        legendary_chance: 0.35,
+    ),
+    // The crew (npc rigs, see-through like the other ghosts).
+    crew: (
+        captain: (
+            skin: (0.60, 0.70, 0.72),
+            hair: (0.20, 0.22, 0.24),
+            shirt: (0.16, 0.18, 0.30),
+            trousers: (0.12, 0.13, 0.18),
+            boots: (0.10, 0.09, 0.08),
+            iris: (0.40, 0.95, 0.85),
+            extras: [
+                // A tricorn-ish hat and a long coat's tails.
+                (on: Head, size: (0.62, 0.10, 0.52), at: (0.0, 0.45, 0.0), color: (0.10, 0.10, 0.14)),
+                (on: Head, size: (0.40, 0.16, 0.36), at: (0.0, 0.55, 0.0), color: (0.10, 0.10, 0.14)),
+                (on: Head, size: (0.42, 0.04, 0.04), at: (0.0, 0.52, -0.27), color: (0.70, 0.58, 0.28)),
+                (on: Hips, size: (0.50, 0.40, 0.30), at: (0.0, -0.22, 0.02), color: (0.16, 0.18, 0.30)),
+            ],
+        ),
+        rower: (
+            skin: (0.58, 0.68, 0.70),
+            hair: (0.25, 0.24, 0.22),
+            shirt: (0.55, 0.55, 0.50),
+            trousers: (0.24, 0.24, 0.30),
+            boots: (0.12, 0.10, 0.08),
+            iris: (0.40, 0.95, 0.85),
+            extras: [
+                // A knotted headscarf.
+                (on: Head, size: (0.48, 0.12, 0.48), at: (0.0, 0.40, 0.0), color: (0.45, 0.16, 0.14)),
+            ],
+        ),
+        gunner: (
+            skin: (0.58, 0.68, 0.70),
+            hair: (0.10, 0.10, 0.10),
+            shirt: (0.30, 0.34, 0.36),
+            trousers: (0.20, 0.18, 0.16),
+            boots: (0.12, 0.10, 0.08),
+            iris: (0.40, 0.95, 0.85),
+            extras: [
+                // A leather apron.
+                (on: Torso, size: (0.46, 0.50, 0.05), at: (0.0, 0.10, -0.2), color: (0.30, 0.22, 0.14)),
+            ],
+        ),
+    ),
+    rise: 3.5,
+    sink: 5.0,
+)

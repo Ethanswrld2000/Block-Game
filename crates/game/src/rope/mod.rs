@@ -44,7 +44,7 @@ impl Plugin for RopePlugin {
                 crate::menu::GameUpdate,
                 (
                     sync_strands.before(crate::player::PlayerSet),
-                    ride.run_if(resource_equals(MoveMode::Walk)).run_if(crate::airship::not_aboard).in_set(crate::player::PlayerSet).after(crate::camera::look).before(crate::player::walk),
+                    ride.run_if(resource_equals(MoveMode::Walk)).run_if(crate::airship::not_aboard).run_if(crate::boat::not_rowing).in_set(crate::player::PlayerSet).after(crate::camera::look).before(crate::player::walk),
                     draw_strands.after(crate::player::PlayerSet),
                 ),
             );

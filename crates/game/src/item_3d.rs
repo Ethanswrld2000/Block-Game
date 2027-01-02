@@ -165,6 +165,20 @@ fn build_models(
                     })
                     .collect()
             }
+            ItemKind::Machine(name) if name == "boat" => {
+                let (boxes, wood) = crate::boat::model_boxes(&mut materials);
+                // Side on, bow to the left, both oars shipped along the hull.
+                let turn = Transform::from_rotation(Quat::from_rotation_y(-std::f32::consts::FRAC_PI_2));
+                let oars = [-1.0f32, 1.0].map(|side| (Vec3::new(0.06, 0.06, 2.6), Vec3::new(0.5 * side, 0.4, 0.2), wood.clone()));
+                boxes
+                    .into_iter()
+                    .chain(oars)
+                    .map(|(size, at, material)| {
+                        let mesh = meshes.add(Cuboid::new(size.x, size.y, size.z));
+                        (ModelPart { mesh, material, transform: turn * Transform::from_translation(at) }, size)
+                    })
+                    .collect()
+            }
             _ => match book.0.urn_of_item(&item.name) {
                 Some(def) => station(&mut meshes, &mut materials, StationKind::Urn, def.color),
                 None => Vec::new(),

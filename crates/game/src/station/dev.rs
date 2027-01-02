@@ -174,6 +174,8 @@ enum Press {
     Tensillator,
     Spider(usize),
     Gorilla,
+    /// A ghost ship of this ghost_ships.ron id.
+    GhostShip(&'static str),
     Season(usize),
     House,
     SkipTutorial,
@@ -283,7 +285,7 @@ fn pages(n: usize) -> usize {
     n.div_ceil(PER_PAGE).max(1)
 }
 
-#[allow(clippy::too_many_arguments)]
+#[allow(clippy::too_many_arguments, clippy::type_complexity)]
 pub(super) fn dev_click(
     mouse: Res<ButtonInput<MouseButton>>,
     mut wheel: MessageReader<MouseWheel>,
@@ -299,7 +301,7 @@ pub(super) fn dev_click(
     (mut world, blocks): (ResMut<crate::world::World>, Res<crate::blocks::Blocks>),
     (creatures, foes, mut spawn_creature, mut spawn_foe): (Option<Res<Kinds>>, Res<FoeBook>, MessageWriter<SpawnCreature>, MessageWriter<SpawnFoe>),
     (mut spawn_worm, mut spawn_serpent, mut spawn_watchers, mut spawn_tens, mut spawn_gorilla, mut spawn_bats, mut spawn_wizard): (MessageWriter<SpawnWorm>, MessageWriter<SpawnSerpent>, MessageWriter<crate::watcher::SpawnWatchers>, MessageWriter<crate::tensillator::SpawnTensillator>, MessageWriter<crate::gorilla::SpawnGorilla>, MessageWriter<crate::bat::SpawnBats>, MessageWriter<crate::wizard::SpawnWizard>),
-    (spiders, mut spawn_spider, mut spawn_fish): (Res<crate::spider::SpiderBook>, MessageWriter<crate::spider::SpawnSpiders>, MessageWriter<crate::fish::SpawnFish>),
+    (spiders, mut spawn_spider, mut spawn_fish, ghosts, water, mut spawn_ghost): (Res<crate::spider::SpiderBook>, MessageWriter<crate::spider::SpawnSpiders>, MessageWriter<crate::fish::SpawnFish>, Res<crate::ghost_ship::GhostBook>, Option<Res<crate::boat::Water>>, MessageWriter<crate::ghost_ship::SpawnGhostShip>),
     mut skip: Skip,
 ) {
     let scrolled: f32 = wheel.read().map(|w| w.y).sum();
@@ -456,6 +458,14 @@ pub(super) fn dev_click(
             let (at, _) = spot_ahead(&world, &blocks, player.pos, cam.forward().as_vec3());
             spawn_wizard.write(crate::wizard::SpawnWizard { at, boost: 1.0, astral: false });
             toast.write(Notice::info("Dev: an eyeball wizard is in front of you"));
+        }
+        Press::GhostShip(kind) => {
+            let seed = (player.pos.x.to_bits() as u64) << 32 | player.pos.z.to_bits() as u64;
+            if crate::ghost_ship::spawn_near(kind, &ghosts, &world, &blocks, water.as_deref(), player.pos, seed, &mut spawn_ghost) {
+                toast.write(Notice::info("Dev: a ghost ship rises near you"));
+            } else {
+                toast.write(Notice::info("Dev: no open water near enough for a ghost ship"));
+            }
         }
         Press::Serpent => {
             let fwd = cam.forward().as_vec3();
@@ -728,7 +738,7 @@ fn creatures_tab(c: &mut ChildSpawnerCommands, theme: &Theme, creatures: Option<
     let (bosses, rest): (Vec<_>, Vec<_>) = foes.kinds.iter().enumerate().partition(|(_, k)| k.boss.is_some());
     spawn_group(c, theme, "Foes", rest.into_iter().map(|(i, k)| (Press::Foe(i), k.title.clone())).collect());
     spawn_group(c, theme, "Bosses", bosses.into_iter().map(|(i, k)| (Press::Foe(i), k.title.clone())).collect());
-    spawn_group(c, theme, "Giants", vec![(Press::Worm(0), "Giant worm".to_string()), (Press::Worm(crate::worm::rules::ICE_WORM), "Ice worm".to_string()), (Press::Watchers, "Watcher angels".to_string()), (Press::Bats("spirit_bat"), "Spirit bats".to_string()), (Press::Bats("night_bat"), "Night bat".to_string()), (Press::Bats("spirit_night_bat"), "Spirit night bat".to_string()), (Press::Fish, "Flying fish".to_string()), (Press::Serpent, "Bone serpent".to_string()), (Press::Tensillator, "Tensillator".to_string()), (Press::Gorilla, "Jungle gorilla".to_string())]);
+    spawn_group(c, theme, "Giants", vec![(Press::Worm(0), "Giant worm".to_string()), (Press::Worm(crate::worm::rules::ICE_WORM), "Ice worm".to_string()), (Press::Watchers, "Watcher angels".to_string()), (Press::Bats("spirit_bat"), "Spirit bats".to_string()), (Press::Bats("night_bat"), "Night bat".to_string()), (Press::Bats("spirit_night_bat"), "Spirit night bat".to_string()), (Press::Fish, "Flying fish".to_string()), (Press::Serpent, "Bone serpent".to_string()), (Press::Tensillator, "Tensillator".to_string()), (Press::Gorilla, "Jungle gorilla".to_string()), (Press::GhostShip("ghost_ship"), "Ghost ship".to_string()), (Press::GhostShip("legendary_ghost_ship"), "Legendary ghost ship".to_string())]);
     spawn_group(c, theme, "Climbers", spiders.0.kinds.iter().enumerate().map(|(i, k)| (Press::Spider(i), k.title.clone())).collect());
     spawn_group(c, theme, "Casters", vec![(Press::Wizard, "Eyeball wizard".to_string())]);
 }

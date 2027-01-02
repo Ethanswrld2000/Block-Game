@@ -1163,6 +1163,31 @@ This is not a Minecraft clone: original names, art, creatures and systems only.
 - Quest tracker: `story::tracker`. The journal lists trackable quests (only the main quest for now, `tracker::quests`)
   with a Track / Tracked button; the tracked one's current step shows in a small panel in `hud::TopRight` under the
   weather (hidden in menus, talks and cutscenes). Tracking is on by default; off = story flag `untracked:<id>`.
+- Boats: `game::boat`. A rowboat (items.ron `boat`, kind `Machine("boat")`, made at the Carpentry Station from 6 planks,
+  4 sticks, 2 cordage once `tier:2` is open; numbers in machines.ron `boat`). Hold it and right click open water to set it
+  down (bow the way you look); right click it (or E) to sit at the oars: W / S row, A / D turn, E steps out onto the nearest
+  dry ground (else over the side); crouch + empty hand right click takes it back. Saved to `boats.ron`. Sailing rules are pure
+  in `boat::sail` (shared with the ghost ships): a `Vessel` floats at the water line, moves one axis at a time only where
+  every footprint point is over water at about the same height (`afloat`), and rides the level as it changes. Water = full
+  blocks named `water` or `*_water` (`boat::is_water_block`, `Water`); `boat::surface` finds a column's top. Water raised
+  without blocks (the Flooded Crypt's tide) goes in `boat::RaisedWater` (hulls over water blocks float up on it, up to 6).
+  At the oars `player::walk` is off (`boat::not_rowing`) and `in_water` stays false.
+- Ghost ships: `game::ghost_ship` (kinds, spawning and crew looks in `assets/data/ghost_ships.ron`, pure rules in
+  `ghost_ship::rules`). Drowned ships that come up out of the water through a flat portal, sail only on water (A* over water
+  cells with room to each side, `rules::path`, repathed each second) and make passes at you: in to the start of a run
+  `pass_side` to your side, past you `pass_reach` either way, then back the other way (a new way if stuck `STUCK` s). A cannon
+  on each side fires a ballistic cannonball (`rules::aim_throw`, `Ball`) when you're off that side within `arc` and
+  `fire_range`; it bursts on blocks, water or you (full damage close, less out to `splash`). Crew of npc rigs with the ghost
+  look (`combat::Ghost`): captain at the helm, two rowers pulling with the oars, two gunners who rock back when their cannon
+  fires; part of the ship, gone with it. Not pilotable. One health pool (fists/tools aimed, sword cuts that reach its side,
+  gunshots via `combat::ShotBox`, a box any entity can carry to be hit by guns); a bar under the serpent's; beaten it sinks
+  bow first (`rules::Mode::Sink`). The legendary ship (`legendary_ghost_ship`, "The Hollow Regent", `fly: Some(..)`) also
+  lifts off after `sail_time` (or when it can't reach you on the water), flies its passes `height` over your head, climbing
+  over blocks (`rules::blocked`), and after `fly_time` lands back on its water. Astral places in `spawn.areas` (2, the
+  Flooded Crypt) get them after the calm start (`first` 45 s past threat 4, cap 1 growing slowly), on open water `near..far`
+  from you; the legend at most once per visit from threat `legendary_threat` (7). They go with the visit; their fall rolls the
+  astral loot (tag `TAG | 0x70`). Dev menu Creatures tab: "Ghost ship", "Legendary ghost ship" (on water near you; the legend
+  comes up flying if there's none). Not saved.
 - Next: see `docs/GAMEPLAY_LOOP.md`.
 
 ## Testing without a screen
