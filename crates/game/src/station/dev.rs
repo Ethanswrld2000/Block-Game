@@ -168,6 +168,7 @@ enum Press {
     Worm(usize),
     Watchers,
     Bats(&'static str),
+    Fish,
     Wizard,
     Serpent,
     Tensillator,
@@ -298,7 +299,7 @@ pub(super) fn dev_click(
     (mut world, blocks): (ResMut<crate::world::World>, Res<crate::blocks::Blocks>),
     (creatures, foes, mut spawn_creature, mut spawn_foe): (Option<Res<Kinds>>, Res<FoeBook>, MessageWriter<SpawnCreature>, MessageWriter<SpawnFoe>),
     (mut spawn_worm, mut spawn_serpent, mut spawn_watchers, mut spawn_tens, mut spawn_gorilla, mut spawn_bats, mut spawn_wizard): (MessageWriter<SpawnWorm>, MessageWriter<SpawnSerpent>, MessageWriter<crate::watcher::SpawnWatchers>, MessageWriter<crate::tensillator::SpawnTensillator>, MessageWriter<crate::gorilla::SpawnGorilla>, MessageWriter<crate::bat::SpawnBats>, MessageWriter<crate::wizard::SpawnWizard>),
-    (spiders, mut spawn_spider): (Res<crate::spider::SpiderBook>, MessageWriter<crate::spider::SpawnSpiders>),
+    (spiders, mut spawn_spider, mut spawn_fish): (Res<crate::spider::SpiderBook>, MessageWriter<crate::spider::SpawnSpiders>, MessageWriter<crate::fish::SpawnFish>),
     mut skip: Skip,
 ) {
     let scrolled: f32 = wheel.read().map(|w| w.y).sum();
@@ -445,6 +446,11 @@ pub(super) fn dev_click(
                 "spirit_night_bat" => "Dev: a spirit night bat is ahead of you",
                 _ => "Dev: spirit bats are ahead of you",
             }));
+        }
+        Press::Fish => {
+            let (at, _) = spot_ahead(&world, &blocks, player.pos, cam.forward().as_vec3());
+            spawn_fish.write(crate::fish::SpawnFish { at, kind: "crypt_flier".into(), count: 1, boost: 1.0, astral: false, find_water: true });
+            toast.write(Notice::info("Dev: a flying fish is in the water ahead (or on the ground if there's none)"));
         }
         Press::Wizard => {
             let (at, _) = spot_ahead(&world, &blocks, player.pos, cam.forward().as_vec3());
@@ -722,7 +728,7 @@ fn creatures_tab(c: &mut ChildSpawnerCommands, theme: &Theme, creatures: Option<
     let (bosses, rest): (Vec<_>, Vec<_>) = foes.kinds.iter().enumerate().partition(|(_, k)| k.boss.is_some());
     spawn_group(c, theme, "Foes", rest.into_iter().map(|(i, k)| (Press::Foe(i), k.title.clone())).collect());
     spawn_group(c, theme, "Bosses", bosses.into_iter().map(|(i, k)| (Press::Foe(i), k.title.clone())).collect());
-    spawn_group(c, theme, "Giants", vec![(Press::Worm(0), "Giant worm".to_string()), (Press::Worm(crate::worm::rules::ICE_WORM), "Ice worm".to_string()), (Press::Watchers, "Watcher angels".to_string()), (Press::Bats("spirit_bat"), "Spirit bats".to_string()), (Press::Bats("night_bat"), "Night bat".to_string()), (Press::Bats("spirit_night_bat"), "Spirit night bat".to_string()), (Press::Serpent, "Bone serpent".to_string()), (Press::Tensillator, "Tensillator".to_string()), (Press::Gorilla, "Jungle gorilla".to_string())]);
+    spawn_group(c, theme, "Giants", vec![(Press::Worm(0), "Giant worm".to_string()), (Press::Worm(crate::worm::rules::ICE_WORM), "Ice worm".to_string()), (Press::Watchers, "Watcher angels".to_string()), (Press::Bats("spirit_bat"), "Spirit bats".to_string()), (Press::Bats("night_bat"), "Night bat".to_string()), (Press::Bats("spirit_night_bat"), "Spirit night bat".to_string()), (Press::Fish, "Flying fish".to_string()), (Press::Serpent, "Bone serpent".to_string()), (Press::Tensillator, "Tensillator".to_string()), (Press::Gorilla, "Jungle gorilla".to_string())]);
     spawn_group(c, theme, "Climbers", spiders.0.kinds.iter().enumerate().map(|(i, k)| (Press::Spider(i), k.title.clone())).collect());
     spawn_group(c, theme, "Casters", vec![(Press::Wizard, "Eyeball wizard".to_string())]);
 }
