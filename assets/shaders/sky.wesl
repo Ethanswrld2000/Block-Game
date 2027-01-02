@@ -200,7 +200,8 @@ fn fragment(in: VertexOutput, @builtin(front_facing) is_front: bool) -> Fragment
     let moon = sky.moon_dir.xyz;
     let md = dot(dir, moon);
     let mcos = 0.99945;
-    if (md > mcos - 0.0002) {
+    // A moon brightness of 0 means no moon (the astral plane): not even its dark disc.
+    if (sky.moon_dir.w > 0.0 && md > mcos - 0.0002) {
         var refv = vec3<f32>(0.0, 1.0, 0.0);
         if (abs(moon.y) > 0.99) { refv = vec3<f32>(0.0, 0.0, 1.0); }
         let tx = normalize(cross(moon, refv));

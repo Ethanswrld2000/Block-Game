@@ -145,7 +145,8 @@ fn update_clouds(
 ) {
     let Ok(cam) = cam.single() else { return };
     // The Clouds setting; `BLOCKGAME_NO_CLOUDS=1` turns them off (to measure what they cost).
-    let on = settings.clouds > 0 && std::env::var_os("BLOCKGAME_NO_CLOUDS").is_none();
+    // The astral plane has no overworld clouds: from up there the layers showed far below you.
+    let on = settings.clouds > 0 && std::env::var_os("BLOCKGAME_NO_CLOUDS").is_none() && !crate::astral::in_astral(cam.translation);
     let drift = wind.dir() * wind.cloud_drift();
     for (entity, mut clouds, mut tf, mut vis) in &mut q {
         let layer = clouds.layer;
