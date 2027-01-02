@@ -187,9 +187,9 @@ fn build(commands: &mut Commands, kit: &Kit, materials: &mut Assets<StandardMate
 }
 
 #[allow(clippy::too_many_arguments)]
-fn spawn(mut commands: Commands, mut msgs: MessageReader<SpawnFish>, book: Res<FishBook>, kit: Option<Res<Kit>>, astral: Res<crate::astral::Astral>, (world, blocks): (Res<World>, Res<Blocks>), mut dice: ResMut<FishDice>, mut materials: ResMut<Assets<StandardMaterial>>) {
+fn spawn(mut commands: Commands, mut msgs: MessageReader<SpawnFish>, book: Res<FishBook>, kit: Option<Res<Kit>>, astral: Res<crate::astral::Astral>, (world, blocks, tide): (Res<World>, Res<Blocks>, Res<crate::astral::sea::Tide>), mut dice: ResMut<FishDice>, mut materials: ResMut<Assets<StandardMaterial>>) {
     let Some(kit) = kit else { return };
-    let wet = |p: Vec3| world.block(BlockPos::from_world(p.to_array())).is_some_and(|b| is_water(blocks.registry.get(b)));
+    let wet = |p: Vec3| world.block(BlockPos::from_world(p.to_array())).is_some_and(|b| { let d = blocks.registry.get(b); is_water(d) || (!d.solid && tide.water_at(p)) });
     for m in msgs.read() {
         let Some(kind) = book.find(&m.kind) else {
             warn!("fish.ron has no kind {}", m.kind);
@@ -224,7 +224,7 @@ fn schools(
     data: Res<crate::astral::Data>,
     book: Res<FishBook>,
     player: Res<Player>,
-    (world, blocks): (Res<World>, Res<Blocks>),
+    (world, blocks, tide): (Res<World>, Res<Blocks>, Res<crate::astral::sea::Tide>),
     fish: Query<&Swimmer>,
     mut dice: ResMut<FishDice>,
     mut spawn: MessageWriter<SpawnFish>,
@@ -250,7 +250,7 @@ fn schools(
     let (threat, _) = crate::astral::rules::threat(secs);
     let p = crate::astral::rules::pressure(secs);
     let first = crate::astral::rules::late(0.0).every.max(1.0);
-    let wet = |p: Vec3| world.block(BlockPos::from_world(p.to_array())).is_some_and(|b| is_water(blocks.registry.get(b)));
+    let wet = |p: Vec3| world.block(BlockPos::from_world(p.to_array())).is_some_and(|b| { let d = blocks.registry.get(b); is_water(d) || (!d.solid && tide.water_at(p)) });
     for (kind, k) in book.0.kinds.iter().enumerate() {
         if secs < due[kind] {
             continue;
@@ -356,7 +356,7 @@ fn think(
     mut commands: Commands,
     time: Res<Time>,
     book: Res<FishBook>,
-    (world, blocks): (Res<World>, Res<Blocks>),
+    (world, blocks, tide): (Res<World>, Res<Blocks>, Res<crate::astral::sea::Tide>),
     player: Res<Player>,
     mode: Res<MoveMode>,
     astral: Res<crate::astral::Astral>,
@@ -368,7 +368,7 @@ fn think(
 ) {
     let dt = time.delta_secs().min(STEP_MAX);
     let solid = |p: Vec3| world.block(BlockPos::from_world(p.to_array())).is_none_or(|b| blocks.registry.get(b).solid);
-    let wet = |p: Vec3| world.block(BlockPos::from_world(p.to_array())).is_some_and(|b| is_water(blocks.registry.get(b)));
+    let wet = |p: Vec3| world.block(BlockPos::from_world(p.to_array())).is_some_and(|b| { let d = blocks.registry.get(b); is_water(d) || (!d.solid && tide.water_at(p)) });
     let you = player.pos + Vec3::Y * crate::player::EYE;
     let senses = Senses { you: (*mode != MoveMode::Fly && survival.dead_for.is_none()).then_some(you) };
     let dice = &mut dice.0;

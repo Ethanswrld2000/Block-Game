@@ -45,7 +45,7 @@ impl Plugin for BoatPlugin {
         app.init_resource::<Boats>()
             .init_resource::<BoatAim>()
             .init_resource::<RaisedWater>()
-            .add_systems(crate::menu::GameUpdate, sync_raised.before(row))
+            .add_systems(crate::menu::GameUpdate, (raise_with_tide, sync_raised).chain().before(row))
             .add_systems(crate::menu::GameStartup, (water_table, load_boats))
             .add_systems(crate::menu::GameUpdate, row.after(crate::camera::look).before(crate::player::PlayerSet))
             .add_systems(
@@ -88,6 +88,13 @@ const RAISED_MOST: f32 = 6.0;
 
 fn water_table(mut commands: Commands, blocks: Res<Blocks>) {
     commands.insert_resource(Water { table: blocks.registry.iter().map(|(_, d)| is_water_block(d)).collect(), raised: None });
+}
+
+/// The Flooded Crypt's tide is raised water: hulls ride up on it.
+fn raise_with_tide(tide: Res<crate::astral::sea::Tide>, mut raised: ResMut<RaisedWater>) {
+    if raised.0 != tide.level {
+        raised.0 = tide.level;
+    }
 }
 
 fn sync_raised(raised: Res<RaisedWater>, water: Option<ResMut<Water>>) {

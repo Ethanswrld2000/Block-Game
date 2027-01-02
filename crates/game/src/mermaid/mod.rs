@@ -506,7 +506,7 @@ fn think(
     time: Res<Time>,
     book: Res<MermaidBook>,
     kit: Option<Res<Kit>>,
-    (world, blocks): (Res<World>, Res<Blocks>),
+    (world, blocks, tide): (Res<World>, Res<Blocks>, Res<crate::astral::sea::Tide>),
     player: Res<Player>,
     mode: Res<MoveMode>,
     astral: Res<crate::astral::Astral>,
@@ -530,7 +530,13 @@ fn think(
             continue;
         }
         c.thrown += dt;
-        let ground = |p: Vec3| ground_under(&world, &blocks, p, k.hover + k.ledge + 1.0);
+        // Over the tide the water's top is the floor to hover over, so they stay out of it.
+        let ground = |p: Vec3| {
+            ground_under(&world, &blocks, p, k.hover + k.ledge + 1.0).map(|g| match tide.level {
+                Some(l) if l > g && tide.water_at(Vec3::new(p.x, g, p.z)) => l,
+                _ => g,
+            })
+        };
         let mut roll = || dice.unit();
         let ev = c.m.step(k, dt, you, ground, &mut roll);
         let at = c.m.pos + Vec3::Y * HEAD_Y;
