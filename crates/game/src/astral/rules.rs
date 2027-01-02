@@ -145,8 +145,9 @@ pub struct Pressure {
     pub cap: usize,
 }
 
-/// The first wave comes this long after you arrive (seconds).
-pub const FIRST_WAVE: f32 = 45.0;
+/// The first wave comes this long after you arrive (seconds), and brings this many.
+pub const FIRST_WAVE: f32 = 20.0;
+pub const FIRST_GROUP: u32 = 2;
 
 /// The calm start of a visit (seconds): threat levels 1-3 (`THREAT_STEP` each) are only a few
 /// of the place's own foes, building up; at threat 4 it is as busy as the first minutes used to be,
@@ -159,7 +160,7 @@ pub fn clock(seconds: f32) -> f32 {
 }
 
 /// Gets harder the longer you stay: waves come faster, bigger, tougher, with more elites.
-/// Calm through threat 1-3 (a lone foe now and then, one more allowed each level), then `late`.
+/// Calm through threat 1-3 (two at first, one more allowed each level, waves 40 s apart easing to 28), then `late`.
 pub fn pressure(seconds: f32) -> Pressure {
     let s = seconds.max(0.0);
     if s >= CALM {
@@ -168,11 +169,11 @@ pub fn pressure(seconds: f32) -> Pressure {
     let f = s / CALM;
     let after = late(0.0);
     Pressure {
-        every: 60.0 + (after.every - 60.0) * f,
+        every: 40.0 + (after.every - 40.0) * f,
         group: 1,
         boost: 0.8 + (after.boost - 0.8) * f,
         elite: 0.0,
-        cap: 1 + (s / THREAT_STEP) as usize,
+        cap: 2 + (s / THREAT_STEP) as usize,
     }
 }
 
@@ -273,7 +274,9 @@ mod tests {
     fn the_longer_you_stay_the_harder_it_gets() {
         let mut last = pressure(0.0);
         assert_eq!(last.group, 1);
-        assert_eq!(last.cap, 1);
+        // A couple at first (the first wave brings `FIRST_GROUP`), fewer than the old start's 4.
+        assert_eq!(last.cap, 2);
+        assert!(FIRST_GROUP as usize <= last.cap && last.cap < late(0.0).cap && FIRST_WAVE <= 30.0);
         assert!(last.boost < 1.0 && last.elite == 0.0);
         for s in (0..3600).step_by(10) {
             let p = pressure(s as f32);
