@@ -204,6 +204,7 @@ def main():
     ui()
     music()
     dungeon()
+    tide()
     watcher()
     prism()
     tensillator()
@@ -294,6 +295,16 @@ def fish():
     save("fish_flop", lowpass(noise(0.14), 0.12) * env(len(tt), 0.001, 0.03) * 1.3 + np.sin(2 * np.pi * 140 * tt) * env(len(tt), 0.001, 0.04) * 0.5)
     tt = t(0.16)
     save("fish_bite", highpass(noise(0.16), 0.45) * env(len(tt), 0.001, 0.02) + np.sin(2 * np.pi * 260 * tt) * env(len(tt), 0.001, 0.04) * 0.5)
+
+
+def tide():
+    """The Flooded Crypt's tide bell: a deep drowned toll, ringing on under the water."""
+    secs = 4.0
+    tt = t(secs)
+    partials = ((1.0, 1.0, 1.6), (2.0, 0.5, 1.1), (2.4, 0.35, 0.9), (3.0, 0.25, 0.7), (4.2, 0.15, 0.5))
+    bell = sum(a * np.sin(2 * np.pi * 110 * m * tt) * np.exp(-tt / d) for m, a, d in partials)
+    bell *= np.clip(tt / 0.004, 0, 1) * (1 + 0.15 * np.sin(2 * np.pi * 1.3 * tt))
+    save("tide_bell", echo(lowpass(bell, 0.3), ((0.5, 0.4), (1.1, 0.2)), 1.5))
 
 
 def watcher():

@@ -153,6 +153,7 @@
         "jungle_leaves": 146,
         "rope": 147,
         "hanging_vine": 148,
+        "foul_water": 149,
     },
     variants: {
         "grass_top": (tiles: ["grass_top_2", "grass_top_3", "grass_top_4"], turn: true),

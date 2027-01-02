@@ -166,6 +166,50 @@ pub struct ThemeDef {
     /// How its astral islands are overgrown (big trees, hanging vines, ground plants), if at all.
     #[serde(default)]
     pub astral: Option<FloraDef>,
+    /// Water in place of the void under its astral islands, if any: the islands are pillars
+    /// standing in it, some low enough for the tide to cover (`worldgen::astral`, `game::astral::sea`).
+    #[serde(default)]
+    pub sea: Option<SeaDef>,
+}
+
+/// A sea under a theme's astral islands (by block name; heights in blocks).
+#[derive(Deserialize, Debug, Clone, PartialEq)]
+pub struct SeaDef {
+    /// The water (a see-through, non-solid block) and the sea bed.
+    pub water: String,
+    pub bed: String,
+    /// The top water block stands this far below the start island's top; the water is `depth` deep.
+    pub below: i32,
+    pub depth: i32,
+    /// Share of plain islands that are low pillars, and how far their top stands over the water.
+    pub lows: f32,
+    pub low_rise: i32,
+    /// Blood lost per second in the water, and for how long after you climb out.
+    pub poison: f32,
+    pub linger: f32,
+    pub tide: TideDef,
+}
+
+/// The tide (seconds; `height` in blocks over the calm water).
+#[derive(Deserialize, Debug, Clone, Copy, PartialEq)]
+pub struct TideDef {
+    /// The first tide starts rising this far into a visit, then one every `every`.
+    pub first: f32,
+    pub every: f32,
+    /// The bell tolls this long before it rises.
+    pub warn: f32,
+    pub rise: f32,
+    pub high: f32,
+    pub fall: f32,
+    pub height: f32,
+}
+
+/// `SeaDef` with its blocks looked up.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Sea {
+    pub def: SeaDef,
+    pub water: BlockId,
+    pub bed: BlockId,
 }
 
 /// Plant life on a theme's astral islands (`worldgen::astral::Area::trees`), by block name.
@@ -227,6 +271,7 @@ pub struct Theme {
     pub(crate) growth: Vec<BlockId>,
     pub(crate) pools: Option<BlockId>,
     pub flora: Option<Flora>,
+    pub sea: Option<Sea>,
 }
 
 /// Blocks every floor uses.
@@ -282,7 +327,23 @@ impl Delves {
                     Some(Flora { log: b(&f.log)?, log_x: b(&format!("{}_x", f.log))?, log_z: b(&format!("{}_z", f.log))?, leaves: b(&f.leaves)?, plants, def: f.clone() })
                 }
             };
+            let sea = match &def.sea {
+                None => None,
+                Some(d) => {
+                    let water = b(&d.water)?;
+                    let w = blocks.get(water);
+                    if w.solid || !w.translucent {
+                        return Err(format!("dungeons.ron: {} sea water '{}' must be see-through and not solid", def.name, d.water));
+                    }
+                    let t = &d.tide;
+                    if d.depth < 2 || d.below <= d.low_rise || d.low_rise < 1 || t.every < t.warn + t.rise + t.high + t.fall || t.height <= d.low_rise as f32 {
+                        return Err(format!("dungeons.ron: {} sea numbers don't fit (depth 2+, low pillars under the islands, tide over them, one tide at a time)", def.name));
+                    }
+                    Some(Sea { water, bed: solid(&d.bed)?, def: d.clone() })
+                }
+            };
             themes.push(Theme {
+                sea,
                 flora,
                 wall: solid(&def.wall)?,
                 floor: solid(&def.floor)?,

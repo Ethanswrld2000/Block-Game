@@ -520,6 +520,22 @@ pub fn boxes_mesh(boxes: &[([f32; 3], [f32; 3])], tile: u32, light: (u8, u8)) ->
     b.into_mesh()
 }
 
+/// A flat water surface `size` blocks square from the origin, facing up (the tide
+/// over the Flooded Crypt's sea, `astral::sea`), textured with `tile` in full sky light.
+/// Texture coordinates run one tile per block, so moving it by whole blocks keeps them in place.
+pub fn sheet_mesh(size: f32, tile: u32) -> Mesh {
+    let mut b = Buffers::default();
+    for [x, z] in [[0.0, 0.0], [size, 0.0], [size, size], [0.0, size]] {
+        b.pos.push([x, 0.0, z]);
+        b.nor.push([0.0, 1.0, 0.0]);
+        b.uv.push([x, z]);
+        b.layer.push([pack_layer(tile as f32, 0), pack_tint_sway(0.0, 0.0)]);
+        b.light.push(light_color([voxel::light::MAX * 4, 0]));
+    }
+    b.idx.extend_from_slice(&[0, 2, 1, 0, 3, 2]);
+    b.into_mesh().expect("a quad")
+}
+
 /// A snow layer or puddle: its top at `level` eighths (water a little lower,
 /// like a real waterline) and the sides that `hidden` doesn't cover.
 fn push_layer(def: &voxel::BlockDef, cell: [f32; 3], hidden: impl Fn(i32, i32, i32) -> bool, b: &mut Buffers) {

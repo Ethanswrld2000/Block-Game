@@ -31,9 +31,9 @@ impl Plugin for AutoShotPlugin {
 struct ShotPath(String);
 
 #[derive(Resource)]
-struct CameraSpec(String);
+pub(crate) struct CameraSpec(String);
 
-fn place_camera(
+pub(crate) fn place_camera(
     spec: Res<CameraSpec>,
     mut mode: ResMut<crate::player::MoveMode>,
     mut cam: Query<(&mut Transform, &mut crate::camera::FlyCamera)>,

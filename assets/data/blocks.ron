@@ -233,4 +233,6 @@
     // E grabs it. hanging_vine is the same rope with a vine's look (for jungle trees).
     (name: "rope", top: "rope", solid: false, opaque: false, hardness: 0.3, material: "plant", shape: rope),
     (name: "hanging_vine", top: "hanging_vine", solid: false, opaque: false, hardness: 0.35, material: "plant", shape: rope),
+    // The Flooded Crypt's astral sea (dungeons.ron `sea`): poisonous water the pillars stand in.
+    (name: "foul_water", top: "foul_water", solid: false, opaque: false, translucent: true, hardness: -1.0),
 ]
